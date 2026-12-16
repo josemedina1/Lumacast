@@ -1,8 +1,14 @@
-# LumaCast 0.14.1
+# LumaCast 0.15.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- **Barra flotante**: al minimizar, LumaCast se convierte en una barra sobre la esquina izquierda de la barra de tareas de Windows. Muestra en vivo la red (latencia en ms hacia el receptor, o hacia el router si el receptor no responde; velocidad de bajada y subida en MB/s; señal Wi-Fi o cable) y el clima actual según la ubicación de Windows (si está desactivada, ubicación aproximada por la red, marcada «aprox.»).
+- Al pulsar la barra se despliega un menú de burbujas animado: Transmitir / Detener, Ventana (cambiar lo que se transmite), Menú (abre LumaCast), Tema claro / oscuro (sincronizado con la app) y Actualizar (con aviso de versión nueva). Se cierra con Escape, con clic fuera o al elegir una opción.
+- La barra no aparece en la pantalla transmitida y no ocupa lugar en la barra de tareas. Los datos de red y clima solo se consultan mientras la barra está visible (clima cada 15 minutos).
+
+## Cambios de 0.14.1
 
 - El botón **Configuración** abre un menú con: un interruptor de tema tipo píldora (perilla deslizante, sol en claro y luna en oscuro) cuya etiqueta indica el tema al que se cambiará (**Tema claro** con el oscuro predeterminado), **Conexión** (rol, IP, calidad e inicio con Windows) y **Buscar actualizaciones**. El tema se aplica al instante con transición suave y se recuerda en cada equipo. Se usa también con teclado (flechas, Esc).
 - El botón Actualizar de la barra superior pasó al menú. Si hay una versión nueva, Configuración muestra un punto de aviso y el menú indica la versión disponible.
@@ -138,6 +144,7 @@ node test/configuration-desktop.cjs
 node test/background-desktop.cjs
 node test/update-desktop.cjs
 node test/appearance-desktop.cjs
+node test/widget-desktop.cjs
 npm run test:desktop
 npm run dist
 ~~~

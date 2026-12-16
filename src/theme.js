@@ -9,6 +9,8 @@
     return value;
   }
   apply(read());
+  // Otra ventana de LumaCast (la barra flotante) cambió el tema: se aplica aquí también.
+  addEventListener('storage', event => { if (event.key === KEY) apply(read()); });
   globalThis.LumaTheme = {
     get: read,
     set(theme) { const value = apply(theme); try { localStorage.setItem(KEY, value); } catch {} return value; }

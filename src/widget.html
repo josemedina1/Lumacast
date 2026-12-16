@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>LumaCast · Barra flotante</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="widget.css">
+</head>
+<body>
+  <div id="stage" class="stage">
+    <nav id="bubbles" class="bubbles" aria-label="Herramientas de LumaCast" aria-hidden="true">
+      <button type="button" class="bubble" id="tool-cast" tabindex="-1">
+        <span class="bubble-label" id="tool-cast-label">Transmitir</span>
+        <span class="bubble-face">
+          <svg class="cast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg>
+          <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.4" fill="currentColor"/></svg>
+        </span>
+      </button>
+      <button type="button" class="bubble" id="tool-switch" tabindex="-1">
+        <span class="bubble-label">Ventana</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="12" height="9" rx="1.6"/><rect x="9" y="11" width="12" height="9" rx="1.6"/><path d="M17 4.5h2.5V7M7 19.5H4.5V17"/></svg></span>
+      </button>
+      <button type="button" class="bubble bubble-menu" id="tool-menu" tabindex="-1">
+        <span class="bubble-label">Menú</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></span>
+      </button>
+      <button type="button" class="bubble" id="tool-theme" tabindex="-1">
+        <span class="bubble-label" id="tool-theme-label">Tema claro</span>
+        <span class="bubble-face">
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/></svg>
+        </span>
+      </button>
+      <button type="button" class="bubble" id="tool-update" tabindex="-1">
+        <span class="bubble-label" id="tool-update-label">Actualizar</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span>
+      </button>
+    </nav>
+
+    <button type="button" id="bar" class="bar" aria-expanded="false" aria-controls="bubbles" title="Herramientas de LumaCast">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M12 33V17a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H22" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M12 24a12 12 0 0 1 12 12M12 30a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><circle cx="12" cy="36" r="2.4" fill="currentColor"/></svg></span>
+      <span class="cell net">
+        <svg id="net-icon" class="net-icon" viewBox="0 0 24 24" fill="none" stroke-linecap="round" aria-hidden="true" data-level="0">
+          <path class="arc a3" d="M2.5 9.2a14 14 0 0 1 19 0"/><path class="arc a2" d="M5.6 12.6a9.4 9.4 0 0 1 12.8 0"/><path class="arc a1" d="M8.7 16a4.8 4.8 0 0 1 6.6 0"/><circle class="arc a0" cx="12" cy="19.2" r="1.5"/>
+          <g class="wired"><rect x="4" y="13" width="16" height="7" rx="1.6"/><path d="M8 13V9h8v4M12 9V4"/></g>
+        </svg>
+        <span class="lines"><span class="line1"><b id="net-ping">-- ms</b><span id="net-down">↓ -- MB/s</span></span><span class="line2" id="net-detail">Buscando red…</span></span>
+      </span>
+      <span class="divider" aria-hidden="true"></span>
+      <span class="cell weather">
+        <span id="weather-icon" class="weather-icon" data-icon="cloud" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><g class="w-sun"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/></g><path class="w-moon" d="M15 4.2a7.8 7.8 0 1 0 4.8 11.4A6.4 6.4 0 0 1 15 4.2Z"/><g class="w-small-sun"><circle cx="8.5" cy="9" r="3.2"/><path d="M8.5 3.4v1.2M3 9h1.2M4.6 5.1l.9.9M12.4 5.1l-.9.9"/></g><path class="w-cloud" d="M7.5 19h9.3a3.7 3.7 0 0 0 .5-7.4 5.3 5.3 0 0 0-10.2 1.4A3 3 0 0 0 7.5 19Z"/><path class="w-rain" d="M9 20.5l-1 2M13 20.5l-1 2M17 20.5l-1 2"/><path class="w-snow" d="M9 21.5h.01M13 22h.01M17 21.5h.01"/><path class="w-bolt" d="M13 15.5l-2.2 3.4h2.6l-1.6 3.1"/><path class="w-fog" d="M4 20h16M6 22.4h12"/></svg>
+        </span>
+        <span class="lines"><span class="line1"><b id="weather-temp">--°</b><span id="weather-text">Clima</span></span><span class="line2" id="weather-city">Ubicando…</span></span>
+      </span>
+      <span id="bar-dot" class="bar-dot" hidden></span>
+    </button>
+  </div>
+  <script src="widget.js"></script>
+</body>
+</html>

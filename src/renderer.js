@@ -420,9 +420,19 @@ api.onEvent(message => {
     setUpdateBadge(message.latest);
     return;
   }
+  if (message.type === 'widget-command') widgetCommand(message.command);
 });
+// Herramientas de la barra flotante (burbujas).
+function widgetCommand(command) {
+  closeMenu();
+  if (command === 'transmit') { if (!stream?.active && !$('choose-send').disabled) $('choose-send').click(); }
+  else if (command === 'stop') { if (stream?.active || role === 'sender') $('stop').click(); }
+  else if (command === 'switch') { if (stream?.active) $('change-source').click(); }
+  else if (command === 'updates') void openUpdates();
+  else if (command === 'theme') renderTheme(LumaTheme.get());
+}
 api.onEvent(message => {
-  if (message.type === 'update-progress' || message.type === 'update-available') return;
+  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'widget-command') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
   if (message.type === 'frame') { void receiveFrame(message.data); return; }
