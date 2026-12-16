@@ -1,8 +1,12 @@
-# LumaCast 0.18.0
+# LumaCast 0.18.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- El lápiz para editar el avatar aparece solo al pasar el mouse sobre el círculo, con una pequeña animación y un brillo cian en el borde. Con el teclado (Tab) y mientras el editor está abierto también se muestra.
+
+## Cambios de 0.18.0
 
 - Editor de avatar: el lápiz sobre el círculo del inicio abre «Tu asistente». Ahí eliges el personaje (Pingüino o Brote, un robot redondo con un brote de hojas sobre la cabeza, pantalla negra con ojos que brillan y audífonos plateados) y su color: Lava, Océano, Bosque, Uva, Sol o Grafito. Cada personaje recuerda su color y la elección se guarda.
 - Brote está animado: flota, el brote se mece, las hojas se agitan, los ojos parpadean y miran a los lados, y los aros de los audífonos laten.

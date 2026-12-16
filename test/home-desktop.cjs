@@ -50,6 +50,12 @@ const root = path.resolve(__dirname, '..');
     const bodyStop = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).stopColor, selector);
     assert.deepEqual(await orbData(), { avatar: 'penguin', color: 'lava' }, 'Pingüino lava por defecto');
     assert.equal(await page.isHidden('#avatar-editor'), true);
+    // El lápiz aparece solo al pasar el mouse sobre el avatar.
+    const pencil = () => page.evaluate(() => Number(getComputedStyle(document.getElementById('avatar-edit')).opacity));
+    await page.mouse.move(5, 5); await page.waitForTimeout(350);
+    assert.equal(await pencil(), 0, 'Lápiz oculto sin hover');
+    await page.hover('.lava-orb'); await page.waitForTimeout(350);
+    assert.equal(await pencil(), 1, 'Lápiz visible al pasar el mouse');
     await page.click('#avatar-edit');
     await page.waitForSelector('#avatar-editor:not([hidden])');
     assert.equal(await page.getAttribute('#avatar-edit', 'aria-expanded'), 'true');
