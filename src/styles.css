@@ -198,3 +198,61 @@ body.on-home #status:not(.error){display:none}
 :root[data-theme=light] .mascot .penguin-bob{filter:drop-shadow(0 6px 10px #6a1f7a40)}
 .mascot .penguin-bob{filter:drop-shadow(0 0 10px #ff4f9a55)}
 @media(prefers-reduced-motion:reduce){.mascot *{animation:none!important}}
+/* ---- Avatar: Brote (robot con brote) ---- */
+.avatar-robot{width:82%;height:82%;overflow:visible}
+.avatar-robot .robot-float{animation:m-float 5s ease-in-out infinite;transform-origin:100px 120px;filter:drop-shadow(0 0 10px #3fffb040)}
+.avatar-robot .sprout{transform-box:view-box;transform-origin:100px 54px;animation:sprout-sway 4.2s ease-in-out infinite}
+.avatar-robot .leaf{transform-box:fill-box;animation:leaf-flutter 3s ease-in-out infinite}
+.avatar-robot .leaf-l{transform-origin:100% 80%}.avatar-robot .leaf-r{transform-origin:0 100%;animation-delay:-1.4s}
+.avatar-robot .robot-eyes{animation:r-look 8s ease-in-out infinite}
+.avatar-robot .r-eye{transform-box:fill-box;transform-origin:center;animation:r-blink 5s ease-in-out infinite}
+.avatar-robot .pod-ring{animation:eye-glow 2.8s ease-in-out infinite}
+.avatar-robot .screen-shine{animation:shine 6s ease-in-out infinite}
+@keyframes sprout-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}
+@keyframes leaf-flutter{0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(-9deg) scale(1.06)}}
+@keyframes r-look{0%,20%,100%{transform:translate(0,0)}28%,44%{transform:translate(5px,-1px)}52%,66%{transform:translate(-5px,1px)}74%,90%{transform:translate(0,3px)}}
+@keyframes r-blink{0%,88%,100%{transform:scaleY(1)}92%{transform:scaleY(.12)}96%{transform:scaleY(1)}}
+@keyframes shine{0%,100%{opacity:.2}50%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){.avatar-robot *{animation:none!important}}
+.lava-orb.avatar-pop .lava-penguin,.lava-orb.avatar-pop .avatar-robot{animation:avatar-pop .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes avatar-pop{0%{transform:scale(.82) rotate(-6deg)}100%{transform:none}}
+
+/* ---- Editor de avatar ---- */
+.avatar-wrap{position:relative;flex:none;display:grid}
+.avatar-edit{position:absolute;right:2%;bottom:4%;z-index:2;width:clamp(28px,3.4vw,36px);height:clamp(28px,3.4vw,36px);display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid var(--line);background:#182233;color:#dfe9f5;box-shadow:0 6px 16px #00000059;cursor:pointer;opacity:.85;transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .2s,background-color .2s}
+.avatar-edit svg{width:52%;height:52%}
+.avatar-wrap:hover .avatar-edit,.avatar-edit:focus-visible,.avatar-edit[aria-expanded=true]{opacity:1;transform:scale(1.08)}
+.avatar-edit:hover{background:#21304a}
+.avatar-edit[aria-expanded=true]{background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff;border-color:transparent}
+:root[data-theme=light] .avatar-edit{background:#ffffff;color:#22364d;border-color:#c9d5e3;box-shadow:0 6px 16px #2a3c5233}
+:root[data-theme=light] .avatar-edit[aria-expanded=true]{background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff}
+.avatar-editor{position:absolute;left:calc(100% + 14px);top:50%;transform:translateY(-50%);z-index:20;width:262px;max-height:calc(100vh - 120px);overflow:auto;display:grid;gap:8px;padding:14px;border-radius:14px;border:1px solid var(--line);background:#141c28f7;box-shadow:0 18px 44px #00000080;animation:editor-in .22s cubic-bezier(.34,1.56,.64,1)}
+.avatar-editor[hidden]{display:none}
+:root[data-theme=light] .avatar-editor{background:#fffffff7;border-color:#d3dce7;box-shadow:0 18px 44px #2a3c5240}
+@keyframes editor-in{from{opacity:0;transform:translate(-8px,-50%) scale(.96)}to{opacity:1;transform:translateY(-50%)}}
+.avatar-title{margin:0;font-size:15px;font-weight:700}
+.avatar-sub{margin:4px 0 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.avatar-sub span{text-transform:none;letter-spacing:0;color:var(--text)}
+.avatar-characters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.avatar-choice{display:grid;justify-items:center;gap:5px;padding:9px 6px 7px;border-radius:11px;border:1.5px solid var(--line);background:#ffffff08;color:inherit;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s,transform .15s}
+.avatar-choice:hover{background:#ffffff12;transform:translateY(-1px)}
+.avatar-choice[aria-checked=true]{border-color:#4fc3ff;background:#4fc3ff1a;box-shadow:0 0 0 3px #4fc3ff26}
+:root[data-theme=light] .avatar-choice{background:#f4f7fb}
+:root[data-theme=light] .avatar-choice[aria-checked=true]{background:#e6f4ff}
+.avatar-thumb{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#1d2a4a 0,#0d1426 70%);box-shadow:inset 0 0 10px #3fe0ff26}
+:root[data-theme=light] .avatar-thumb{background:radial-gradient(circle at 50% 36%,#ffffff 0,#e3eefa 100%)}
+.avatar-thumb svg{width:44px;height:44px}
+.avatar-colors{display:flex;flex-wrap:wrap;gap:8px}
+.swatch{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent;background:conic-gradient(from 200deg,var(--a1),var(--a2),var(--a3),var(--a4),var(--a1));box-shadow:inset 0 0 0 1px #00000026;cursor:pointer;transition:transform .15s cubic-bezier(.34,1.56,.64,1)}
+.swatch:hover{transform:scale(1.12)}
+.swatch[aria-checked=true]{border-color:var(--text);box-shadow:0 0 0 2px var(--bg,#0f1620),0 0 0 4px #4fc3ff}
+.avatar-choice:focus-visible,.swatch:focus-visible,.avatar-done:focus-visible,.avatar-edit:focus-visible{outline:2px solid #4fc3ff;outline-offset:2px}
+.avatar-done{justify-self:end;margin-top:2px;padding:7px 16px;border:0;border-radius:9px;background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+/* En pantallas angostas el panel se abre bajo el círculo */
+@media(max-width:760px){.avatar-editor{left:0;top:calc(100% + 10px);transform:none;animation:none}}
+.avatar-wrap{z-index:6}
+.avatar-editor{background:#141c28;isolation:isolate}
+:root[data-theme=light] .avatar-editor{background:#ffffff}
+/* Ventanas chicas: el panel se centra en la ventana para que quepa completo */
+@media(max-width:760px),(max-height:600px){.avatar-editor{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-height:calc(100vh - 24px);animation:none}}
+@media(max-height:450px){.avatar-editor{gap:5px;padding:10px}.avatar-thumb{width:40px;height:40px}.avatar-thumb svg{width:34px;height:34px}.avatar-choice{padding:6px 4px 5px}}

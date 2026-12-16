@@ -134,7 +134,15 @@ async function waitFor(check, label, timeout = 8000) {
     };
     try {
       const area = (await widgetInfo(app)).work;
-      assert.equal(await widget.locator('#logo .peng').count(), 1, 'Pingüino en el icono redondo');
+      assert.equal(await widget.locator('#logo .peng.is-penguin').count(), 1, 'Pingüino en el icono redondo');
+      // El avatar elegido en el inicio aparece también en la barra (misma sincronización que el tema).
+      await page.evaluate(() => LumaAvatar.set({ character: 'robot', color: 'ocean' }));
+      await waitFor(async () => (await widget.evaluate(() => document.getElementById('logo').dataset.avatar)) === 'robot', 'avatar Brote en la barra');
+      assert.equal(await widget.evaluate(() => document.getElementById('logo').dataset.color), 'ocean');
+      assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('#logo .robo')).display !== 'none' && getComputedStyle(document.querySelector('#logo .peng.is-penguin')).display === 'none'), true);
+      await widget.locator('#logo').screenshot({ path: path.join(artifacts, 'barra-avatar-brote.png') });
+      await page.evaluate(() => LumaAvatar.set({ character: 'penguin', color: 'lava' }));
+      await waitFor(async () => (await widget.evaluate(() => document.getElementById('logo').dataset.avatar)) === 'penguin', 'pingüino de vuelta');
       assert.equal(await widget.evaluate(() => getComputedStyle(document.getElementById('logo')).borderRadius), '50%');
       cursor(area.x + 200, area.y + area.height - 120);
       await pressAndDrag();
@@ -227,7 +235,7 @@ async function waitFor(check, label, timeout = 8000) {
       await waitFor(async () => !(await stageHas('docked')) && !(await stageHas('dragging')), 'despegada');
       assert.ok(near((await widgetInfo(app)).bounds.width, 360));
     } finally { cursor(saved[0], saved[1]); }
-    console.log('OK barra flotante (X, doble clic, pingüino animado al arrastrar, arrastre recordado, burbujas hacia abajo, menú horizontal arriba con puntos y Editar): aparece al minimizar sobre la barra de tareas, red y clima en vivo, burbujas animadas, tema sincronizado, Escape, Menú y Transmitir abren LumaCast.');
+    console.log('OK barra flotante (X, doble clic, pingüino animado al arrastrar, avatar sincronizado, arrastre recordado, burbujas hacia abajo, menú horizontal arriba con puntos y Editar): aparece al minimizar sobre la barra de tareas, red y clima en vivo, burbujas animadas, tema sincronizado, Escape, Menú y Transmitir abren LumaCast.');
   } finally {
     await app?.close().catch(() => {});
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});

@@ -6,11 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
   <title>LumaCast</title>
   <script src="theme.js"></script>
+  <script src="avatar.js"></script>
+  <link rel="stylesheet" href="avatar.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.17.0</span>
+    <span class="window-title">LumaCast · 0.18.0</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -27,11 +29,12 @@
   <main>
     <section id="home">
       <div class="home-hero">
-        <div class="lava-orb" aria-hidden="true">
-          <svg class="lava-penguin mascot" viewBox="0 0 200 200">
+        <div class="avatar-wrap">
+        <div class="lava-orb" data-avatar-host data-avatar="penguin" data-color="lava">
+          <svg class="lava-penguin mascot is-penguin" viewBox="0 0 200 200" aria-hidden="true">
             <defs>
-              <radialGradient id="m-body" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ff6a2a"/><stop offset=".5" stop-color="#a81f7c"/><stop offset="1" stop-color="#2e0f78"/></radialGradient>
-              <linearGradient id="m-flip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a2a"/><stop offset="1" stop-color="#c8248f"/></linearGradient>
+              <radialGradient id="m-body" cx="40%" cy="35%" r="75%"><stop class="s-a2" offset="0" stop-color="#ff6a2a"/><stop class="s-am" offset=".5" stop-color="#a81f7c"/><stop class="s-a5" offset="1" stop-color="#2e0f78"/></radialGradient>
+              <linearGradient id="m-flip" x1="0" y1="0" x2="0" y2="1"><stop class="s-a2" offset="0" stop-color="#ff8a2a"/><stop class="s-a3" offset="1" stop-color="#c8248f"/></linearGradient>
               <linearGradient id="m-beak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#ff7a12"/></linearGradient>
               <linearGradient id="m-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20232c"/><stop offset=".35" stop-color="#07080c"/><stop offset="1" stop-color="#000"/></linearGradient>
               <radialGradient id="m-gloss" cx="35%" cy="25%" r="45%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
@@ -43,9 +46,9 @@
               <path class="flipper flipper-left" d="M46 120Q22 136 18 166Q38 160 52 146Z" fill="url(#m-flip)"/>
               <path class="flipper flipper-right" d="M154 120Q178 136 182 166Q162 160 148 146Z" fill="url(#m-flip)"/>
               <ellipse cx="100" cy="116" rx="64" ry="58" fill="url(#m-body)"/>
-              <g clip-path="url(#m-clip)"><g class="lava-black" filter="url(#lava-goo)"><circle class="lv a blob blob-0" cx="70" cy="92" r="20" fill="#ffd23f"/><circle class="lv b blob blob-1" cx="122" cy="82" r="24" fill="#ff7a1a"/><circle class="lv c blob blob-2" cx="88" cy="140" r="26" fill="#ff2e88"/><circle class="lv d blob blob-3" cx="140" cy="138" r="22" fill="#9b3dff"/><circle class="lv b blob blob-0" cx="62" cy="138" r="18" fill="#ff9a2e"/><circle class="lv a blob blob-1" cx="112" cy="112" r="16" fill="#c42bd8"/><circle class="lv c blob blob-2" cx="140" cy="104" r="12" fill="#ffe066"/><circle class="lv d blob blob-3" cx="96" cy="60" r="14" fill="#ff4f6d"/><circle class="lv a blob blob-0" cx="108" cy="160" r="18" fill="#7a2cff"/><circle class="lv c blob blob-1" cx="46" cy="112" r="12" fill="#ffb347"/><circle class="lv drop drop-1" cx="76" cy="164" r="9" fill="#ff5a8a"/></g></g>
+              <g clip-path="url(#m-clip)"><g class="lava-black" filter="url(#lava-goo)"><circle class="lv a blob blob-0 f-a1" cx="70" cy="92" r="20" fill="#ffd23f"/><circle class="lv b blob blob-1 f-a2" cx="122" cy="82" r="24" fill="#ff7a1a"/><circle class="lv c blob blob-2 f-a3" cx="88" cy="140" r="26" fill="#ff2e88"/><circle class="lv d blob blob-3 f-a4" cx="140" cy="138" r="22" fill="#9b3dff"/><circle class="lv b blob blob-0 f-a2" cx="62" cy="138" r="18" fill="#ff9a2e"/><circle class="lv a blob blob-1 f-a3" cx="112" cy="112" r="16" fill="#c42bd8"/><circle class="lv c blob blob-2 f-a1" cx="140" cy="104" r="12" fill="#ffe066"/><circle class="lv d blob blob-3 f-a3" cx="96" cy="60" r="14" fill="#ff4f6d"/><circle class="lv a blob blob-0 f-a4" cx="108" cy="160" r="18" fill="#7a2cff"/><circle class="lv c blob blob-1 f-a2" cx="46" cy="112" r="12" fill="#ffb347"/><circle class="lv drop drop-1 f-a3" cx="76" cy="164" r="9" fill="#ff5a8a"/></g></g>
               <ellipse cx="100" cy="116" rx="64" ry="58" fill="url(#m-gloss)"/>
-              <ellipse cx="100" cy="114" rx="63" ry="57" fill="none" stroke="#ffd9f0" stroke-opacity=".45" stroke-width="1.5"/>
+              <ellipse cx="100" cy="114" rx="63" ry="57" fill="none" class="st-rim" stroke="#ffd9f0" stroke-opacity=".45" stroke-width="1.5"/>
               <path class="visor" d="M46 100Q46 70 100 70Q154 70 154 100Q154 126 128 122Q100 118 72 122Q46 126 46 100Z" fill="url(#m-visor)"/>
               <path d="M62 84Q80 78 100 78" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3" stroke-linecap="round"/>
               <g class="penguin-eyes" filter="url(#m-glow)" fill="none" stroke="#3fe0ff" stroke-width="7.5" stroke-linecap="round">
@@ -63,6 +66,56 @@
               </g>
             </g>
           </svg>
+          <svg class="avatar-robot is-robot" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="r-head" cx="36%" cy="28%" r="82%"><stop class="s-a1" offset="0" stop-color="#c9ff8a"/><stop class="s-a3" offset=".42" stop-color="#1fbf8f"/><stop class="s-am" offset=".78" stop-color="#0d7a5f"/><stop class="s-a5" offset="1" stop-color="#063f3a"/></radialGradient>
+              <linearGradient id="r-screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c232b"/><stop offset=".4" stop-color="#05070a"/><stop offset="1" stop-color="#000"/></linearGradient>
+              <radialGradient id="r-pod" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#f6f8fb"/><stop offset=".5" stop-color="#9aa4b1"/><stop offset="1" stop-color="#3a4250"/></radialGradient>
+              <radialGradient id="r-gloss" cx="30%" cy="16%" r="42%"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <linearGradient id="r-leaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2ff9c"/><stop offset="1" stop-color="#5fd84a"/></linearGradient>
+              <filter id="r-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="robot-float">
+              <ellipse cx="100" cy="184" rx="44" ry="18" fill="url(#r-head)"/>
+              <g class="sprout">
+                <path d="M100 54Q98 42 101 31" fill="none" stroke="#6fd85a" stroke-width="4.5" stroke-linecap="round"/>
+                <path class="leaf leaf-l" d="M100 36Q84 18 70 27Q80 42 100 36Z" fill="url(#r-leaf)" filter="url(#r-glow)"/>
+                <path class="leaf leaf-r" d="M101 31Q114 11 132 18Q123 35 101 31Z" fill="url(#r-leaf)" filter="url(#r-glow)"/>
+              </g>
+              <ellipse class="f-a4" cx="100" cy="54" rx="15" ry="5.5" fill="#0f8f78"/>
+              <circle cx="38" cy="114" r="21" fill="url(#r-pod)"/><circle cx="162" cy="114" r="21" fill="url(#r-pod)"/>
+              <ellipse cx="100" cy="110" rx="62" ry="58" fill="url(#r-head)"/>
+              <path d="M42 98Q100 70 158 98" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="2"/>
+              <path d="M100 52V68" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="2"/>
+              <circle class="pod-ring st-a1" cx="38" cy="114" r="19" fill="none" stroke="#c9ff8a" stroke-width="2.6" filter="url(#r-glow)"/>
+              <circle class="pod-ring st-a1" cx="162" cy="114" r="19" fill="none" stroke="#c9ff8a" stroke-width="2.6" filter="url(#r-glow)"/>
+              <rect class="robot-screen" x="50" y="80" width="100" height="72" rx="34" fill="url(#r-screen)"/>
+              <path class="screen-shine" d="M64 94Q84 85 110 87" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/>
+              <g class="robot-eyes" filter="url(#r-glow)"><rect class="r-eye r-eye-l" x="72" y="100" width="17" height="32" rx="8.5" fill="#a6fff4"/><rect class="r-eye r-eye-r" x="111" y="100" width="17" height="32" rx="8.5" fill="#a6fff4"/></g>
+              <ellipse cx="100" cy="110" rx="62" ry="58" fill="url(#r-gloss)"/>
+              <ellipse class="st-rim" cx="100" cy="110" rx="61" ry="57" fill="none" stroke="#dcffe8" stroke-opacity=".4" stroke-width="1.5"/>
+            </g>
+          </svg>
+          <button type="button" id="avatar-edit" class="avatar-edit" aria-haspopup="dialog" aria-expanded="false" aria-controls="avatar-editor" aria-label="Cambiar avatar" title="Cambiar avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        </div>
+        <div id="avatar-editor" class="avatar-editor" role="dialog" aria-label="Editor de avatar" hidden>
+          <p class="avatar-title">Tu asistente</p>
+          <p class="avatar-sub">Personaje</p>
+          <div class="avatar-characters" role="radiogroup" aria-label="Personaje">
+            <button type="button" class="avatar-choice" role="radio" aria-checked="true" data-character="penguin"><span class="avatar-thumb" data-color="lava"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="f-a2" d="M9 23Q3 27 2.5 34Q7.5 32.5 10.5 28Z"/><path class="f-a2" d="M31 23Q37 27 37.5 34Q32.5 32.5 29.5 28Z"/><circle class="f-a3" cx="20" cy="23" r="12.5"/><circle class="f-a1" cx="15" cy="28" r="4"/><circle class="f-a4" cx="26" cy="29" r="4.5"/><path d="M9.5 21Q9.5 15 20 15Q30.5 15 30.5 21Q30.5 25.5 26 25Q20 24.4 14 25Q9.5 25.5 9.5 21Z" fill="#07080c"/><path d="M13 22Q15.5 18.4 18 22M22 22Q24.5 18.4 27 22" fill="none" stroke="#3fe0ff" stroke-width="1.9" stroke-linecap="round"/><path d="M17.6 25.2Q20 24.4 22.4 25.2Q21 28.4 20 28.5Q19 28.4 17.6 25.2Z" fill="#ffb02e"/><path d="M7.4 22Q7 7 20 6.8Q33 7 32.6 22" fill="none" stroke="#1b1e26" stroke-width="2.4" stroke-linecap="round"/></svg></span><span>Pingüino</span></button>
+            <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="robot"><span class="avatar-thumb" data-color="forest"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 11Q19.6 8 20.2 5.5" fill="none" stroke="#6fd85a" stroke-width="1.4" stroke-linecap="round"/><path d="M20 7Q16.5 3 13.5 5Q15.5 8.5 20 7Z M20.2 6Q23 2 27 3.5Q25 7 20.2 6Z" fill="#9cf06a"/><circle cx="8" cy="23" r="4.5" fill="#aab3bf"/><circle cx="32" cy="23" r="4.5" fill="#aab3bf"/><circle class="f-a3" cx="20" cy="22" r="12.5"/><rect x="10.5" y="16" width="19" height="14" rx="7" fill="#05070a"/><rect x="14.5" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/><rect x="22.1" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/></svg></span><span>Brote</span></button>
+          </div>
+          <p class="avatar-sub">Color · <span id="avatar-color-name">Lava</span></p>
+          <div class="avatar-colors" role="radiogroup" aria-label="Color del personaje">
+            <button type="button" class="swatch" role="radio" aria-checked="true" data-color="lava" data-color-choice="lava" aria-label="Lava" title="Lava"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="ocean" data-color-choice="ocean" aria-label="Océano" title="Océano"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="forest" data-color-choice="forest" aria-label="Bosque" title="Bosque"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="grape" data-color-choice="grape" aria-label="Uva" title="Uva"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="sun" data-color-choice="sun" aria-label="Sol" title="Sol"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="graphite" data-color-choice="graphite" aria-label="Grafito" title="Grafito"></button>
+          </div>
+          <button type="button" id="avatar-done" class="avatar-done">Listo</button>
+        </div>
         </div>
         <div class="home-copy"><p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
         <h1>Todo lo que necesitas,<br>a un clic.</h1>
@@ -160,12 +213,13 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.17.0</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <footer><span>LUMACAST <span class="version">/ 0.18.0</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>
   <script src="audio-packet.js"></script>
   <script src="live-audio.js"></script>
+  <script src="avatar-editor.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

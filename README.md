@@ -1,8 +1,14 @@
-# LumaCast 0.17.0
+# LumaCast 0.18.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Editor de avatar: el lápiz sobre el círculo del inicio abre «Tu asistente». Ahí eliges el personaje (Pingüino o Brote, un robot redondo con un brote de hojas sobre la cabeza, pantalla negra con ojos que brillan y audífonos plateados) y su color: Lava, Océano, Bosque, Uva, Sol o Grafito. Cada personaje recuerda su color y la elección se guarda.
+- Brote está animado: flota, el brote se mece, las hojas se agitan, los ojos parpadean y miran a los lados, y los aros de los audífonos laten.
+- El avatar y el color elegidos aparecen también en el icono redondo de la barra flotante, que se actualiza al instante.
+
+## Cambios de 0.17.0
 
 - Actualizaciones casi inmediatas: LumaCast consulta GitHub cada minuto (antes cada 30) y también al volver de suspensión, al desbloquear Windows, al abrir la ventana o al mostrar la barra flotante. Si no hay conexión, reintenta a los 20 segundos. El punto rojo aparece en cuanto se publica la versión. Ojo: solo hay actualización cuando cambia la versión en `package.json` y GitHub Actions termina de publicar la Release (unos 2 a 3 minutos); un merge o un push sin cambio de versión no genera actualización.
 - Barra flotante con el pingüino asistente en el icono redondo. Mientras la arrastras se emociona: entrecierra los ojos (> <), aletea, rebota, se inclina hacia donde la mueves y la lava se agita. Al soltarla da un pequeño rebote.

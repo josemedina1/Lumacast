@@ -1,0 +1,12 @@
+/* Paletas de los avatares: --a1 brillo, --a2 cálido, --a3 intenso, --am medio, --a4 profundo, --a5 borde, --rim reflejo */
+[data-color=lava]{--a1:#ffd23f;--a2:#ff7a1a;--a3:#ff2e88;--am:#a81f7c;--a4:#9b3dff;--a5:#2e0f78;--rim:#ffd9f0}
+[data-color=ocean]{--a1:#9ff3ff;--a2:#33c6ff;--a3:#2f7bff;--am:#1f4fc0;--a4:#5b3dff;--a5:#0e1f6e;--rim:#d9f4ff}
+[data-color=forest]{--a1:#c9ff8a;--a2:#5fe39a;--a3:#1fbf8f;--am:#0d7a5f;--a4:#0f8f78;--a5:#063f3a;--rim:#dcffe8}
+[data-color=grape]{--a1:#ffb3f0;--a2:#ff5fd2;--a3:#c03dff;--am:#7a1fae;--a4:#6a2cff;--a5:#24106b;--rim:#f6dcff}
+[data-color=sun]{--a1:#fff27a;--a2:#ffc21a;--a3:#ff7a1a;--am:#b8320f;--a4:#e8341e;--a5:#6b130c;--rim:#fff0d0}
+[data-color=graphite]{--a1:#f2f5f9;--a2:#b9c2cf;--a3:#7d8899;--am:#39414d;--a4:#4a5363;--a5:#171b22;--rim:#eef2f7}
+.f-a1{fill:var(--a1)}.f-a2{fill:var(--a2)}.f-a3{fill:var(--a3)}.f-a4{fill:var(--a4)}.f-a5{fill:var(--a5)}
+.s-a1{stop-color:var(--a1)}.s-a2{stop-color:var(--a2)}.s-a3{stop-color:var(--a3)}.s-am{stop-color:var(--am)}.s-a4{stop-color:var(--a4)}.s-a5{stop-color:var(--a5)}
+.st-a1{stroke:var(--a1)}.st-rim{stroke:var(--rim)}
+/* Muestra solo el personaje elegido */
+[data-avatar=robot] .is-penguin,[data-avatar=penguin] .is-robot{display:none}

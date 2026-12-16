@@ -176,3 +176,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .docked .bubble-face{width:26px;height:26px}
 /* Editando: se ocultan red y clima para dar espacio a las herramientas y a «Añadir» */
 .docked.editing .bar .cell,.docked.editing .bar .divider{display:none}
+/* Avatar Brote en la barra: el brote se mece y al arrastrarlo las hojas se agitan */
+.robo .r-sprout{transform-box:view-box;transform-origin:20px 11px;animation:r-sway 3.6s ease-in-out infinite}
+.dragging .robo .r-sprout{animation:r-sway .3s ease-in-out infinite}
+@keyframes r-sway{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
