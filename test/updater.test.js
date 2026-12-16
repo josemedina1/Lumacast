@@ -100,3 +100,39 @@ test('usa latest.json si existe y la API de GitHub como respaldo', async () => {
   assert.equal((await viaApi.check()).latest, '0.15.0');
   assert.deepEqual(calls, ['https://m/latest.json', 'https://api/latest']);
 });
+
+const { UpdateWatcher } = require('../src/updater');
+function fakeTimers() {
+  const list = [];
+  return { list, setTimeout: (fn, ms) => { const t = { fn, ms, kind: 'timeout' }; list.push(t); return t; }, clearTimeout: t => { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); }, setInterval: (fn, ms) => { const t = { fn, ms, kind: 'interval' }; list.push(t); return t; }, clearInterval: t => { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); } };
+}
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('UpdateWatcher consulta al iniciar y cada minuto por defecto', async () => {
+  const timers = fakeTimers(); let calls = 0; const results = [];
+  const watcher = new UpdateWatcher({ check: async () => { calls++; return { available: true, latest: '9.9.9' }; }, onResult: r => results.push(r.latest), timers }).start(4000);
+  assert.equal(timers.list.find(t => t.kind === 'interval').ms, 60 * 1000);
+  assert.equal(timers.list.find(t => t.kind === 'timeout').ms, 4000);
+  timers.list.find(t => t.kind === 'timeout').fn(); await tick();
+  timers.list.find(t => t.kind === 'interval').fn(); await tick();
+  assert.equal(calls, 2); assert.deepEqual(results, ['9.9.9', '9.9.9']);
+  watcher.stop(); assert.equal(timers.list.length, 0);
+});
+
+test('UpdateWatcher atiende señales sin repetir consultas muy seguidas', async () => {
+  let now = 0, calls = 0;
+  const watcher = new UpdateWatcher({ check: async () => { calls++; return null; }, minGap: 15000, now: () => now, timers: fakeTimers() });
+  assert.equal(watcher.poke('ventana'), true); await tick();
+  now = 5000; assert.equal(watcher.poke('barra'), false, 'demasiado pronto');
+  now = 16000; assert.equal(watcher.poke('reanudar'), true); await tick();
+  assert.equal(calls, 2);
+});
+
+test('UpdateWatcher reintenta pronto si no hay conexión', async () => {
+  const timers = fakeTimers(); let calls = 0;
+  const watcher = new UpdateWatcher({ check: async () => { calls++; throw new Error('sin red'); }, timers });
+  watcher.poke('inicio', true); await tick(); await tick();
+  const retry = timers.list.find(t => t.kind === 'timeout');
+  assert.equal(retry.ms, 20000);
+  retry.fn(); await tick(); assert.equal(calls, 2);
+});

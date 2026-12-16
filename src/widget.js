@@ -3,8 +3,10 @@ const api = window.lumaWidget;
 const $ = id => document.getElementById(id);
 const stage = $('stage'), bar = $('bar'), bubbles = $('bubbles');
 const tools = [...bubbles.querySelectorAll('.bubble')];
+const dockEnd = $('dock-end'), logo = $('logo');
 const HINT = 'Clic: herramientas · Doble clic: abrir LumaCast · Mantén y arrastra para mover';
-let open = false, busy = false, state = { role: 'sender', sending: false, update: null };
+let open = false, busy = false, docked = false, editing = false, state = { role: 'sender', sending: false, update: null };
+const DOCK_HINT = 'Menú fijado arriba · Arrastra el pingüino para soltarlo · Doble clic: abrir LumaCast';
 
 function speed(value) { return !Number.isFinite(value) ? '--' : value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toFixed(2); }
 function renderNetwork(net) {
@@ -18,7 +20,8 @@ function renderNetwork(net) {
   const kind = net.kind === 'wifi' ? (net.signal != null ? `Wi-Fi ${net.signal}%` : 'Wi-Fi') : net.kind === 'ethernet' ? 'Cable' : 'Desconectado';
   $('net-detail').textContent = net.kind === 'none' ? kind : `↑ ${speed(net.up)} MB/s · ${kind}`;
   bar.dataset.ping = Number.isFinite(net.ping) ? net.ping : '';
-  bar.title = Number.isFinite(net.ping) ? `Latencia hacia ${net.via === 'receiver' ? 'el receptor' : 'el router'}: ${net.ping} ms\n${HINT}` : HINT;
+  const hint = docked ? DOCK_HINT : HINT;
+  bar.title = Number.isFinite(net.ping) ? `Latencia hacia ${net.via === 'receiver' ? 'el receptor' : 'el router'}: ${net.ping} ms\n${hint}` : hint;
 }
 function renderWeather(weather) {
   if (!weather) return;
@@ -49,14 +52,46 @@ function renderTools() {
   $('bar-dot').title = state.update ? `Actualización disponible: LumaCast ${state.update}` : '';
   renderTheme();
 }
+// Menú fijado arriba: las herramientas quedan en fila, siempre a la vista.
+function setDocked(value) {
+  value = !!value;
+  if (value === docked) return;
+  docked = value;
+  stage.classList.remove('near-top');
+  if (docked) { open = false; stage.classList.remove('open', 'flip'); }
+  else setEditing(false);
+  stage.classList.toggle('docked', docked);
+  dockEnd.hidden = !docked;
+  bubbles.setAttribute('aria-hidden', String(!docked && !open));
+  for (const tool of tools) tool.tabIndex = docked ? 0 : -1;
+  bar.setAttribute('aria-expanded', String(docked));
+  bar.title = docked ? DOCK_HINT : HINT;
+  if (docked) { stage.classList.remove('dock-in'); void stage.offsetWidth; stage.classList.add('dock-in'); }
+}
+// Editar: modo para ordenar y añadir herramientas (por ahora muestra el espacio «Añadir»).
+function setEditing(value) {
+  editing = !!value && docked;
+  stage.classList.toggle('editing', editing);
+  $('dock-edit').setAttribute('aria-pressed', String(editing));
+  $('dock-edit-label').textContent = editing ? 'Listo' : 'Editar';
+  $('tool-add').tabIndex = editing ? 0 : -1;
+}
+// Pingüino durante el arrastre: se inclina según la velocidad y avisa del borde superior.
+function renderDrag(drag) {
+  const tilt = Math.max(-28, Math.min(28, (drag.vx || 0) * 1.6));
+  logo.style.setProperty('--tilt', tilt + 'deg');
+  stage.classList.toggle('near-top', !!drag.nearTop);
+}
 function apply(data = {}) {
+  if ('docked' in data) setDocked(data.docked);
+  if (data.drag) renderDrag(data.drag);
   if ('role' in data || 'sending' in data || 'update' in data) { state = { ...state, ...data }; renderTools(); }
   if (data.network) renderNetwork(data.network);
   if (data.weather) renderWeather(data.weather);
 }
 
 async function setOpen(value, { focus = false } = {}) {
-  if (busy || value === open) return;
+  if (busy || value === open || (value && docked)) return;
   busy = true;
   try {
     if (value) {
@@ -80,7 +115,7 @@ async function setOpen(value, { focus = false } = {}) {
   } finally { busy = false; }
 }
 async function run(command) {
-  await setOpen(false);
+  if (!docked) await setOpen(false);
   await api.command(command);
 }
 
@@ -89,6 +124,7 @@ async function run(command) {
 let clickTimer = null, press = null, dragging = false, suppressClick = false;
 bar.addEventListener('click', event => {
   if (suppressClick) { suppressClick = false; return; }
+  if (docked) return;
   if (event.detail === 0) { void setOpen(!open, { focus: true }); return; }
   if (event.detail > 1) return;
   clearTimeout(clickTimer);
@@ -103,7 +139,7 @@ bar.addEventListener('pointerdown', event => {
 bar.addEventListener('pointermove', event => {
   if (!press || dragging || event.pointerId !== press.id) return;
   if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
-  dragging = true; clearTimeout(clickTimer); stage.classList.add('dragging');
+  dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed'); stage.classList.add('dragging');
   void api.dragStart({ x: press.x, y: press.y });
 });
 async function endPress(event) {
@@ -111,9 +147,14 @@ async function endPress(event) {
   press = null;
   if (bar.hasPointerCapture(event.pointerId)) bar.releasePointerCapture(event.pointerId);
   if (!dragging) return;
-  dragging = false; suppressClick = true; stage.classList.remove('dragging');
+  dragging = false; suppressClick = true; stage.classList.remove('dragging', 'near-top');
+  logo.style.setProperty('--tilt', '0deg');
   setTimeout(() => { suppressClick = false; }, 400);
-  await api.dragEnd();
+  const result = await api.dragEnd();
+  if (result) setDocked(result.docked);
+  // Pequeño rebote del pingüino al soltarlo.
+  stage.classList.remove('landed'); void stage.offsetWidth; stage.classList.add('landed');
+  setTimeout(() => stage.classList.remove('landed'), 700);
 }
 bar.addEventListener('pointerup', event => { void endPress(event); });
 bar.addEventListener('pointercancel', event => { void endPress(event); });
@@ -123,6 +164,11 @@ $('tool-cast').onclick = () => { void run(state.sending ? 'stop' : 'transmit'); 
 $('tool-switch').onclick = () => { void run('switch'); };
 $('tool-menu').onclick = () => { void run('menu'); };
 $('tool-update').onclick = () => { void run('updates'); };
+$('dock-edit').onclick = () => setEditing(!editing);
+$('dock-more').onclick = () => {
+  // Sin acción por ahora: un pequeño gesto confirma el clic.
+  const more = $('dock-more'); more.classList.remove('nudge'); void more.offsetWidth; more.classList.add('nudge');
+};
 $('tool-theme').onclick = () => {
   LumaTheme.set($('tool-theme').dataset.next);
   renderTools();
@@ -130,9 +176,10 @@ $('tool-theme').onclick = () => {
   void api.command('theme');
 };
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && editing) { event.preventDefault(); setEditing(false); return; }
   if (event.key === 'Escape' && open) { event.preventDefault(); void setOpen(false).then(() => bar.focus()); }
-  if (!open || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  const enabled = tools.filter(tool => !tool.disabled);
+  if ((!open && !docked) || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  const enabled = [...tools, ...(docked ? [$('dock-more'), $('dock-edit')] : [])].filter(tool => !tool.disabled && tool.offsetParent);
   const index = enabled.indexOf(document.activeElement);
   event.preventDefault();
   enabled[(index + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length]?.focus();

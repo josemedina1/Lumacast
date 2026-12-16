@@ -1,8 +1,15 @@
-# LumaCast 0.16.1
+# LumaCast 0.17.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Actualizaciones casi inmediatas: LumaCast consulta GitHub cada minuto (antes cada 30) y también al volver de suspensión, al desbloquear Windows, al abrir la ventana o al mostrar la barra flotante. Si no hay conexión, reintenta a los 20 segundos. El punto rojo aparece en cuanto se publica la versión. Ojo: solo hay actualización cuando cambia la versión en `package.json` y GitHub Actions termina de publicar la Release (unos 2 a 3 minutos); un merge o un push sin cambio de versión no genera actualización.
+- Barra flotante con el pingüino asistente en el icono redondo. Mientras la arrastras se emociona: entrecierra los ojos (> <), aletea, rebota, se inclina hacia donde la mueves y la lava se agita. Al soltarla da un pequeño rebote.
+- Menú horizontal arriba: al acercar la barra al borde superior aparece «Suelta para fijar el menú arriba». Al soltarla se despliega como menú horizontal con red, clima y todas las herramientas en fila (Transmitir, Ventana, Menú, Tema y Actualización). Al final hay un cuadro con un botón de puntos (sin acción por ahora) y Editar. La posición fijada se recuerda; al arrastrar el pingüino vuelve a ser la barra compacta.
+- Editar: activa el modo edición, en el que las herramientas tiemblan y aparece el espacio «Añadir» para las próximas herramientas. «Listo» o Escape lo cierran.
+
+## Cambios de 0.16.1
 
 - Nueva mascota en el inicio: un pingüino asistente redondo, como una burbuja de vidrio con lava naranja, magenta y morada que se mueve adentro. Tiene visor negro con ojos cian sonrientes que brillan, pico naranja, aletas y audífonos con micrófono iluminado. Flota, parpadea y agita las aletas, sobre un círculo con borde cian: oscuro en el tema oscuro y claro en el tema claro. Con «reducir movimiento» de Windows queda quieto.
 

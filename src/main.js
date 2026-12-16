@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Signaling } = require('./signaling');
@@ -8,8 +8,8 @@ const { WindowsCatalog, windowHandle, sameWindow } = require('./windows-catalog'
 const windowsCatalog = new WindowsCatalog();
 let listedWindows = new Map();
 const { createTray } = require('./tray');
-const { Updater } = require('./updater');
-let updater = null;
+const { Updater, UpdateWatcher } = require('./updater');
+let updater = null, updateWatcher = null;
 const { TransmissionBadge } = require('./transmission-badge');
 let transmissionBadge = null;
 const { FloatingWidget } = require('./floating-widget');
@@ -40,6 +40,7 @@ function widgetState() { return { role: config.getConfiguration().isReceiver ? '
 function pushWidgetState() { widget?.update(widgetState()); }
 function setSending(value) { if (sending !== value) { sending = value; pushWidgetState(); } }
 function showWidget() {
+  updateWatcher?.poke('barra');
   if (!widget) return;
   widget.show();
   if (testMode) {
@@ -254,17 +255,23 @@ app.whenReady().then(() => {
     ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, manifest: process.env.LUMACAST_UPDATE_MANIFEST || null, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
-  // Detección automática: al iniciar (una vez cargada la interfaz) y luego cada 30 minutos,
-  // porque LumaCast sigue funcionando en la barra flotante. Solo avisa; nunca instala sin confirmar.
-  const automaticUpdateCheck = () => {
-    if (updater.busy) return;
-    updater.check().then(result => setLatestUpdate(result.available ? result.latest : null)).catch(() => {});
-  };
+  // Detección automática: al iniciar, luego cada minuto y además al volver de suspensión, al
+  // desbloquear la sesión, al abrir la ventana o al mostrar la barra flotante. Así el punto rojo
+  // aparece en cuanto GitHub publica la versión. Solo avisa; nunca instala sin confirmar.
+  const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 60 * 1000;
+  updateWatcher = new UpdateWatcher({
+    interval, minGap: testMode ? 200 : 15 * 1000,
+    check: () => updater.busy ? Promise.resolve(null) : updater.check(),
+    onResult: result => { if (result) setLatestUpdate(result.available ? result.latest : null); }
+  });
   const startupUpdateCheck = () => {
     if (testMode && !testUpdates) return;
-    const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 30 * 60 * 1000;
-    setTimeout(automaticUpdateCheck, testMode ? 300 : 6000);
-    setInterval(automaticUpdateCheck, interval);
+    updateWatcher.start(testMode ? 300 : 4000);
+    const poke = reason => () => updateWatcher.poke(reason);
+    powerMonitor.on('resume', poke('reanudar'));
+    powerMonitor.on('unlock-screen', poke('desbloquear'));
+    win.on('focus', poke('ventana'));
+    win.on('show', poke('ventana'));
   };
   const startHidden = !initial.needsSetup && initial.isReceiver && (app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver'));
   returnToTray = startHidden;
@@ -318,4 +325,4 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting = true; widget?.dispose(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });

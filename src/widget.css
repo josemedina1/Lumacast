@@ -10,8 +10,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .bar:hover{background:var(--glass-hover)}
 .bar:active{transform:scale(.985)}
 .bar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.logo{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
-.logo svg{width:20px;height:20px}
+.logo{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#1d2a4a 0,#0d1426 70%);box-shadow:0 0 0 1px #3fe0ff40,inset 0 0 8px #3fe0ff26;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+:root[data-theme=light] .logo{background:radial-gradient(circle at 50% 36%,#ffffff 0,#e3eefa 100%);box-shadow:0 0 0 1px #3fbfff66,inset 0 0 8px #3fbfff2e}
+.logo svg{width:32px;height:32px;overflow:visible}
 .open .logo{transform:rotate(-8deg) scale(1.06)}
 .cell{display:flex;align-items:center;gap:7px;min-width:0}
 .net{flex:1.3}.weather{flex:1}
@@ -43,7 +44,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 [data-icon=storm] .w-cloud,[data-icon=storm] .w-bolt{display:inline}
 [data-icon=sun] .w-sun{animation:spin 24s linear infinite;transform-origin:12px 12px}
 [data-icon=partly-night] .w-moon{transform:translate(-3px,-3px) scale(.62);transform-origin:12px 12px}
-.bar-dot{position:absolute;top:4px;left:30px;width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px var(--glass);animation:dot-pulse 2s ease-out infinite}
+.bar-dot{position:absolute;top:3px;left:33px;width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px var(--glass);animation:dot-pulse 2s ease-out infinite}
 
 /* ---- Burbujas emergentes ---- */
 .bubbles{position:absolute;inset:0 0 44px 0;pointer-events:none}
@@ -89,3 +90,89 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #tool-update.has-update .bubble-label{background:#ff3b4e;color:#fff}
 @keyframes dot-pulse{0%{box-shadow:0 0 0 2px var(--glass),0 0 0 2px #ff3b4e80}70%{box-shadow:0 0 0 2px var(--glass),0 0 0 7px #ff3b4e00}100%{box-shadow:0 0 0 2px var(--glass),0 0 0 2px #ff3b4e00}}
 @media(prefers-reduced-motion:reduce){.bar-dot,#tool-update.has-update .bubble-face::after{animation:none}}
+
+/* ---- Pingüino de la barra ---- */
+.peng-tilt{transform-box:view-box;transform-origin:20px 30px;transform:rotate(var(--tilt,0deg));transition:transform .14s ease-out}
+.peng .wl{transform-box:fill-box;transform-origin:center;animation:wl-a 5s ease-in-out infinite}
+.peng .wl-2{animation-name:wl-b;animation-duration:6.5s}.peng .wl-3{animation-name:wl-c;animation-duration:4.4s}
+.peng .eyes-excited{display:none}
+.peng .eyes-happy{transform-box:fill-box;transform-origin:50% 100%;animation:wp-blink 5.5s ease-in-out infinite}
+.peng .pf-l{transform-box:fill-box;transform-origin:90% 10%}.peng .pf-r{transform-box:fill-box;transform-origin:10% 10%}
+.peng .peng-mic{animation:wp-glow 2.6s ease-in-out infinite}
+.bar:hover .peng .pf-l{animation:wp-flap-l .6s ease-in-out 2}.bar:hover .peng .pf-r{animation:wp-flap-r .6s ease-in-out 2}
+/* Mientras se arrastra: se emociona (ojos > <), aletea rápido, rebota y la lava se agita */
+.dragging .logo{transform:scale(1.14);animation:wp-hop .42s ease-in-out infinite}
+.dragging .peng .eyes-happy{display:none}.dragging .peng .eyes-excited{display:inline}
+.dragging .peng .pf-l{animation:wp-flap-l .22s ease-in-out infinite}.dragging .peng .pf-r{animation:wp-flap-r .22s ease-in-out infinite}
+.dragging .peng .wl{animation-duration:1.1s}
+.dragging .peng .peng-beak{transform-box:fill-box;transform-origin:50% 0;animation:wp-beak .3s ease-in-out infinite alternate}
+.landed .logo{animation:wp-land .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes wl-a{0%,100%{transform:translate(0,0)}50%{transform:translate(6px,-6px) scale(1.2)}}
+@keyframes wl-b{0%,100%{transform:translate(0,0)}50%{transform:translate(-7px,-4px) scale(.85)}}
+@keyframes wl-c{0%,100%{transform:translate(0,0)}50%{transform:translate(-3px,8px) scale(1.25)}}
+@keyframes wp-blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.2)}}
+@keyframes wp-glow{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes wp-flap-l{0%,100%{transform:rotate(0)}50%{transform:rotate(-24deg)}}
+@keyframes wp-flap-r{0%,100%{transform:rotate(0)}50%{transform:rotate(24deg)}}
+@keyframes wp-hop{0%,100%{transform:scale(1.14) translateY(0)}50%{transform:scale(1.18,1.1) translateY(-2px)}}
+@keyframes wp-beak{to{transform:scaleY(1.35)}}
+@keyframes wp-land{0%{transform:scale(1.14)}35%{transform:scale(1.2,.86)}65%{transform:scale(.94,1.08)}100%{transform:none}}
+/* Aviso al acercarse al borde superior */
+.dock-hint{position:absolute;inset:4px 8px 4px 48px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:linear-gradient(90deg,#2f6bff,#3fc4ff);color:#fff;font-size:12px;font-weight:600;opacity:0;transform:translateY(4px);transition:opacity .18s,transform .18s;pointer-events:none}
+.near-top .dock-hint{opacity:1;transform:none}
+
+/* ---- Menú horizontal fijado arriba ---- */
+.dock-end{display:none}
+.bubble-add{display:none}
+.docked .stage,.stage.docked{display:flex;align-items:center;gap:6px;position:absolute;inset:3px 4px 5px;height:auto;padding:0 6px 0 4px;border-radius:14px;background:var(--glass);border:1px solid var(--edge);box-shadow:0 6px 18px #00000059}
+.docked .bar{position:static;flex:0 1 auto;width:auto;min-width:0;height:44px;padding:0 8px 0 4px;border:0;border-radius:10px;background:none;box-shadow:none}
+.docked .bar:hover{background:var(--glass-hover)}
+.docked .bar .net{flex:0 1 auto}.docked .bar .weather{flex:0 1 auto}
+.docked .bar .line2{display:none}
+.docked .bubbles{position:static;inset:auto;display:flex;align-items:center;gap:3px;flex:1 1 auto;min-width:0;padding-left:8px;border-left:1px solid var(--edge);pointer-events:auto}
+.docked .bubble{position:relative;left:auto;bottom:auto;top:auto;width:auto;height:38px;margin:0;display:flex;align-items:center;gap:7px;padding:0 10px 0 6px;border-radius:10px;opacity:1;transform:none;transition:background-color .15s,transform .15s}
+.docked .bubble:hover:not([disabled]),.docked .bubble:focus-visible{background:var(--glass-hover);box-shadow:inset 0 0 0 1px var(--edge)}
+.docked .bubble:active:not([disabled]){transform:scale(.96)}
+.docked .bubble-face{position:relative;inset:auto;flex:none;width:28px;height:28px;border-radius:8px;box-shadow:none}
+.docked .bubble:hover .bubble-face,.docked .bubble:focus-visible .bubble-face{transform:none;box-shadow:none}
+.docked .bubble-face svg{width:17px;height:17px}
+.docked .bubble-menu{width:auto;height:38px;margin:0}
+.docked .bubble-menu .bubble-face{border-radius:8px;box-shadow:0 3px 10px #2f6bff59}
+.docked .bubble-menu .bubble-face svg{width:17px;height:17px}
+.docked .bubble-label,.docked #tool-update .bubble-label{position:static;left:auto;right:auto;bottom:auto;top:auto;transform:none;width:auto;max-width:none;padding:0;border-radius:0;background:none;box-shadow:none;color:var(--text);font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;text-align:left}
+.docked #tool-update.has-update .bubble-label{background:none;color:#ff5a6a}
+.docked #tool-update.has-update .bubble-face::after{top:-3px;right:-3px;width:9px;height:9px}
+/* Entrada: las herramientas aparecen una tras otra */
+.dock-in .bubble,.dock-in .dock-end{animation:dock-pop .45s cubic-bezier(.34,1.56,.64,1) both}
+.dock-in #tool-cast{animation-delay:40ms}.dock-in #tool-switch{animation-delay:80ms}.dock-in #tool-menu{animation-delay:120ms}.dock-in #tool-theme{animation-delay:160ms}.dock-in #tool-update{animation-delay:200ms}.dock-in .dock-end{animation-delay:250ms}
+@keyframes dock-pop{from{opacity:0;transform:translateX(-14px) scale(.85)}to{opacity:1;transform:none}}
+/* Cuadro final: puntos y Editar */
+.docked .dock-end{display:flex;align-items:center;gap:2px;flex:none;padding:3px;border-radius:10px;border:1px solid var(--edge);background:#ffffff08}
+:root[data-theme=light] .docked .dock-end{background:#0b1b2e08}
+.dock-btn{display:flex;align-items:center;gap:6px;height:32px;padding:0 9px;border-radius:7px;color:var(--text);font-size:12px;font-weight:600;transition:background-color .15s,color .15s}
+.dock-btn svg{width:17px;height:17px}
+.dock-btn:hover,.dock-btn:focus-visible{background:var(--glass-hover);color:var(--accent);outline:none}
+.dock-more{padding:0 7px}.dock-more.nudge svg{animation:nudge .4s ease}
+.dock-edit[aria-pressed=true]{background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff}
+@keyframes nudge{30%{transform:translateX(3px)}60%{transform:translateX(-2px)}}
+/* Modo Editar: las herramientas tiemblan y aparece el espacio para añadir más */
+.editing .bubble:not(.bubble-add) .bubble-face{animation:jiggle .32s ease-in-out infinite alternate}
+.editing #tool-switch .bubble-face{animation-delay:-.1s}.editing #tool-theme .bubble-face{animation-delay:-.2s}
+.docked.editing .bubble-add{display:flex;cursor:default}
+.docked .bubble-add .bubble-face{border:1.5px dashed var(--muted);background:none;color:var(--muted)}
+.docked .bubble-add .bubble-label{color:var(--muted)}
+.docked .bubble-add[disabled] .bubble-face{opacity:1}
+@keyframes jiggle{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+/* Pantallas angostas: solo iconos */
+@media(max-width:700px){.docked .bubble-label,.docked .dock-edit span,.docked .bar .weather .lines{display:none}.docked .bubble{padding:0 5px}}
+@media(prefers-reduced-motion:reduce){.peng *,.dragging .logo,.landed .logo,.dock-in .bubble,.dock-in .dock-end,.editing .bubble-face{animation:none!important}}
+/* Orden del menú fijado: pingüino con red y clima, herramientas y cuadro final */
+.docked .bar{order:0;flex:none}.docked .bubbles{order:1}.docked .dock-end{order:2}
+.docked .bubble-face{order:-1}
+.docked .bubble-add{display:none}
+.docked.editing .bubble-add{display:flex}
+.docked #weather-text{display:none}
+.docked .bubble{gap:6px;padding:0 9px 0 5px}
+.docked .bubble-face{width:26px;height:26px}
+/* Editando: se ocultan red y clima para dar espacio a las herramientas y a «Añadir» */
+.docked.editing .bar .cell,.docked.editing .bar .divider{display:none}

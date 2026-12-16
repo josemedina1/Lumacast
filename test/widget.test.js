@@ -4,7 +4,7 @@ const Module = require('node:module');
 // floating-widget.js requiere electron; para probar la posición basta un sustituto mínimo.
 const original = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original.call(this, request, ...rest); };
-const { widgetBounds, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH } = require('../src/floating-widget');
+const { widgetBounds, nearTop, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
 Module._load = original;
 const { networkRate, describeWeather } = require('../src/widget-services');
 
@@ -40,4 +40,22 @@ test('posición elegida: se mantiene dentro de la pantalla y abre hacia abajo ce
   assert.equal(top.flip, true); assert.equal(top.y, 30, 'La barra queda arriba y las burbujas debajo');
   const middle = widgetBounds(display, true, { x: 400, y: 600 });
   assert.equal(middle.flip, false); assert.equal(middle.y + middle.height, 600 + BAR_HEIGHT);
+});
+
+test('junto al borde superior la barra se fija como menú horizontal', () => {
+  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
+  assert.equal(nearTop({ x: 500, y: 0 }, display), true);
+  assert.equal(nearTop({ x: 500, y: 30 }, display), true);
+  assert.equal(nearTop({ x: 500, y: 80 }, display), false);
+  assert.deepEqual(widgetBounds(display, false, { x: 500, y: 0 }, true), { x: 500, y: 2, width: DOCK_WIDTH, height: DOCK_HEIGHT, flip: false, docked: true });
+  // No se sale por la derecha y no se despliega en burbujas aunque se pida expandir.
+  assert.equal(widgetBounds(display, true, { x: 1800, y: 0 }, true).x, 1920 - DOCK_WIDTH);
+  assert.equal(widgetBounds(display, true, { x: 1800, y: 0 }, true).height, DOCK_HEIGHT);
+  // Pantalla angosta: menú compacto con solo iconos.
+  const small = { bounds: { x: 0, y: 0, width: 1024, height: 768 }, workArea: { x: 0, y: 0, width: 1024, height: 728 } };
+  assert.equal(widgetBounds(small, false, { x: 0, y: 0 }, true).width, DOCK_COMPACT_WIDTH);
+  // Segunda pantalla arriba a la izquierda (coordenadas negativas).
+  const second = { bounds: { x: -1280, y: -200, width: 1280, height: 1024 }, workArea: { x: -1280, y: -200, width: 1280, height: 984 } };
+  assert.equal(nearTop({ x: -900, y: -190 }, second), true);
+  assert.equal(widgetBounds(second, false, { x: -900, y: -190 }, true).y, -198);
 });
