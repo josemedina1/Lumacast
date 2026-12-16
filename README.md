@@ -1,8 +1,18 @@
-# LumaCast 0.15.2
+# LumaCast 0.16.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Nueva mascota en el inicio: un pingüino asistente redondo, como una burbuja de vidrio con lava naranja, magenta y morada que se mueve adentro. Tiene visor negro con ojos cian sonrientes que brillan, pico naranja, aletas y audífonos con micrófono iluminado. Flota, parpadea y agita las aletas, sobre un círculo con borde cian: oscuro en el tema oscuro y claro en el tema claro. Con «reducir movimiento» de Windows queda quieto.
+
+## Cambios de 0.16.0
+
+- Pingüino de cuerpo entero hecho de lava negra en un círculo blanco (reemplazado por la mascota en 0.16.1).
+- Nuevo menú principal: LumaCast pasa a ser un conjunto de herramientas. Transmitir pantalla es la primera herramienta (destacada) y hay accesos directos a Conexión, Tema claro / oscuro, Actualización (con el mismo punto rojo de aviso) y Barra flotante.
+- El inicio queda limpio: el estado del receptor y las indicaciones para transmitir pasan a Configuración > Conexión. El recuadro de estado del inicio solo aparece si hay un error.
+
+## Cambios de 0.15.2
 
 - Aviso de actualización: cuando hay una versión nueva en GitHub aparece un punto rojo en Configuración, en la opción de actualización y en la barra flotante, y la opción dice «Actualización disponible» (con la versión lista para instalar). Sin versión nueva dice «Buscar actualización».
 - La app revisa GitHub sola al iniciar y luego cada 30 minutos, también mientras está en la barra flotante. Solo avisa: nunca instala sin confirmar.
@@ -156,6 +166,7 @@ node test/background-desktop.cjs
 node test/update-desktop.cjs
 node test/appearance-desktop.cjs
 node test/widget-desktop.cjs
+node test/home-desktop.cjs
 npm run test:desktop
 npm run dist
 ~~~

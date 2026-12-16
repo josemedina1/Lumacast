@@ -10,7 +10,7 @@
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.15.2</span>
+    <span class="window-title">LumaCast · 0.16.1</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -26,18 +26,61 @@
   <header><div class="brand"><span class="logo"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 33V17a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 24a12 12 0 0 1 12 12M12 30a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="36" r="1.8" fill="currentColor"/></svg></span><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><span class="badge">SOLO VISUALIZACIÓN</span></header>
   <main>
     <section id="home">
-      <div class="home-copy"><p class="eyebrow">DESDE TU NOTEBOOK</p>
-      <h1>Una pantalla.<br>Un espacio más grande.</h1>
-      <p class="intro">Comparte lo que ves en tu notebook con tu PC de escritorio.<br>Sin cables de video y sin control remoto.</p></div>
-      <div class="choices single">
-        <button id="choose-send" class="choice" disabled><span class="symbol">↗</span><h2>Transmitir pantalla</h2><p>Elige una pantalla o una ventana.<br>Conexión automática al receptor configurado.</p><span class="action">Transmitir ahora →</span></button>
+      <div class="home-hero">
+        <div class="lava-orb" aria-hidden="true">
+          <svg class="lava-penguin mascot" viewBox="0 0 200 200">
+            <defs>
+              <radialGradient id="m-body" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ff6a2a"/><stop offset=".5" stop-color="#a81f7c"/><stop offset="1" stop-color="#2e0f78"/></radialGradient>
+              <linearGradient id="m-flip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a2a"/><stop offset="1" stop-color="#c8248f"/></linearGradient>
+              <linearGradient id="m-beak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#ff7a12"/></linearGradient>
+              <linearGradient id="m-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20232c"/><stop offset=".35" stop-color="#07080c"/><stop offset="1" stop-color="#000"/></linearGradient>
+              <radialGradient id="m-gloss" cx="35%" cy="25%" r="45%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <clipPath id="m-clip"><ellipse cx="100" cy="116" rx="64" ry="58"/></clipPath>
+              <filter id="lava-goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="6"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"/></filter>
+              <filter id="m-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="penguin-bob">
+              <path class="flipper flipper-left" d="M46 120Q22 136 18 166Q38 160 52 146Z" fill="url(#m-flip)"/>
+              <path class="flipper flipper-right" d="M154 120Q178 136 182 166Q162 160 148 146Z" fill="url(#m-flip)"/>
+              <ellipse cx="100" cy="116" rx="64" ry="58" fill="url(#m-body)"/>
+              <g clip-path="url(#m-clip)"><g class="lava-black" filter="url(#lava-goo)"><circle class="lv a blob blob-0" cx="70" cy="92" r="20" fill="#ffd23f"/><circle class="lv b blob blob-1" cx="122" cy="82" r="24" fill="#ff7a1a"/><circle class="lv c blob blob-2" cx="88" cy="140" r="26" fill="#ff2e88"/><circle class="lv d blob blob-3" cx="140" cy="138" r="22" fill="#9b3dff"/><circle class="lv b blob blob-0" cx="62" cy="138" r="18" fill="#ff9a2e"/><circle class="lv a blob blob-1" cx="112" cy="112" r="16" fill="#c42bd8"/><circle class="lv c blob blob-2" cx="140" cy="104" r="12" fill="#ffe066"/><circle class="lv d blob blob-3" cx="96" cy="60" r="14" fill="#ff4f6d"/><circle class="lv a blob blob-0" cx="108" cy="160" r="18" fill="#7a2cff"/><circle class="lv c blob blob-1" cx="46" cy="112" r="12" fill="#ffb347"/><circle class="lv drop drop-1" cx="76" cy="164" r="9" fill="#ff5a8a"/></g></g>
+              <ellipse cx="100" cy="116" rx="64" ry="58" fill="url(#m-gloss)"/>
+              <ellipse cx="100" cy="114" rx="63" ry="57" fill="none" stroke="#ffd9f0" stroke-opacity=".45" stroke-width="1.5"/>
+              <path class="visor" d="M46 100Q46 70 100 70Q154 70 154 100Q154 126 128 122Q100 118 72 122Q46 126 46 100Z" fill="url(#m-visor)"/>
+              <path d="M62 84Q80 78 100 78" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3" stroke-linecap="round"/>
+              <g class="penguin-eyes" filter="url(#m-glow)" fill="none" stroke="#3fe0ff" stroke-width="7.5" stroke-linecap="round">
+                <path class="eye-left" d="M64 106Q79 82 94 106"/><path class="eye-right" d="M106 106Q121 82 136 106"/>
+              </g>
+              <path class="beak" d="M85 121Q100 115 115 121Q106 137 100 138Q94 137 85 121Z" fill="url(#m-beak)"/>
+              <g class="headset">
+                <path d="M42 100Q40 38 100 36Q160 38 158 100" fill="none" stroke="#1b1e26" stroke-width="9" stroke-linecap="round"/>
+                <path d="M50 70Q66 44 100 42" fill="none" stroke="#3a3f4c" stroke-width="2.5" stroke-linecap="round"/>
+                <rect x="28" y="84" width="28" height="42" rx="13" fill="#15181f"/>
+                <rect x="144" y="84" width="28" height="42" rx="13" fill="#15181f"/>
+                <circle class="ear-glow" cx="42" cy="105" r="10" fill="#0a0c11" stroke="#3fe0ff" stroke-width="2.6" filter="url(#m-glow)"/>
+                <path d="M160 120Q160 146 132 150" fill="none" stroke="#1b1e26" stroke-width="4" stroke-linecap="round"/>
+                <rect class="mic-glow" x="118" y="145" width="18" height="9" rx="4.5" fill="#0a0c11" stroke="#3fe0ff" stroke-width="2" filter="url(#m-glow)"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="home-copy"><p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
+        <h1>Todo lo que necesitas,<br>a un clic.</h1>
+        <p class="intro">Elige una herramienta para comenzar.<br>Transmitir pantalla es la primera; vendrán más.</p></div>
       </div>
-      <div class="home-details"><p class="destination"><span class="connection-dot" aria-hidden="true"></span> Receptor configurado · Conexión directa</p>
-      <p class="footnote">La app debe estar abierta en el receptor. Ambos equipos deben estar en la misma red.<br>Tú eliges qué compartir antes de cada transmisión. Imagen y audio del equipo, sin usar el micrófono.</p></div>
+      <div class="tools" role="group" aria-label="Herramientas de LumaCast">
+        <button id="choose-send" class="tool tool-primary" disabled><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg></span><span class="tool-text"><h2>Transmitir pantalla</h2><p>Comparte una pantalla o una ventana con el receptor configurado.</p></span><span class="action">Transmitir ahora →</span></button>
+        <button id="home-connection" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span class="tool-text"><h2>Conexión</h2><p>Rol, IP del receptor y calidad</p></span></button>
+        <button id="home-theme" class="tool" type="button"><span class="tool-icon theme-icon"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/></svg></span><span class="tool-text"><h2 id="home-theme-label">Tema claro</h2><p>Cambia la apariencia de LumaCast</p></span></button>
+        <button id="home-update" class="tool" type="button"><span class="tool-icon update-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span class="tool-text"><h2 id="home-update-label">Buscar actualización</h2><p id="home-update-hint">Desde GitHub</p></span></button>
+        <button id="home-widget" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="15" width="19" height="5.5" rx="2"/><path d="M6 17.8h.01M9 17.8h6"/><circle cx="7" cy="7.5" r="2.4"/><circle cx="12" cy="5.5" r="2.4"/><circle cx="17" cy="7.5" r="2.4"/></svg></span><span class="tool-text"><h2>Barra flotante</h2><p>Red, clima y herramientas en la barra de tareas</p></span></button>
+      </div>
     </section>
     <section id="settings" hidden>
       <p class="eyebrow">CONFIGURACIÓN · CONEXIÓN REMOTA</p><h1 id="settings-title">Comencemos.</h1>
       <p id="startup-notice" class="footnote" role="status" hidden></p>
+      <div class="connection-info"><p class="destination"><span class="connection-dot" aria-hidden="true"></span> Receptor configurado · Conexión directa</p>
+      <p class="footnote">Para transmitir, la app debe estar abierta en el receptor y ambos equipos en la misma red. Tú eliges qué compartir antes de cada transmisión.</p></div>
       <form id="settings-form">
         <fieldset><legend>¿Cómo usarás este equipo?</legend><label><input type="radio" name="role" value="sender" checked> Emisor · Notebook</label><label><input type="radio" name="role" value="receiver"> Receptor · PC que muestra la imagen</label></fieldset>
         <label class="field">IP del PC receptor<input id="receiver-ip" required inputmode="decimal" value="192.168.130.14" placeholder="192.168.130.14" maxlength="15"></label>
@@ -63,7 +106,7 @@
       <h1>Todo listo para compartir.</h1>
       <p class="intro">Abre LumaCast en tu notebook y elige qué transmitir.<br>Tu contenido aparecerá aquí automáticamente.</p>
       <div class="receiver-ready"><span class="connection-dot" aria-hidden="true"></span> Esperando tu transmisión</div>
-      <p class="receiver-caption">La X oculta el receptor. Para cerrarlo, usa «Salir de LumaCast» en el icono de la bandeja.</p>
+      <p class="receiver-caption">La X deja el receptor en la barra flotante. Para cerrarlo, usa «Cerrar LumaCast» en el icono junto al reloj.</p>
     </section>
     <section id="view" hidden>
       <div class="view-heading"><div><p class="eyebrow" id="view-role"></p><h2 id="view-title"></h2></div><div class="view-actions"><button id="toggle-audio" class="secondary" hidden>Silenciar audio</button><button id="change-source" class="secondary">Cambiar pestaña</button><button id="fullscreen" class="secondary">Pantalla completa</button><button id="stop" class="danger">Detener</button></div></div>
@@ -117,7 +160,7 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.15.2</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <footer><span>LUMACAST <span class="version">/ 0.16.1</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>

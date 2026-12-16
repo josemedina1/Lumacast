@@ -100,3 +100,101 @@
 :root[data-theme=light] .menu-item:hover .menu-icon{color:var(--accent)}
 :root[data-theme=light] .menu-item.has-update .update-icon::after,:root[data-theme=light] .settings-button.has-update::after{box-shadow:0 0 0 2px #fff;animation:none}
 :root[data-theme=light] .menu-item.has-update small{color:#c62f3d}
+/* ===== Menú principal: pingüino de lava + herramientas ===== */
+#home{grid-template-columns:minmax(0,1fr) minmax(260px,1.05fr);gap:14px clamp(18px,3vw,36px)}
+.home-hero{display:flex;align-items:center;gap:clamp(14px,2.4vw,30px);min-width:0;min-height:0}
+.home-hero .home-copy h1{font-size:clamp(24px,3vw,38px)}
+.lava-orb{--orb:clamp(84px,min(20vw,34vh),236px);flex:none;width:var(--orb);height:var(--orb);border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffffff 0 55%,#eef1f5 100%);box-shadow:0 18px 40px #0000004d,0 0 0 6px #ffffff0f,inset 0 -8px 22px #0b0d1014;overflow:hidden;display:grid;place-items:center}
+.lava-penguin{width:80%;height:80%;overflow:visible}
+.lava-penguin .lv{transform-box:fill-box;transform-origin:center;animation:lava-a 7s ease-in-out infinite}
+.lava-penguin .lv.b{animation-name:lava-b;animation-duration:8.5s}
+.lava-penguin .lv.c{animation-name:lava-c;animation-duration:6.4s}
+.lava-penguin .lv.d{animation-name:lava-d;animation-duration:9.2s}
+.lava-black .lv:nth-child(2n){animation-delay:-2.1s}.lava-black .lv:nth-child(3n){animation-delay:-4.3s}.lava-white .lv:nth-child(2n){animation-delay:-3.2s}
+.lava-penguin .drop-1{animation:drop-rise 9s ease-in-out infinite}
+.lava-penguin .drop-2{animation:drop-orbit-r 11s ease-in-out infinite}
+.lava-penguin .drop-3{animation:drop-orbit-l 10s ease-in-out infinite -3s}
+.lava-penguin .drop-4{animation:drop-head 12s ease-in-out infinite -5s}
+.penguin-bob{animation:penguin-bob 6s ease-in-out infinite;transform-origin:100px 190px}
+
+@keyframes lava-a{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(3px,-4px) scale(1.06,.95)}66%{transform:translate(-3px,2px) scale(.95,1.05)}}
+@keyframes lava-b{0%,100%{transform:translate(0,0) scale(1)}40%{transform:translate(-4px,3px) scale(1.05)}70%{transform:translate(2px,-3px) scale(.96,1.04)}}
+@keyframes lava-c{0%,100%{transform:translate(0,0) scale(1)}30%{transform:translate(2px,4px) scale(.94,1.06)}60%{transform:translate(-3px,-2px) scale(1.06,.96)}}
+@keyframes lava-d{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-2px,-5px) scale(1.07,.94)}}
+@keyframes drop-rise{0%,100%{transform:translate(0,4px) scale(.7)}45%{transform:translate(-6px,-46px) scale(1.15)}60%{transform:translate(4px,-58px) scale(.9)}}
+@keyframes drop-orbit-r{0%,100%{transform:translate(0,0) scale(.8)}50%{transform:translate(-26px,30px) scale(1.2)}}
+@keyframes drop-orbit-l{0%,100%{transform:translate(0,0) scale(.8)}50%{transform:translate(20px,-26px) scale(1.15)}}
+@keyframes drop-head{0%,100%{transform:translate(0,0) scale(.7)}50%{transform:translate(-22px,18px) scale(1.1)}}
+@keyframes penguin-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-1.5deg)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+
+
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;align-content:center}
+.tool{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:4px 11px;text-align:left;color:inherit;font:inherit;background:linear-gradient(135deg,#1d2a38,#162130);border:1px solid #33465b;border-radius:13px;padding:12px 13px;cursor:pointer;min-width:0;transition:border-color .15s,transform .15s,background-color .15s}
+.tool:hover:not(:disabled),.tool:focus-visible{border-color:var(--accent);transform:translateY(-1px)}
+.tool:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tool:disabled{cursor:default;opacity:.6}
+.tool-icon{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#8bcfff1a;color:var(--accent)}
+.tool-icon svg{width:20px;height:20px}
+.tool-text{min-width:0}
+.tool h2{font-size:14px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool p{font-size:11.5px;line-height:1.35;color:#9fb2c6;margin:2px 0 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tool-primary{grid-column:1/-1;grid-template-columns:46px minmax(0,1fr) auto;padding:16px 18px;background:linear-gradient(135deg,#1f3550,#172537);border-color:#3e6286}
+.tool-primary .tool-icon{width:46px;height:46px;border-radius:13px;background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff}
+.tool-primary .tool-icon svg{width:26px;height:26px}
+.tool-primary h2{font-size:18px}
+.tool-primary p{font-size:12.5px}
+.tool-primary .action{font-size:12px;color:var(--accent);white-space:nowrap}
+#home-theme .moon{display:none;color:#7f9cff}#home-theme .sun{color:#ffb938}
+#home-theme[data-next=dark] .sun{display:none}#home-theme[data-next=dark] .moon{display:block}
+#home-update.has-update{border-color:#ff3b4e99}
+#home-update.has-update .tool-icon::after{content:'';position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px #17222f;animation:update-pulse 2s ease-out infinite}
+#home-update.has-update p{color:#ff8f99}
+.home-details{grid-column:1/-1}
+:root[data-theme=light] .lava-orb{box-shadow:0 14px 32px #2a3c5233,0 0 0 1px #0b1b2e14,inset 0 -8px 22px #0b0d1012}
+:root[data-theme=light] .tool{background:#ffffff;border-color:#d3dce7;color:#14202e}
+:root[data-theme=light] .tool p{color:#5d6b7c}
+:root[data-theme=light] .tool-icon{background:#0b6ea814;color:#0b6ea8}
+:root[data-theme=light] .tool-primary{background:linear-gradient(135deg,#eaf4ff,#ffffff);border-color:#9cc3e6}
+:root[data-theme=light] .tool-primary .tool-icon{background:linear-gradient(140deg,#4fc3ff,#2f6bff);color:#fff}
+:root[data-theme=light] .tool-primary .action{color:#0b6ea8}
+:root[data-theme=light] #home-update.has-update p{color:#c62f3d}
+:root[data-theme=light] #home-update.has-update .tool-icon::after{box-shadow:0 0 0 2px #fff}
+@media(max-height:600px){.tools{gap:7px}.tool{padding:8px 10px;gap:2px 9px;grid-template-columns:28px minmax(0,1fr)}.tool-icon{width:28px;height:28px;border-radius:8px}.tool-icon svg{width:17px;height:17px}.tool p{-webkit-line-clamp:1;font-size:10.5px}.tool-primary{padding:10px 12px;grid-template-columns:36px minmax(0,1fr) auto}.tool-primary .tool-icon{width:36px;height:36px}.tool-primary h2{font-size:15px}.tool h2{font-size:13px}.home-hero .home-copy h1{font-size:24px}}
+@media(max-height:450px){.tool p,.tool-primary .action{display:none}.tool{padding:6px 9px}.tool-primary{padding:7px 10px}.lava-orb{--orb:clamp(70px,24vh,110px)}.home-hero .home-copy h1{font-size:20px;margin:2px 0 4px}.home-hero .eyebrow{margin-bottom:2px}}
+@media(max-width:760px){#home{grid-template-columns:minmax(0,1fr) minmax(250px,1.1fr)}.home-hero{flex-direction:column;align-items:flex-start;gap:8px}.home-hero .home-copy .intro{display:none}.lava-orb{--orb:clamp(70px,min(18vw,26vh),130px)}.tool-primary .action{display:none}}
+/* Inicio limpio: el estado solo aparece si hay un error; los detalles de conexión viven en Conexión */
+body.on-home #status:not(.error){display:none}
+#home{grid-template-rows:minmax(0,1fr)}
+.connection-info{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#ffffff06}
+.connection-info .destination{margin:0}
+:root[data-theme=light] .connection-info{background:#ffffff;border-color:#d3dce7}
+@media(max-height:600px){.connection-info{padding:6px 10px}.connection-info .footnote{display:none}}
+@media(max-height:450px){.connection-info{display:none}}
+/* Mascota: pingüino asistente con lava dentro, visor con ojos cian y audífonos */
+.mascot .blob{animation-duration:11s}.mascot .blob-1{animation-duration:13s}.mascot .blob-2{animation-duration:9.5s}.mascot .blob-3{animation-duration:15s}
+.mascot .lv.a{animation-name:m-lava-a}.mascot .lv.b{animation-name:m-lava-b}.mascot .lv.c{animation-name:m-lava-c}.mascot .lv.d{animation-name:m-lava-d}
+.mascot .drop-1{animation:m-rise 10s ease-in-out infinite}
+.mascot .penguin-eyes{animation:eye-glow 2.8s ease-in-out infinite}
+.mascot .eye-left,.mascot .eye-right{transform-box:fill-box;transform-origin:50% 100%;animation:smile-blink 6s ease-in-out infinite}
+.mascot .ear-glow,.mascot .mic-glow{animation:eye-glow 2.8s ease-in-out infinite .6s}
+.mascot .flipper-left{transform-box:fill-box;transform-origin:90% 10%;animation:m-flap 4s ease-in-out infinite}
+.mascot .flipper-right{transform-box:fill-box;transform-origin:10% 10%;animation:m-flap-r 4s ease-in-out infinite .2s}
+.mascot .beak{transform-box:fill-box;transform-origin:50% 0;animation:m-beak 7s ease-in-out infinite}
+.mascot .penguin-bob{animation:m-float 5s ease-in-out infinite;transform-origin:100px 120px}
+@keyframes m-lava-a{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(14px,-12px) scale(1.15,.9)}66%{transform:translate(-10px,10px) scale(.9,1.12)}}
+@keyframes m-lava-b{0%,100%{transform:translate(0,0) scale(1)}40%{transform:translate(-16px,12px) scale(1.12)}75%{transform:translate(8px,-10px) scale(.9,1.1)}}
+@keyframes m-lava-c{0%,100%{transform:translate(0,0) scale(1)}30%{transform:translate(10px,-18px) scale(.9,1.15)}65%{transform:translate(-12px,-6px) scale(1.12,.92)}}
+@keyframes m-lava-d{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-14px,-16px) scale(1.15,.9)}}
+@keyframes m-rise{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(28px,-96px) scale(.6)}}
+@keyframes eye-glow{0%,100%{opacity:1}50%{opacity:.72}}
+@keyframes smile-blink{0%,88%,100%{transform:scaleY(1)}92%{transform:scaleY(.25)}96%{transform:scaleY(1)}}
+@keyframes m-flap{0%,100%{transform:rotate(0)}50%{transform:rotate(-10deg)}}
+@keyframes m-flap-r{0%,100%{transform:rotate(0)}50%{transform:rotate(10deg)}}
+@keyframes m-beak{0%,84%,100%{transform:none}88%{transform:scaleY(1.2)}92%{transform:none}}
+@keyframes m-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-2deg)}}
+.lava-orb:has(.mascot){background:radial-gradient(circle at 50% 38%,#1d2a4a 0,#0d1426 62%,#070b16 100%);box-shadow:0 18px 40px #00000059,0 0 0 1px #3fe0ff33,inset 0 0 28px #3fe0ff1f}
+:root[data-theme=light] .lava-orb:has(.mascot){background:radial-gradient(circle at 50% 36%,#ffffff 0,#eef6fd 58%,#dceaf7 100%);box-shadow:0 14px 32px #2a3c5233,0 0 0 1px #3fbfff55,inset 0 0 26px #3fbfff2e}
+:root[data-theme=light] .mascot .penguin-bob{filter:drop-shadow(0 6px 10px #6a1f7a40)}
+.mascot .penguin-bob{filter:drop-shadow(0 0 10px #ff4f9a55)}
+@media(prefers-reduced-motion:reduce){.mascot *{animation:none!important}}

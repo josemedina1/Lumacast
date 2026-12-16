@@ -75,6 +75,7 @@ function status(message, error = false) {
 function show(id) {
   document.body.classList.toggle('waiting', id === 'receiver');
   document.body.classList.toggle('presenting', id === 'view');
+  document.body.classList.toggle('on-home', id === 'home');
   for (const section of ['home', 'receiver', 'view', 'settings', 'picker']) $(section).hidden = section !== id;
 }
 function setBusy(value) {
@@ -360,6 +361,10 @@ function setUpdateBadge(latest) {
   $('menu-update-label').textContent = latest ? 'Actualización disponible' : 'Buscar actualización';
   $('menu-update-hint').textContent = latest ? `Versión ${latest} lista para instalar` : installed;
   $('menu-update').setAttribute('aria-label', latest ? `Actualización disponible: versión ${latest}` : 'Buscar actualización');
+  // Acceso directo del menú principal.
+  $('home-update').classList.toggle('has-update', !!latest);
+  $('home-update-label').textContent = $('menu-update-label').textContent;
+  $('home-update-hint').textContent = $('menu-update-hint').textContent;
 }
 function updateView({ title, message, notes = '', confirm = false, progress = null, detail = '', closable = true }) {
   $('update-title').textContent = title;
@@ -608,6 +613,7 @@ window.addEventListener('beforeunload', () => { clearTimeout(receiverRetryTimer)
 async function initialize() {
   try {
     configuration = await api.configuration();
+    setUpdateBadge(latestUpdate); renderTheme(LumaTheme.get());
     document.querySelector('.window-title').textContent = `LumaCast · ${configuration.version}`;
     document.querySelector('.version').textContent = `/ ${configuration.version}`;
     if (configuration.needsSetup) { openSettings(); return; }
@@ -649,6 +655,8 @@ function renderTheme(theme) {
   $('theme-toggle-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
   $('theme-toggle-hint').textContent = next === 'light' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
   $('theme-toggle').dataset.next = next;
+  $('home-theme').dataset.next = next;
+  $('home-theme-label').textContent = $('theme-toggle-label').textContent;
 }
 let themeTimer = null;
 function toggleTheme() {
@@ -680,6 +688,11 @@ $('settings-button').addEventListener('keydown', event => { if (event.key === 'A
 $('theme-toggle').onclick = toggleTheme;
 $('menu-update').onclick = () => { closeMenu(); void openUpdates(); };
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
+// Accesos directos del menú principal.
+$('home-connection').onclick = () => { if (!busy) openSettings(); };
+$('home-theme').onclick = () => { renderTheme(LumaTheme.get()); toggleTheme(); };
+$('home-update').onclick = () => { void openUpdates(); };
+$('home-widget').onclick = () => { void api.windowAction('minimize'); };
 settingsMenu.addEventListener('keydown', event => {
   const items = menuItems(); const index = items.indexOf(document.activeElement);
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
