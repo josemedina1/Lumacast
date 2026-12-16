@@ -61,6 +61,12 @@ function minimizeToWidget() {
   else { win.hide(); win.setSkipTaskbar(true); }
   showWidget();
 }
+// Versión nueva publicada en GitHub (o null): marca el menú Configuración y la barra flotante.
+function setLatestUpdate(latest) {
+  latestUpdate = latest || null;
+  pushWidgetState();
+  sendToApp(latestUpdate ? { type: 'update-available', latest: latestUpdate } : { type: 'update-none' });
+}
 function sendToApp(message) { if (win && !win.isDestroyed()) win.webContents.send('session-event', message); }
 function widgetCommand(command) {
   if (command === 'menu') showWindow();
@@ -183,7 +189,7 @@ app.whenReady().then(() => {
     selectedSource=source.id;selectedAudio=audio===true;
   });
   handle('display-settings', () => shell.openExternal('ms-settings:display'));
-  handle('update-check', () => updater.check());
+  handle('update-check', async () => { const result = await updater.check(); setLatestUpdate(result.available ? result.latest : null); return result; });
   handle('update-install', async () => {
     if (signaling.role === 'sender' && signaling.socket) throw new Error('Detén la transmisión antes de actualizar.');
     if (activePresentation) throw new Error('Espera a que termine la transmisión recibida antes de actualizar.');
@@ -248,13 +254,17 @@ app.whenReady().then(() => {
     ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, manifest: process.env.LUMACAST_UPDATE_MANIFEST || null, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
-  // Consulta discreta al iniciar, una vez cargada la interfaz: solo marca el menú si hay una
-  // versión nueva; nunca instala sin confirmar.
+  // Detección automática: al iniciar (una vez cargada la interfaz) y luego cada 30 minutos,
+  // porque LumaCast sigue funcionando en la barra flotante. Solo avisa; nunca instala sin confirmar.
+  const automaticUpdateCheck = () => {
+    if (updater.busy) return;
+    updater.check().then(result => setLatestUpdate(result.available ? result.latest : null)).catch(() => {});
+  };
   const startupUpdateCheck = () => {
     if (testMode && !testUpdates) return;
-    setTimeout(() => {
-      updater.check().then(result => { if (result.available) { latestUpdate = result.latest; pushWidgetState(); if (win && !win.isDestroyed()) win.webContents.send('session-event', { type: 'update-available', latest: result.latest }); } }).catch(() => {});
-    }, testMode ? 300 : 6000);
+    const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 30 * 60 * 1000;
+    setTimeout(automaticUpdateCheck, testMode ? 300 : 6000);
+    setInterval(automaticUpdateCheck, interval);
   };
   const startHidden = !initial.needsSetup && initial.isReceiver && (app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver'));
   returnToTray = startHidden;

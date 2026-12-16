@@ -1,8 +1,13 @@
-# LumaCast 0.15.1
+# LumaCast 0.15.2
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Aviso de actualización: cuando hay una versión nueva en GitHub aparece un punto rojo en Configuración, en la opción de actualización y en la barra flotante, y la opción dice «Actualización disponible» (con la versión lista para instalar). Sin versión nueva dice «Buscar actualización».
+- La app revisa GitHub sola al iniciar y luego cada 30 minutos, también mientras está en la barra flotante. Solo avisa: nunca instala sin confirmar.
+
+## Cambios de 0.15.1
 
 - La barra flotante se puede mover: mantén el clic sobre ella y arrástrala a cualquier lugar de la pantalla. La posición se recuerda; si queda cerca del borde superior, las burbujas se abren hacia abajo. En el icono junto al reloj, «Restablecer posición de la barra» la devuelve a la barra de tareas.
 - Doble clic sobre la barra flotante abre el menú principal de LumaCast.

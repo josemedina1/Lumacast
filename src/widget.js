@@ -43,9 +43,10 @@ function renderTools() {
   $('tool-menu').setAttribute('aria-label', 'Abrir el menú principal de LumaCast');
   $('tool-theme').setAttribute('aria-label', $('tool-theme-label').textContent);
   $('tool-update').classList.toggle('has-update', !!state.update);
-  $('tool-update-label').textContent = state.update ? `Nueva ${state.update}` : 'Actualizar';
+  $('tool-update-label').textContent = state.update ? 'Actualización disponible' : 'Buscar actualización';
   $('tool-update').setAttribute('aria-label', state.update ? `Actualizar a la versión ${state.update}` : 'Buscar actualizaciones');
   $('bar-dot').hidden = !state.update;
+  $('bar-dot').title = state.update ? `Actualización disponible: LumaCast ${state.update}` : '';
   renderTheme();
 }
 function apply(data = {}) {

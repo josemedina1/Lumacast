@@ -43,7 +43,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 [data-icon=storm] .w-cloud,[data-icon=storm] .w-bolt{display:inline}
 [data-icon=sun] .w-sun{animation:spin 24s linear infinite;transform-origin:12px 12px}
 [data-icon=partly-night] .w-moon{transform:translate(-3px,-3px) scale(.62);transform-origin:12px 12px}
-.bar-dot{position:absolute;top:5px;left:31px;width:8px;height:8px;border-radius:50%;background:#ff9b3d;box-shadow:0 0 0 2px var(--glass)}
+.bar-dot{position:absolute;top:4px;left:30px;width:10px;height:10px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px var(--glass);animation:dot-pulse 2s ease-out infinite}
 
 /* ---- Burbujas emergentes ---- */
 .bubbles{position:absolute;inset:0 0 44px 0;pointer-events:none}
@@ -69,12 +69,12 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #tool-theme .sun{color:#ffb938}#tool-theme .moon{color:#7f9cff;display:none}
 #tool-theme[data-next=dark] .sun{display:none}#tool-theme[data-next=dark] .moon{display:block}
 #tool-theme.spin .bubble-face svg{animation:pop .5s cubic-bezier(.34,1.56,.64,1)}
-#tool-update.has-update .bubble-face::after{content:"";position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:#ff9b3d;box-shadow:0 0 0 2px var(--bubble)}
+#tool-update.has-update .bubble-face::after{content:"";position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px var(--bubble);animation:dot-pulse 2s ease-out infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pop{0%{transform:rotate(-90deg) scale(.4)}100%{transform:none}}
 @media(prefers-reduced-motion:reduce){.bubble,.open .bubble{transition:opacity .15s ease;transform:none}[data-icon=sun] .w-sun{animation:none}#tool-theme.spin .bubble-face svg{animation:none}}
 /* Posición de cada burbuja en el arco: --x centro horizontal, --b altura, --d retraso */
-#tool-cast{--x:42px;--b:60px;--d:60ms}#tool-switch{--x:111px;--b:104px;--d:30ms}#tool-menu{--x:180px;--b:128px;--d:0ms}#tool-theme{--x:249px;--b:104px;--d:30ms}#tool-update{--x:318px;--b:60px;--d:60ms}
+#tool-cast{--x:42px;--b:60px;--d:60ms}#tool-switch{--x:120px;--b:104px;--d:30ms}#tool-menu{--x:180px;--b:128px;--d:0ms}#tool-theme{--x:240px;--b:104px;--d:30ms}#tool-update{--x:318px;--b:60px;--d:60ms}
 /* Arrastre */
 .bar{cursor:pointer;touch-action:none}
 .dragging .bar{cursor:grabbing;transform:scale(1.02);box-shadow:0 10px 28px #00000073}
@@ -84,3 +84,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .flip .bubble{bottom:auto;top:var(--b);transform:translate(calc(180px - var(--x)),calc(6px - var(--b))) scale(.15)}
 .flip.open .bubble{transform:none}
 .flip .bubble-label{bottom:auto;top:calc(100% + 6px)}
+/* Burbuja de actualización: etiqueta en dos líneas alineada al borde derecho */
+#tool-update .bubble-label{left:auto;right:-8px;transform:none;white-space:normal;width:max-content;max-width:80px;text-align:center;line-height:1.15;border-radius:9px;padding:3px 7px}
+#tool-update.has-update .bubble-label{background:#ff3b4e;color:#fff}
+@keyframes dot-pulse{0%{box-shadow:0 0 0 2px var(--glass),0 0 0 2px #ff3b4e80}70%{box-shadow:0 0 0 2px var(--glass),0 0 0 7px #ff3b4e00}100%{box-shadow:0 0 0 2px var(--glass),0 0 0 2px #ff3b4e00}}
+@media(prefers-reduced-motion:reduce){.bar-dot,#tool-update.has-update .bubble-face::after{animation:none}}

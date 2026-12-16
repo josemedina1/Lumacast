@@ -14,12 +14,15 @@ const root = path.resolve(__dirname, '..');
   const installer = fs.readdirSync(path.join(root, 'dist')).filter(name => /^LumaCast-.*-Instalador\.exe$/.test(name)).map(name => path.join(root, 'dist', name))[0];
   if (!installer) throw new Error('Genera primero un instalador con npm run dist.');
   const bytes = fs.readFileSync(installer);
-  let downloads = 0, apiCalls = 0;
+  let downloads = 0, apiCalls = 0, published = false;
+  const current = require('../package.json').version;
   const server = http.createServer((request, response) => {
     const base = `http://127.0.0.1:${server.address().port}`;
     // Manifiesto latest.json, como lo publica el flujo de GitHub Actions.
     if (request.url === '/latest.json') {
       response.setHeader('Content-Type', 'application/json');
+      // Hasta publicar, GitHub tiene la misma versión instalada: no hay actualización.
+      if (!published) return response.end(JSON.stringify({ version: current, name: `LumaCast-${current}-Instalador.exe`, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }));
       return response.end(JSON.stringify({ version: '0.99.0', name: 'LumaCast-0.99.0-Instalador.exe', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), notes: 'Prueba local de actualización.' }));
     }
     if (request.url === '/latest') {
@@ -36,16 +39,40 @@ const root = path.resolve(__dirname, '..');
   let app;
   try {
     await fsp.writeFile(path.join(temp, 'settings.json'), JSON.stringify({ role: 'sender', receiverHost: '127.0.0.1', quality: 'balanced', autoStartReceiver: false }));
-    app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp], env: { ...process.env, LUMACAST_UPDATE_API: base + '/latest', LUMACAST_UPDATE_MANIFEST: base + '/latest.json', LUMACAST_UPDATE_PREFIX: base + '/download/', LUMACAST_UPDATE_DRY_RUN: '1' } });
+    app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp], env: { ...process.env, LUMACAST_UPDATE_API: base + '/latest', LUMACAST_UPDATE_MANIFEST: base + '/latest.json', LUMACAST_UPDATE_PREFIX: base + '/download/', LUMACAST_UPDATE_DRY_RUN: '1', LUMACAST_UPDATE_INTERVAL: '1500' } });
     const page = await app.firstWindow();
     page.setDefaultTimeout(20000);
     await page.waitForSelector('#choose-send:enabled');
-    // Consulta discreta al iniciar: el botón anuncia la versión, sin abrir nada ni descargar.
-    await page.waitForFunction(() => document.getElementById('settings-button').classList.contains('has-update'));
+    // Sin versión nueva: sin punto rojo y el texto invita a buscar.
+    await page.waitForTimeout(800);
     await page.click('#settings-button');
-    assert.equal(await page.textContent('#menu-update-hint'), 'Nueva versión 0.99.0 disponible');
+    assert.equal(await page.textContent('#menu-update-label'), 'Buscar actualización');
+    assert.equal(await page.evaluate(() => document.getElementById('settings-button').classList.contains('has-update')), false);
+    assert.match(await page.textContent('#menu-update-hint'), /^Versión .+ instalada$/);
+    await page.keyboard.press('Escape');
+    // Se publica una versión con la app abierta: la consulta automática la detecta sola.
+    published = true;
+    await page.waitForFunction(() => document.getElementById('settings-button').classList.contains('has-update'), null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('settings-button'), '::after').backgroundColor), 'rgb(255, 59, 78)', 'Punto rojo');
+    await page.click('#settings-button');
+    assert.equal(await page.textContent('#menu-update-label'), 'Actualización disponible');
+    assert.equal(await page.textContent('#menu-update-hint'), 'Versión 0.99.0 lista para instalar');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#menu-update .update-icon'), '::after').backgroundColor), 'rgb(255, 59, 78)');
     await page.waitForTimeout(250); await page.screenshot({ path: path.join(root, 'artifacts', 'menu-actualizacion.png') });
     await page.keyboard.press('Escape');
+    // La barra flotante también lo indica.
+    const opened = app.waitForEvent('window');
+    await page.click('#window-minimize');
+    const widget = await opened;
+    await widget.waitForFunction(() => !document.getElementById('bar-dot').hidden);
+    await widget.click('#bar');
+    await widget.waitForFunction(() => document.getElementById('tool-update-label').textContent === 'Actualización disponible');
+    await widget.waitForTimeout(800);
+    assert.equal(await widget.evaluate(() => document.getElementById('tool-update').classList.contains('has-update')), true);
+    await widget.screenshot({ path: path.join(root, 'artifacts', 'burbuja-actualizacion.png') });
+    await widget.keyboard.press('Escape');
+    await widget.dblclick('#bar');
+    await page.waitForSelector('#choose-send:visible');
     assert.equal(await page.evaluate(() => document.getElementById('update-dialog').open), false);
     assert.equal(downloads, 0);
     // El modal pide confirmación; «Ahora no» no descarga.
@@ -66,7 +93,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(apiCalls, 0, 'Con latest.json no se usa la API limitada de GitHub');
     const file = path.join(os.tmpdir(), 'LumaCast-actualizacion', 'LumaCast-0.99.0-Instalador.exe');
     assert.equal(fs.statSync(file).size, bytes.length);
-    console.log('OK actualización: aviso al iniciar en el menú Configuración, modal de confirmación, cancelar sin descarga, manifiesto latest.json sin consultas a la API, descarga verificada e instalación silenciosa preparada (/S --updated --force-run).');
+    console.log('OK actualización: detección automática con la app abierta, punto rojo y «Actualización disponible» / «Buscar actualización» en menú y barra flotante, modal de confirmación, cancelar sin descarga, manifiesto latest.json sin consultas a la API, descarga verificada e instalación silenciosa preparada (/S --updated --force-run).');
   } finally {
     await app?.close().catch(() => {});
     server.close();
