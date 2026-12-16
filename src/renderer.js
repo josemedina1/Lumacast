@@ -37,6 +37,32 @@ let transport = 'webrtc';
 let liveSender = null;
 let liveReceiver = null;
 let statsTimer = null;
+let iceTimer = null;
+// Calidad de imagen para cada perfil. Pantallas con texto (Excel, documentos) necesitan nitidez:
+// solo el perfil Fluidez prioriza movimiento sobre resolución.
+function videoTuning() {
+  const quality = configuration?.quality || 'balanced';
+  if (quality === 'sharp') return { hint: 'detail', degradation: 'maintain-resolution', max: 8000, start: 5000, min: 1000 };
+  if (quality === 'smooth') return { hint: 'motion', degradation: 'maintain-framerate', max: 3000, start: 2000, min: 600 };
+  return { hint: 'detail', degradation: 'balanced', max: 6000, start: 4000, min: 1000 };
+}
+// WebRTC empieza con ~300 kbps y sube en varios segundos, por eso la imagen inicial se ve borrosa.
+// En la red local se indica un bitrate inicial alto para que se vea nítido desde el primer segundo.
+function tuneAnswer(sdp) {
+  const { max, start, min } = videoTuning();
+  const params = `x-google-start-bitrate=${start};x-google-min-bitrate=${min};x-google-max-bitrate=${max}`;
+  const lines = sdp.split('\r\n'); const video = new Set(); const withFmtp = new Set();
+  for (const line of lines) { const match = /^a=rtpmap:(\d+) (H264|VP8|VP9|AV1)\//i.exec(line); if (match) video.add(match[1]); }
+  for (const line of lines) { const match = /^a=fmtp:(\d+) /.exec(line); if (match && video.has(match[1])) withFmtp.add(match[1]); }
+  const result = [];
+  for (const line of lines) {
+    const fmtp = /^a=fmtp:(\d+) /.exec(line);
+    result.push(fmtp && video.has(fmtp[1]) && !line.includes('x-google-') ? `${line};${params}` : line);
+    const rtpmap = /^a=rtpmap:(\d+) /.exec(line);
+    if (rtpmap && video.has(rtpmap[1]) && !withFmtp.has(rtpmap[1])) result.push(`a=fmtp:${rtpmap[1]} ${params}`);
+  }
+  return result.join('\r\n');
+}
 let frameCallback = null;
 let audioSender = null;
 let audioReceiver = null;
@@ -62,6 +88,7 @@ function setBusy(value) {
 }
 function closePeer() {
   clearInterval(statsTimer);
+  clearTimeout(iceTimer);
   if (peer) { peer.onconnectionstatechange = null; peer.onicecandidate = null; peer.ontrack = null; peer.close(); }
   peer = null;
 }
@@ -266,7 +293,14 @@ function createPeer() {
       disconnectTimer = setTimeout(() => { if (generation === epoch) void (role === 'receiver' ? requestCompatible() : startCompatible()).catch(fail); }, 3000);
     }
   };
-  if (role === 'receiver') videoTimer = setTimeout(() => { if (generation === epoch) void requestCompatible(); }, 8000);
+  if (role === 'receiver') {
+    // En la LAN, ICE con candidatos locales conecta en menos de un segundo. Si no lo logra
+    // (UDP bloqueado), se pasa de inmediato al video compatible por TCP en lugar de esperar.
+    iceTimer = setTimeout(() => {
+      if (generation === epoch && peer === connection && transport === 'webrtc' && !['connected','completed'].includes(connection.iceConnectionState)) void requestCompatible();
+    }, 2500);
+    videoTimer = setTimeout(() => { if (generation === epoch) void requestCompatible(); }, 6000);
+  }
   return connection;
 }
 async function flushCandidates() {
@@ -304,14 +338,85 @@ async function handleEvent(message) {
     await connection.setLocalDescription(await connection.createAnswer());
     await api.signal({ type: 'answer', description: connection.localDescription.toJSON() });
   } else if (message.type === 'answer' && role === 'sender' && peer && transport === 'webrtc') {
-    await peer.setRemoteDescription(message.description);
+    let description = message.description;
+    try { description = { type: 'answer', sdp: tuneAnswer(description.sdp) }; } catch { description = message.description; }
+    await peer.setRemoteDescription(description).catch(() => peer.setRemoteDescription(message.description));
     await flushCandidates();
   } else if (message.type === 'ice' && transport === 'webrtc') {
     if (peer?.remoteDescription) await peer.addIceCandidate(message.candidate);
     else candidates.push(message.candidate);
   }
 }
+// ---- Actualización desde GitHub: siempre con confirmación en un modal ----
+let updateState = 'idle';
+function updateView({ title, message, notes = '', confirm = false, progress = null, detail = '', closable = true }) {
+  $('update-title').textContent = title;
+  $('update-message').textContent = message;
+  $('update-notes').textContent = notes; $('update-notes').hidden = !notes;
+  $('update-confirm').hidden = !confirm;
+  $('update-progress').hidden = progress === null;
+  if (progress !== null) $('update-progress-bar').style.width = Math.max(0, Math.min(100, progress)) + '%';
+  $('update-detail').textContent = detail; $('update-detail').hidden = !detail;
+  $('update-cancel').hidden = !closable;
+  $('update-cancel').textContent = confirm ? 'Ahora no' : 'Cerrar';
+}
+const megabytes = bytes => (bytes / 1048576).toLocaleString('es-CL', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+async function openUpdates() {
+  if (updateState === 'installing') return;
+  updateState = 'checking';
+  updateView({ title: 'Buscando actualizaciones…', message: 'Consultando la última versión publicada en GitHub.', closable: true });
+  if (!$('update-dialog').open) $('update-dialog').showModal();
+  try {
+    const result = await api.updateCheck();
+    if (updateState !== 'checking') return;
+    if (!result.available) {
+      updateState = 'idle';
+      $('update-button').classList.remove('available'); $('update-button').textContent = 'Actualizar';
+      updateView({ title: 'LumaCast está actualizado', message: `Tienes la versión ${result.current}, que es la más reciente publicada.` });
+      return;
+    }
+    updateState = 'confirm';
+    updateView({
+      title: `¿Actualizar a LumaCast ${result.latest}?`,
+      message: `Tienes la versión ${result.current}. Al confirmar, la nueva versión (${megabytes(result.size)} MB) se descargará e instalará sola. LumaCast se cerrará y volverá a abrirse automáticamente; tus ajustes se conservan.`,
+      notes: result.notes, confirm: true
+    });
+  } catch (error) {
+    if (updateState !== 'checking') return;
+    updateState = 'idle';
+    updateView({ title: 'No se pudo buscar actualizaciones', message: error.message || 'Vuelve a intentarlo más tarde.' });
+  }
+}
+async function installUpdate() {
+  if (updateState !== 'confirm') return;
+  if (stream || peer || liveReceiver || busy) { updateView({ title: 'Transmisión en curso', message: 'Detén la transmisión antes de actualizar. Después vuelve a pulsar Actualizar.' }); updateState = 'idle'; return; }
+  updateState = 'installing';
+  updateView({ title: 'Descargando actualización…', message: 'No cierres LumaCast. La instalación comenzará sola al terminar la descarga.', progress: 0, detail: 'Preparando la descarga…', closable: false });
+  try {
+    const result = await api.updateInstall();
+    updateView({ title: `Instalando LumaCast ${result.version}…`, message: 'LumaCast se cerrará y volverá a abrirse en unos segundos con la nueva versión. No necesitas hacer nada más.', progress: 100, closable: false });
+  } catch (error) {
+    updateState = 'idle';
+    updateView({ title: 'No se pudo actualizar', message: (error.message || 'Ocurrió un error.').replace(/^Error invoking remote method '[^']+': (Error: )?/, '') + ' LumaCast sigue funcionando con la versión actual.' });
+  }
+}
+$('update-button').onclick = () => { void openUpdates(); };
+$('update-confirm').onclick = () => { void installUpdate(); };
+$('update-cancel').onclick = () => { if (updateState !== 'installing') { updateState = 'idle'; $('update-dialog').close(); } };
+$('update-dialog').addEventListener('cancel', event => { if (updateState === 'installing') event.preventDefault(); else updateState = 'idle'; });
 api.onEvent(message => {
+  if (message.type === 'update-progress') {
+    if (updateState === 'installing') updateView({ title: 'Descargando actualización…', message: 'No cierres LumaCast. La instalación comenzará sola al terminar la descarga.', progress: message.received / message.total * 100, detail: `${megabytes(message.received)} de ${megabytes(message.total)} MB`, closable: false });
+    return;
+  }
+  if (message.type === 'update-available') {
+    $('update-button').classList.add('available');
+    $('update-button').textContent = `Actualizar a ${message.latest}`;
+    return;
+  }
+});
+api.onEvent(message => {
+  if (message.type === 'update-progress' || message.type === 'update-available') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
   if (message.type === 'frame') { void receiveFrame(message.data); return; }
@@ -341,11 +446,11 @@ async function transmitSelected() {
   const epoch = generation;
   try {
     if (!selectedContent) throw new Error('Selecciona qué compartir.');
+    const source = selectedContent;
     status('Conectando con el receptor configurado…');
     await api.connect();
     if (epoch !== generation) return;
     role = 'sender';
-    const source = selectedContent;
     if (!source) throw new Error('No se encontró una pantalla para transmitir.');
     const shareAudio = $('share-audio').checked;
     await api.selectSource(source.id, shareAudio);
@@ -363,7 +468,8 @@ async function transmitSelected() {
     if (epoch !== generation) { stopCapture(capture); return; }
     stream = capture;
     const track = stream.getVideoTracks()[0];
-    track.contentHint = configuration.quality === 'sharp' ? 'detail' : 'motion';
+    const tuning = videoTuning();
+    track.contentHint = tuning.hint;
     bindCaptureEnd(track);
     await api.transmissionStarted();
     if (epoch !== generation) return;
@@ -380,15 +486,22 @@ async function transmitSelected() {
     }
     const parameters = transceiver.sender.getParameters();
     if (parameters.encodings?.length) {
-      parameters.encodings[0].maxBitrate = configuration.quality === 'sharp' ? 8000000 : configuration.quality === 'smooth' ? 3000000 : 6000000;
+      parameters.encodings[0].maxBitrate = tuning.max * 1000;
       parameters.encodings[0].maxFramerate = 30;
-      parameters.degradationPreference = configuration.quality === 'sharp' ? 'maintain-resolution' : 'maintain-framerate';
-      await transceiver.sender.setParameters(parameters);
+      parameters.encodings[0].networkPriority = 'high';
+      parameters.encodings[0].priority = 'high';
+      parameters.degradationPreference = tuning.degradation;
+      await transceiver.sender.setParameters(parameters).catch(async () => {
+        delete parameters.encodings[0].networkPriority; delete parameters.encodings[0].priority;
+        await transceiver.sender.setParameters(parameters);
+      });
     }
     await connection.setLocalDescription(await connection.createOffer());
     await api.signal({ type: 'offer', description: connection.localDescription.toJSON() });
     status('Estableciendo transmisión de video…');
     await startAudio(epoch);
+    // Deja lista la lista de fuentes para que «Cambiar pestaña» abra sin esperar.
+    setTimeout(() => { if (epoch === generation && role === 'sender') void api.sources().then(sources => { if (epoch === generation && $('picker').hidden) availableSources = sources; }).catch(() => {}); }, 1500);
   } catch (error) { if (epoch === generation) await fail(error); }
   finally { if (epoch === generation) setBusy(false); }
 }
@@ -418,7 +531,7 @@ async function replaceSource() {
     if (epoch !== generation || role !== 'sender' || !previousStream.active) return;
     const track = candidate.getVideoTracks()[0];
     if (!track || track.readyState !== 'live') throw new Error('La fuente seleccionada se cerró.');
-    track.contentHint = configuration.quality === 'sharp' ? 'detail' : 'motion';
+    track.contentHint = videoTuning().hint;
     if (transport === 'webrtc') {
       const sender = peer?.getSenders().find(item=>item.track?.kind === 'video');
       if (!sender) throw new Error('La conexión de video no está disponible.');
@@ -512,7 +625,7 @@ $('settings-form').onsubmit = async event => {
     await initialize();
   } catch (error) { status(error.message, true); }
 };
-function renderSources() {
+function renderSources(keepId = null) {
   selectedContent = null;
   $('start-selected').disabled = true;
   $('selected-label').textContent = 'Selecciona el contenido que quieres compartir.';
@@ -529,7 +642,7 @@ function renderSources() {
   $('source-help').textContent = help[sourceKind];
   for (const button of document.querySelectorAll('[data-kind]')) button.setAttribute('aria-pressed', String(button.dataset.kind === sourceKind));
   const list = availableSources.filter(source => sourceKind === 'extended' ? source.type === 'screen' && !source.isPrimary : source.type === sourceKind);
-  for (const source of list) addSource(source);
+  for (const source of list) { const card = addSource(source); if (keepId && source.id === keepId) card.click(); }
   if (!list.length) $('selected-label').textContent = sourceKind === 'extended' ? 'Windows no detecta una segunda pantalla disponible.' : 'No hay fuentes disponibles. Abre la ventana y actualiza la lista.';
 }
 function addSource(source) {
@@ -551,14 +664,17 @@ function addSource(source) {
 }
 async function refreshSources() {
   const request = ++sourceLoadId; const epoch = generation;
-  availableSources = []; renderSources();
+  // Muestra al instante la última lista conocida mientras Windows entrega la actual.
+  renderSources();
+  const cached = availableSources.length > 0;
   $('source-list').setAttribute('aria-busy','true');
   $('refresh-sources').disabled = true;
-  $('selected-label').textContent = 'Buscando pantallas y ventanas…';
+  if (!cached) $('selected-label').textContent = 'Buscando pantallas y ventanas…';
   try {
     const sources = await api.sources();
     if (request !== sourceLoadId || epoch !== generation || $('picker').hidden) return;
-    availableSources = sources; renderSources();
+    const keepId = selectedContent?.id || null;
+    availableSources = sources; renderSources(keepId);
   } catch (error) { if (request === sourceLoadId && epoch === generation) status(error.message, true); }
   finally {
     if (request === sourceLoadId && epoch === generation) { $('source-list').setAttribute('aria-busy','false'); $('refresh-sources').disabled = busy; }

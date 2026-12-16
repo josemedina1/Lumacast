@@ -9,8 +9,8 @@
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.13.0</span>
-    <button id="settings-button" class="settings-button" type="button">Configuración</button><div class="window-buttons">
+    <span class="window-title">LumaCast · 0.14.0</span>
+    <button id="update-button" class="settings-button update-button" type="button" title="Buscar e instalar la última versión publicada en GitHub">Actualizar</button><button id="settings-button" class="settings-button" type="button">Configuración</button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
       <button id="window-close" type="button" aria-label="Cerrar" title="Cerrar">&#x2715;</button>
@@ -101,7 +101,16 @@
     </section>
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
-  <footer><span>LUMACAST <span class="version">/ 0.13.0</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <dialog id="update-dialog" aria-labelledby="update-title">
+    <p class="eyebrow">ACTUALIZACIÓN</p>
+    <h2 id="update-title">Buscando actualizaciones…</h2>
+    <p id="update-message" class="update-message">Consultando la última versión publicada en GitHub.</p>
+    <pre id="update-notes" hidden></pre>
+    <div id="update-progress" class="update-progress" hidden><div id="update-progress-bar"></div></div>
+    <p id="update-detail" class="footnote" hidden></p>
+    <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
+  </dialog>
+  <footer><span>LUMACAST <span class="version">/ 0.14.0</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>

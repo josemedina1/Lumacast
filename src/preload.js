@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('tsg', {
   configuration: () => ipcRenderer.invoke('configuration'),
   saveConfiguration: settings => ipcRenderer.invoke('save-configuration', settings),
   displaySettings: () => ipcRenderer.invoke('display-settings'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
   sources: () => ipcRenderer.invoke('sources'),
   selectSource: (id, audio=false) => ipcRenderer.invoke('select-source', id, audio),
   host: () => ipcRenderer.invoke('host'),
