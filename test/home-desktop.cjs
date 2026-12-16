@@ -16,18 +16,30 @@ const root = path.resolve(__dirname, '..');
     page.setDefaultTimeout(15000);
     await page.waitForSelector('#choose-send:enabled');
 
-    // Pingüino: manchas negras fundidas con el filtro de lava, en movimiento constante.
+    // Mascota: pingüino asistente con lava en movimiento dentro, visor con ojos cian, pico, aletas y audífonos.
     const lava = await page.evaluate(() => ({
-      blobs: document.querySelectorAll('.lava-black circle').length,
+      blobs: document.querySelectorAll('.lava-black .blob').length,
       filter: document.querySelector('.lava-black').getAttribute('filter'),
       running: document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.lava-penguin')).length,
+      eyes: getComputedStyle(document.querySelector('.penguin-eyes')).stroke,
       orb: getComputedStyle(document.querySelector('.lava-orb')).borderRadius,
       white: getComputedStyle(document.querySelector('.lava-orb')).backgroundImage.includes('255, 255, 255')
     }));
-    assert.ok(lava.blobs >= 12, 'Manchas de lava');
+    assert.ok(lava.blobs >= 8, 'Manchas de lava');
+    assert.equal(await page.locator('.mascot .beak').count(), 1, 'Pico');
+    assert.equal(await page.locator('.mascot .visor').count(), 1, 'Visor');
+    assert.equal(await page.locator('.mascot .headset .mic-glow').count(), 1, 'Audífonos con micrófono');
+    assert.equal(lava.eyes, 'rgb(63, 224, 255)', 'Ojos cian');
+    assert.equal(await page.locator('.mascot .flipper').count(), 2, 'Dos aletas');
+    assert.equal(await page.locator('.penguin-eyes .eye-left, .penguin-eyes .eye-right').count(), 2, 'Dos ojos');
     assert.equal(lava.filter, 'url(#lava-goo)');
     assert.ok(lava.running >= 12, 'Animaciones en curso: ' + lava.running);
-    assert.equal(lava.orb, '50%'); assert.equal(lava.white, true, 'Círculo blanco');
+    assert.equal(lava.orb, '50%');
+    const orbBg = theme => page.evaluate(th => { document.documentElement.dataset.theme = th; return getComputedStyle(document.querySelector('.lava-orb')).backgroundImage; }, theme);
+    const darkBg = await orbBg('dark'), lightBg = await orbBg('light');
+    assert.ok(darkBg.includes('rgb(13, 20, 38)'), 'Círculo oscuro en tema oscuro: ' + darkBg);
+    assert.ok(lightBg.includes('rgb(255, 255, 255)'), 'Círculo claro en tema claro: ' + lightBg);
+    await orbBg('dark');
     const before = await page.evaluate(() => document.querySelector('.lava-black .drop-1').getBoundingClientRect().y);
     await page.waitForTimeout(900);
     assert.notEqual(await page.evaluate(() => document.querySelector('.lava-black .drop-1').getBoundingClientRect().y), before, 'La lava se mueve');
@@ -66,7 +78,7 @@ const root = path.resolve(__dirname, '..');
     await page.waitForSelector('#choose-send:visible');
     await page.click('#choose-send');
     await page.waitForSelector('#picker:not([hidden])');
-    console.log('OK menú principal: pingüino de lava animado en círculo blanco, Transmitir pantalla como herramienta destacada y accesos directos a Conexión, Tema, Actualización y Barra flotante.');
+    console.log('OK menú principal: mascota pingüino asistente (lava dentro, visor con ojos cian, audífonos), Transmitir pantalla como herramienta destacada y accesos directos a Conexión, Tema, Actualización y Barra flotante.');
   } finally {
     await app?.close().catch(() => {});
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});

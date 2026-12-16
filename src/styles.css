@@ -116,7 +116,7 @@
 .lava-penguin .drop-3{animation:drop-orbit-l 10s ease-in-out infinite -3s}
 .lava-penguin .drop-4{animation:drop-head 12s ease-in-out infinite -5s}
 .penguin-bob{animation:penguin-bob 6s ease-in-out infinite;transform-origin:100px 190px}
-.penguin-face .eye{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}
+
 @keyframes lava-a{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(3px,-4px) scale(1.06,.95)}66%{transform:translate(-3px,2px) scale(.95,1.05)}}
 @keyframes lava-b{0%,100%{transform:translate(0,0) scale(1)}40%{transform:translate(-4px,3px) scale(1.05)}70%{transform:translate(2px,-3px) scale(.96,1.04)}}
 @keyframes lava-c{0%,100%{transform:translate(0,0) scale(1)}30%{transform:translate(2px,4px) scale(.94,1.06)}60%{transform:translate(-3px,-2px) scale(1.06,.96)}}
@@ -127,7 +127,7 @@
 @keyframes drop-head{0%,100%{transform:translate(0,0) scale(.7)}50%{transform:translate(-22px,18px) scale(1.1)}}
 @keyframes penguin-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-1.5deg)}}
 @keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-@media(prefers-reduced-motion:reduce){.lava-penguin .lv,.lava-penguin .drop-1,.lava-penguin .drop-2,.lava-penguin .drop-3,.lava-penguin .drop-4,.penguin-bob,.penguin-face .eye{animation:none}}
+
 
 .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;align-content:center}
 .tool{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:4px 11px;text-align:left;color:inherit;font:inherit;background:linear-gradient(135deg,#1d2a38,#162130);border:1px solid #33465b;border-radius:13px;padding:12px 13px;cursor:pointer;min-width:0;transition:border-color .15s,transform .15s,background-color .15s}
@@ -171,3 +171,30 @@ body.on-home #status:not(.error){display:none}
 :root[data-theme=light] .connection-info{background:#ffffff;border-color:#d3dce7}
 @media(max-height:600px){.connection-info{padding:6px 10px}.connection-info .footnote{display:none}}
 @media(max-height:450px){.connection-info{display:none}}
+/* Mascota: pingüino asistente con lava dentro, visor con ojos cian y audífonos */
+.mascot .blob{animation-duration:11s}.mascot .blob-1{animation-duration:13s}.mascot .blob-2{animation-duration:9.5s}.mascot .blob-3{animation-duration:15s}
+.mascot .lv.a{animation-name:m-lava-a}.mascot .lv.b{animation-name:m-lava-b}.mascot .lv.c{animation-name:m-lava-c}.mascot .lv.d{animation-name:m-lava-d}
+.mascot .drop-1{animation:m-rise 10s ease-in-out infinite}
+.mascot .penguin-eyes{animation:eye-glow 2.8s ease-in-out infinite}
+.mascot .eye-left,.mascot .eye-right{transform-box:fill-box;transform-origin:50% 100%;animation:smile-blink 6s ease-in-out infinite}
+.mascot .ear-glow,.mascot .mic-glow{animation:eye-glow 2.8s ease-in-out infinite .6s}
+.mascot .flipper-left{transform-box:fill-box;transform-origin:90% 10%;animation:m-flap 4s ease-in-out infinite}
+.mascot .flipper-right{transform-box:fill-box;transform-origin:10% 10%;animation:m-flap-r 4s ease-in-out infinite .2s}
+.mascot .beak{transform-box:fill-box;transform-origin:50% 0;animation:m-beak 7s ease-in-out infinite}
+.mascot .penguin-bob{animation:m-float 5s ease-in-out infinite;transform-origin:100px 120px}
+@keyframes m-lava-a{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(14px,-12px) scale(1.15,.9)}66%{transform:translate(-10px,10px) scale(.9,1.12)}}
+@keyframes m-lava-b{0%,100%{transform:translate(0,0) scale(1)}40%{transform:translate(-16px,12px) scale(1.12)}75%{transform:translate(8px,-10px) scale(.9,1.1)}}
+@keyframes m-lava-c{0%,100%{transform:translate(0,0) scale(1)}30%{transform:translate(10px,-18px) scale(.9,1.15)}65%{transform:translate(-12px,-6px) scale(1.12,.92)}}
+@keyframes m-lava-d{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-14px,-16px) scale(1.15,.9)}}
+@keyframes m-rise{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(28px,-96px) scale(.6)}}
+@keyframes eye-glow{0%,100%{opacity:1}50%{opacity:.72}}
+@keyframes smile-blink{0%,88%,100%{transform:scaleY(1)}92%{transform:scaleY(.25)}96%{transform:scaleY(1)}}
+@keyframes m-flap{0%,100%{transform:rotate(0)}50%{transform:rotate(-10deg)}}
+@keyframes m-flap-r{0%,100%{transform:rotate(0)}50%{transform:rotate(10deg)}}
+@keyframes m-beak{0%,84%,100%{transform:none}88%{transform:scaleY(1.2)}92%{transform:none}}
+@keyframes m-float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-2deg)}}
+.lava-orb:has(.mascot){background:radial-gradient(circle at 50% 38%,#1d2a4a 0,#0d1426 62%,#070b16 100%);box-shadow:0 18px 40px #00000059,0 0 0 1px #3fe0ff33,inset 0 0 28px #3fe0ff1f}
+:root[data-theme=light] .lava-orb:has(.mascot){background:radial-gradient(circle at 50% 36%,#ffffff 0,#eef6fd 58%,#dceaf7 100%);box-shadow:0 14px 32px #2a3c5233,0 0 0 1px #3fbfff55,inset 0 0 26px #3fbfff2e}
+:root[data-theme=light] .mascot .penguin-bob{filter:drop-shadow(0 6px 10px #6a1f7a40)}
+.mascot .penguin-bob{filter:drop-shadow(0 0 10px #ff4f9a55)}
+@media(prefers-reduced-motion:reduce){.mascot *{animation:none!important}}
