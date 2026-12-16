@@ -350,12 +350,16 @@ async function handleEvent(message) {
 // ---- Actualización desde GitHub: siempre con confirmación en un modal ----
 let updateState = 'idle';
 let latestUpdate = null;
+// Punto rojo y textos de la opción de actualización según lo publicado en GitHub.
 function setUpdateBadge(latest) {
   latestUpdate = latest || null;
+  const installed = configuration?.version ? `Versión ${configuration.version} instalada` : 'Desde GitHub';
   $('settings-button').classList.toggle('has-update', !!latest);
-  $('settings-button').title = latest ? `Nueva versión ${latest} disponible` : '';
+  $('settings-button').title = latest ? `Actualización disponible: LumaCast ${latest}` : '';
   $('menu-update').classList.toggle('has-update', !!latest);
-  $('menu-update-hint').textContent = latest ? `Nueva versión ${latest} disponible` : (configuration?.version ? `Versión ${configuration.version} instalada` : 'Desde GitHub');
+  $('menu-update-label').textContent = latest ? 'Actualización disponible' : 'Buscar actualización';
+  $('menu-update-hint').textContent = latest ? `Versión ${latest} lista para instalar` : installed;
+  $('menu-update').setAttribute('aria-label', latest ? `Actualización disponible: versión ${latest}` : 'Buscar actualización');
 }
 function updateView({ title, message, notes = '', confirm = false, progress = null, detail = '', closable = true }) {
   $('update-title').textContent = title;
@@ -420,9 +424,23 @@ api.onEvent(message => {
     setUpdateBadge(message.latest);
     return;
   }
+  if (message.type === 'update-none') {
+    if (updateState !== 'installing') setUpdateBadge(null);
+    return;
+  }
+  if (message.type === 'widget-command') widgetCommand(message.command);
 });
+// Herramientas de la barra flotante (burbujas).
+function widgetCommand(command) {
+  closeMenu();
+  if (command === 'transmit') { if (!stream?.active && !$('choose-send').disabled) $('choose-send').click(); }
+  else if (command === 'stop') { if (stream?.active || role === 'sender') $('stop').click(); }
+  else if (command === 'switch') { if (stream?.active) $('change-source').click(); }
+  else if (command === 'updates') void openUpdates();
+  else if (command === 'theme') renderTheme(LumaTheme.get());
+}
 api.onEvent(message => {
-  if (message.type === 'update-progress' || message.type === 'update-available') return;
+  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
   if (message.type === 'frame') { void receiveFrame(message.data); return; }

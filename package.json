@@ -1,6 +1,6 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.14.1",
+  "version": "0.15.2",
   "description": "Transmisión de pantalla en red local, sin control remoto",
   "author": "LumaCast",
   "private": true,
@@ -48,7 +48,9 @@
     },
     "executableName": "LumaCast",
     "asarUnpack": [
-      "src/native/windows-catalog.ps1"
+      "src/native/windows-catalog.ps1",
+      "src/native/network-monitor.ps1",
+      "src/native/location.ps1"
     ]
   }
 }

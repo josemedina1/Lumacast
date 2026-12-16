@@ -12,13 +12,18 @@ const { Updater } = require('./updater');
 let updater = null;
 const { TransmissionBadge } = require('./transmission-badge');
 let transmissionBadge = null;
+const { FloatingWidget } = require('./floating-widget');
+const { NetworkMonitor, WeatherService } = require('./widget-services');
+let widget = null, networkMonitor = null, weather = null;
+let sending = false, latestUpdate = null, widgetMode = false;
 let tray = null;
 let quitting = false;
 let returnToTray = false;
 let activePresentation = false;
 function showWindow(explicit = true) {
   if (!win || win.isDestroyed()) return;
-  if (explicit) returnToTray = false;
+  hideWidget();
+  if (explicit) { returnToTray = false; widgetMode = false; }
   win.setSkipTaskbar(false);
   if (win.isMinimized()) win.restore();
   if (config.getConfiguration().isReceiver) win.setFullScreen(true);
@@ -30,13 +35,55 @@ function hideWindow() {
   win.hide(); win.setSkipTaskbar(true);
 }
 
+// ---- Barra flotante (al minimizar) ----
+function widgetState() { return { role: config.getConfiguration().isReceiver ? 'receiver' : 'sender', sending, update: latestUpdate }; }
+function pushWidgetState() { widget?.update(widgetState()); }
+function setSending(value) { if (sending !== value) { sending = value; pushWidgetState(); } }
+function showWidget() {
+  if (!widget) return;
+  widget.show();
+  if (testMode) {
+    // Datos fijos en pruebas: sin PowerShell ni consultas a Internet.
+    widget.update({ network: { kind: 'wifi', signal: 92, ping: 4, down: 1.24, up: 0.08 }, weather: { ok: true, temperature: 21, text: 'Despejado', icon: 'sun', city: 'Santiago', source: 'gps' } });
+    return;
+  }
+  const settings = config.getConfiguration();
+  networkMonitor.start(!settings.isReceiver && settings.receiverHost ? settings.receiverHost : '');
+  weather.start();
+}
+// El receptor vuelve a segundo plano al terminar una presentación: si estaba en la barra, la muestra.
+function backToBackground() { hideWindow(); if (widgetMode) showWidget(); }
+function hideWidget() { widget?.hide(); networkMonitor?.stop(); weather?.stop(); }
+function minimizeToWidget() {
+  if (!win || win.isDestroyed()) return;
+  widgetMode = true;
+  if (config.getConfiguration().isReceiver) hideWindow();
+  else { win.hide(); win.setSkipTaskbar(true); }
+  showWidget();
+}
+// Versión nueva publicada en GitHub (o null): marca el menú Configuración y la barra flotante.
+function setLatestUpdate(latest) {
+  latestUpdate = latest || null;
+  pushWidgetState();
+  sendToApp(latestUpdate ? { type: 'update-available', latest: latestUpdate } : { type: 'update-none' });
+}
+function sendToApp(message) { if (win && !win.isDestroyed()) win.webContents.send('session-event', message); }
+function widgetCommand(command) {
+  if (command === 'menu') showWindow();
+  else if (command === 'transmit' || command === 'switch' || command === 'updates') { showWindow(); sendToApp({ type: 'widget-command', command }); }
+  else if (command === 'stop') sendToApp({ type: 'widget-command', command });
+  else if (command === 'theme') sendToApp({ type: 'widget-command', command });
+  else throw new Error('Herramienta no válida.');
+  return true;
+}
+
 let win;
 let selectedSource = null;
 let selectedAudio = false;
 let blocker = null;
 const entry = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const signaling = new Signaling(message => {
-  if (message.type === 'disconnected') { transmissionBadge?.stop(); activePresentation = false; if (returnToTray && signaling.role === 'receiver') hideWindow(); }
+  if (message.type === 'disconnected') { setSending(false); transmissionBadge?.stop(); activePresentation = false; if (returnToTray && signaling.role === 'receiver') backToBackground(); }
   if (win && !win.isDestroyed()) win.webContents.send('session-event', message);
 });
 const testMode = app.commandLine.hasSwitch('tsg-test');
@@ -51,6 +98,7 @@ function releaseBlocker() {
   blocker = null;
 }
 async function stop() {
+  setSending(false);
   transmissionBadge?.stop();
   activePresentation = false;
   selectedSource = null;
@@ -141,7 +189,7 @@ app.whenReady().then(() => {
     selectedSource=source.id;selectedAudio=audio===true;
   });
   handle('display-settings', () => shell.openExternal('ms-settings:display'));
-  handle('update-check', () => updater.check());
+  handle('update-check', async () => { const result = await updater.check(); setLatestUpdate(result.available ? result.latest : null); return result; });
   handle('update-install', async () => {
     if (signaling.role === 'sender' && signaling.socket) throw new Error('Detén la transmisión antes de actualizar.');
     if (activePresentation) throw new Error('Espera a que termine la transmisión recibida antes de actualizar.');
@@ -165,6 +213,7 @@ app.whenReady().then(() => {
   handle('transmission-started', () => {
     if (config.getConfiguration().isReceiver || signaling.role !== 'sender' || !signaling.socket) return;
     transmissionBadge.start();
+    setSending(true);
   });
   handle('presentation-started', () => {
     if (!config.getConfiguration().isReceiver || signaling.role !== 'receiver' || !signaling.socket) return;
@@ -179,7 +228,7 @@ app.whenReady().then(() => {
   handle('disconnect-peer', () => {
     activePresentation = false;
     signaling.disconnectPeer();
-    if (returnToTray && config.getConfiguration().isReceiver) hideWindow();
+    if (returnToTray && config.getConfiguration().isReceiver) backToBackground();
   });
   handle('signal', message => signaling.send(message));
   handle('audio', data => signaling.sendAudio(data));
@@ -202,16 +251,20 @@ app.whenReady().then(() => {
   const testUpdates = testMode && process.env.LUMACAST_UPDATE_API;
   updater = new Updater({
     fetch: (url, options) => net.fetch(url, options), currentVersion: app.getVersion(),
-    ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
+    ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, manifest: process.env.LUMACAST_UPDATE_MANIFEST || null, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
-  // Consulta discreta al iniciar, una vez cargada la interfaz: solo marca el menú si hay una
-  // versión nueva; nunca instala sin confirmar.
+  // Detección automática: al iniciar (una vez cargada la interfaz) y luego cada 30 minutos,
+  // porque LumaCast sigue funcionando en la barra flotante. Solo avisa; nunca instala sin confirmar.
+  const automaticUpdateCheck = () => {
+    if (updater.busy) return;
+    updater.check().then(result => setLatestUpdate(result.available ? result.latest : null)).catch(() => {});
+  };
   const startupUpdateCheck = () => {
     if (testMode && !testUpdates) return;
-    setTimeout(() => {
-      updater.check().then(result => { if (result.available && win && !win.isDestroyed()) win.webContents.send('session-event', { type: 'update-available', latest: result.latest }); }).catch(() => {});
-    }, testMode ? 300 : 6000);
+    const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 30 * 60 * 1000;
+    setTimeout(automaticUpdateCheck, testMode ? 300 : 6000);
+    setInterval(automaticUpdateCheck, interval);
   };
   const startHidden = !initial.needsSetup && initial.isReceiver && (app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver'));
   returnToTray = startHidden;
@@ -225,12 +278,22 @@ app.whenReady().then(() => {
     minimizable: true, maximizable: true, closable: true, resizable: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
-  tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: hideWindow, quit: () => app.quit() });
+  widget = new FloatingWidget({ getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json') });
+  tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, resetWidget: () => widget.resetPosition(), quit: () => { quitting = true; app.quit(); } });
   win.once('ready-to-show', () => { if (startHidden) win.setSkipTaskbar(true); else showWindow(); });
+  // La X no cierra LumaCast: sigue funcionando en la barra flotante. Para salir de verdad:
+  // icono junto al reloj > clic derecho > Cerrar LumaCast.
   win.on('close', event => {
-    if (!quitting && config.getConfiguration().isReceiver && tray && !tray.isDestroyed()) { event.preventDefault(); hideWindow(); }
+    if (quitting || !tray || tray.isDestroyed()) return;
+    event.preventDefault();
+    minimizeToWidget();
   });
-  win.on('minimize', () => { if (config.getConfiguration().isReceiver) hideWindow(); });
+  networkMonitor = new NetworkMonitor(network => widget.update({ network }));
+  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), onUpdate: data => widget.update({ weather: data }) });
+  // Al minimizar, LumaCast se convierte en la barra flotante sobre la barra de tareas.
+  win.on('minimize', minimizeToWidget);
+  win.on('restore', hideWidget);
+  win.on('show', hideWidget);
   function fitWorkArea() {
     if (!win || win.isDestroyed() || win.isFullScreen() || win.isMaximized()) return;
     const bounds = win.getBounds();
@@ -255,4 +318,4 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting = true; windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; widget?.dispose(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });

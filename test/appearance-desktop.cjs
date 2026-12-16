@@ -32,7 +32,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.switch-knob')).transform), 'none');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.switch-moon')).opacity), '1');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.switch-sun')).opacity), '0');
-    assert.equal(await page.textContent('#menu-update span:not(.menu-icon)'), 'Buscar actualizaciones');
+    assert.equal(await page.textContent('#menu-update span:not(.menu-icon)'), 'Buscar actualización');
     await page.waitForTimeout(250); await page.screenshot({ path: path.join(shots, 'menu-oscuro.png') });
     // Clic fuera y Escape cierran sin cambiar nada.
     await page.mouse.click(300, 400);

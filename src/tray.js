@@ -1,12 +1,13 @@
 const { Tray, Menu } = require('electron');
-function createTray(icon, { open, hide, quit }) {
+function createTray(icon, { open, hide, resetWidget, quit }) {
   const tray = new Tray(icon);
-  tray.setToolTip('LumaCast · Disponible en segundo plano');
+  tray.setToolTip('LumaCast · Sigue funcionando en la barra flotante');
   const menu = Menu.buildFromTemplate([
     { label: 'Abrir LumaCast', click: open },
-    { label: 'Ocultar en la bandeja', click: hide },
+    { label: 'Mostrar la barra flotante', click: hide },
+    { label: 'Restablecer posición de la barra', click: resetWidget },
     { type: 'separator' },
-    { label: 'Salir de LumaCast', click: quit }
+    { label: 'Cerrar LumaCast', click: quit }
   ]);
   tray.setContextMenu(menu);
   tray.on('double-click', open);

@@ -21,9 +21,11 @@
 .menu-separator{height:1px;background:#2d3d50;margin:6px 4px}
 .menu-icon{grid-row:1/3;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#22324300;color:#a9c4dc}.menu-svg{width:20px;height:20px}
 .menu-item:hover .menu-icon,.menu-item:focus-visible .menu-icon{color:var(--accent)}
-.update-icon{position:relative}.menu-item.has-update .update-icon::after,.settings-button.has-update::after{content:'';position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#f5a524;box-shadow:0 0 0 2px #17222f}
+.update-icon{position:relative}.menu-item.has-update .update-icon::after,.settings-button.has-update::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px #17222f;animation:update-pulse 2s ease-out infinite}
 .settings-button{position:relative}.settings-button.has-update::after{top:6px;right:6px}
-.menu-item.has-update small{color:#f5c26b}
+.menu-item.has-update small{color:#ff8f99}.menu-item.has-update #menu-update-label{font-weight:600}
+@keyframes update-pulse{0%{box-shadow:0 0 0 2px #17222f,0 0 0 2px #ff3b4e80}70%{box-shadow:0 0 0 2px #17222f,0 0 0 7px #ff3b4e00}100%{box-shadow:0 0 0 2px #17222f,0 0 0 2px #ff3b4e00}}
+@media(prefers-reduced-motion:reduce){.menu-item.has-update .update-icon::after,.settings-button.has-update::after{animation:none}}
 /* Interruptor de tema tipo píldora: oscuro = perilla a la izquierda y luna; claro = perilla a la derecha y sol */
 .theme-toggle{grid-template-columns:1fr auto;column-gap:14px;padding:10px 10px 10px 12px}
 .theme-text{display:flex;flex-direction:column;gap:2px;min-width:0}.theme-text small{grid-column:auto;margin:0}
@@ -96,5 +98,5 @@
 :root[data-theme=light] .menu-separator{background:#d3dde7}
 :root[data-theme=light] .menu-icon{color:#4a6580}
 :root[data-theme=light] .menu-item:hover .menu-icon{color:var(--accent)}
-:root[data-theme=light] .menu-item.has-update .update-icon::after,:root[data-theme=light] .settings-button.has-update::after{box-shadow:0 0 0 2px #fff}
-:root[data-theme=light] .menu-item.has-update small{color:#a8630a}
+:root[data-theme=light] .menu-item.has-update .update-icon::after,:root[data-theme=light] .settings-button.has-update::after{box-shadow:0 0 0 2px #fff;animation:none}
+:root[data-theme=light] .menu-item.has-update small{color:#c62f3d}

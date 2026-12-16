@@ -1,0 +1,110 @@
+// Datos en vivo de la barra flotante: red (latencia y velocidad) y clima por ubicación.
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+
+const powershell = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+function nativeScript(name) { return path.join(__dirname, 'native', name).replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'); }
+// Igual que el catálogo de ventanas: un bloque de comandos no depende de la directiva de ejecución.
+function scriptArgs(file) { return ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', "& ([ScriptBlock]::Create([System.IO.File]::ReadAllText('" + file.replace(/'/g, "''") + "')))"]; }
+
+// Convierte dos muestras de bytes acumulados en MB/s de bajada y subida.
+function networkRate(previous, sample) {
+  if (!previous || !sample || sample.at <= previous.at || sample.rx < previous.rx || sample.tx < previous.tx) return { down: 0, up: 0 };
+  const seconds = (sample.at - previous.at) / 1000;
+  return { down: (sample.rx - previous.rx) / seconds / 1e6, up: (sample.tx - previous.tx) / seconds / 1e6 };
+}
+
+class NetworkMonitor {
+  constructor(onUpdate) { this.onUpdate = onUpdate; this.child = null; this.previous = null; this.target = ''; this.restartTimer = null; }
+  start(target = '') {
+    if (process.platform !== 'win32') return;
+    if (this.child && target === this.target) return;
+    this.stop(); this.target = target;
+    const child = spawn(powershell(), scriptArgs(nativeScript('network-monitor.ps1')), { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LUMACAST_PING_TARGET: target } });
+    this.child = child; let buffer = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      buffer += chunk; if (buffer.length > 65536) buffer = '';
+      let end;
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1);
+        let sample; try { sample = JSON.parse(line); } catch { continue; }
+        const rate = networkRate(this.previous, sample); this.previous = sample;
+        this.onUpdate({ kind: sample.kind, ssid: sample.ssid, signal: sample.signal, ping: sample.ping, via: sample.via, down: rate.down, up: rate.up });
+      }
+    });
+    const restart = () => { if (this.child !== child) return; this.child = null; clearTimeout(this.restartTimer); this.restartTimer = setTimeout(() => this.start(this.target), 5000); };
+    child.on('exit', restart); child.on('error', restart);
+  }
+  stop() { clearTimeout(this.restartTimer); const child = this.child; this.child = null; this.previous = null; child?.kill(); }
+}
+
+// Códigos WMO de Open-Meteo → texto e ícono.
+function describeWeather(code, isDay = true) {
+  const table = [
+    [[0], 'Despejado', isDay ? 'sun' : 'moon'], [[1], 'Mayormente despejado', isDay ? 'sun' : 'moon'],
+    [[2], 'Parcialmente nublado', isDay ? 'partly' : 'partly-night'], [[3], 'Nublado', 'cloud'],
+    [[45, 48], 'Niebla', 'fog'], [[51, 53, 55, 56, 57], 'Llovizna', 'rain'], [[61, 63, 65, 66, 67, 80, 81, 82], 'Lluvia', 'rain'],
+    [[71, 73, 75, 77, 85, 86], 'Nieve', 'snow'], [[95, 96, 99], 'Tormenta', 'storm']
+  ];
+  const match = table.find(([codes]) => codes.includes(Number(code)));
+  return match ? { text: match[1], icon: match[2] } : { text: 'Clima', icon: 'cloud' };
+}
+
+class WeatherService {
+  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation }) {
+    Object.assign(this, { fetch, onUpdate, locate });
+    this.place = null; this.placeAt = 0; this.timer = null; this.last = null;
+  }
+  static windowsLocation() {
+    if (process.platform !== 'win32') return Promise.resolve(null);
+    return new Promise(resolve => {
+      const child = spawn(powershell(), scriptArgs(nativeScript('location.ps1')), { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      let output = ''; const timer = setTimeout(() => { child.kill(); resolve(null); }, 16000);
+      child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { output += chunk; });
+      child.on('error', () => { clearTimeout(timer); resolve(null); });
+      child.on('exit', () => {
+        clearTimeout(timer);
+        try { const value = JSON.parse(output.trim().split('\n').pop()); resolve(Number.isFinite(value.lat) && Number.isFinite(value.lon) ? { lat: value.lat, lon: value.lon, source: 'gps' } : { error: value.error }); }
+        catch { resolve(null); }
+      });
+    });
+  }
+  async json(url) {
+    const response = await this.fetch(url, { headers: { 'User-Agent': 'LumaCast' }, cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  }
+  // 1) Ubicación de Windows (GPS/Wi-Fi). 2) Si está desactivada, ubicación aproximada por la red.
+  async resolvePlace() {
+    if (this.place && Date.now() - this.placeAt < 60 * 60 * 1000) return this.place;
+    let place = await this.locate().catch(() => null);
+    let denied = place?.error === 'denied';
+    if (!place || place.error) {
+      const ip = await this.json('https://ipapi.co/json/').catch(() => null);
+      place = ip && Number.isFinite(ip.latitude) ? { lat: ip.latitude, lon: ip.longitude, city: ip.city || '', source: 'network' } : null;
+    }
+    if (place && !place.city) {
+      const reverse = await this.json(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${place.lat}&longitude=${place.lon}&localityLanguage=es`).catch(() => null);
+      place.city = reverse?.city || reverse?.locality || reverse?.principalSubdivision || '';
+    }
+    if (place) { place.denied = denied; this.place = place; this.placeAt = Date.now(); }
+    return place;
+  }
+  async refresh() {
+    try {
+      const place = await this.resolvePlace();
+      if (!place) throw new Error('Sin ubicación');
+      const data = await this.json(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(3)}&longitude=${place.lon.toFixed(3)}&current=temperature_2m,weather_code,is_day&timezone=auto`);
+      const current = data.current || {};
+      const { text, icon } = describeWeather(current.weather_code, current.is_day !== 0);
+      this.last = { ok: true, temperature: Math.round(current.temperature_2m), text, icon, city: place.city, source: place.source };
+    } catch { this.last = { ok: false, text: 'Clima no disponible', icon: 'cloud', city: 'Sin conexión o ubicación' }; }
+    this.onUpdate(this.last);
+    return this.last;
+  }
+  start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 15 * 60 * 1000); }
+  stop() { clearInterval(this.timer); this.timer = null; }
+}
+
+module.exports = { NetworkMonitor, WeatherService, networkRate, describeWeather };
