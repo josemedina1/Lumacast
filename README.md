@@ -1,8 +1,14 @@
-# LumaCast 0.15.2
+# LumaCast 0.16.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Nuevo menú principal: LumaCast pasa a ser un conjunto de herramientas. Transmitir pantalla es la primera herramienta (destacada) y hay accesos directos a Conexión, Tema claro / oscuro, Actualización (con el mismo punto rojo de aviso) y Barra flotante.
+- El inicio queda limpio: el estado del receptor y las indicaciones para transmitir pasan a Configuración > Conexión. El recuadro de estado del inicio solo aparece si hay un error.
+- Animación en un círculo blanco: manchas negras tipo lámpara de lava que se mueven sin parar y forman un pingüino (pico ámbar, parpadeo y gotas que se separan y vuelven). Con «reducir movimiento» de Windows queda quieto.
+
+## Cambios de 0.15.2
 
 - Aviso de actualización: cuando hay una versión nueva en GitHub aparece un punto rojo en Configuración, en la opción de actualización y en la barra flotante, y la opción dice «Actualización disponible» (con la versión lista para instalar). Sin versión nueva dice «Buscar actualización».
 - La app revisa GitHub sola al iniciar y luego cada 30 minutos, también mientras está en la barra flotante. Solo avisa: nunca instala sin confirmar.
@@ -156,6 +162,7 @@ node test/background-desktop.cjs
 node test/update-desktop.cjs
 node test/appearance-desktop.cjs
 node test/widget-desktop.cjs
+node test/home-desktop.cjs
 npm run test:desktop
 npm run dist
 ~~~
