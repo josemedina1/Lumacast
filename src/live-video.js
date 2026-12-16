@@ -90,7 +90,9 @@
               else {
                 const frame = new VideoFrame(this.video, { timestamp: entry.timestamp });
                 try {
-                  const keyFrame = this.needsKey || now - this.lastKey > 2000;
+                  // Canal TCP fiable: el receptor pide un clave cuando lo necesita. Claves
+                  // frecuentes solo producen picos de datos y tirones periódicos en Wi-Fi.
+                  const keyFrame = this.needsKey || now - this.lastKey > 10000;
                   this.encoder.encode(frame, { keyFrame });
                   if (keyFrame) { this.needsKey = false; this.lastKey = now; }
                 } finally { frame.close(); }

@@ -1,0 +1,129 @@
+// Actualización desde las Releases públicas de GitHub. Solo se acepta un instalador
+// LumaCast-X.Y.Z-Instalador.exe publicado en el repositorio oficial, con SHA-256 conocido
+// y CRC NSIS válido. La instalación es silenciosa, por usuario y sin permisos de administrador.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { createHash } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { verifyInstaller } = require('./installer-check');
+
+const REPOSITORY = 'josemedina1/Lumacast';
+const API = `https://api.github.com/repos/${REPOSITORY}/releases/latest`;
+const DOWNLOAD_PREFIX = `https://github.com/${REPOSITORY}/releases/download/`;
+const MAX_BYTES = 400 * 1024 * 1024;
+
+function parseVersion(value) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(value || '').trim());
+  return match ? match.slice(1).map(Number) : null;
+}
+function compareVersions(a, b) {
+  const left = parseVersion(a), right = parseVersion(b);
+  if (!left || !right) throw new Error('Versión no válida.');
+  for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
+  return 0;
+}
+// Elige el instalador y su suma SHA-256 de una release de GitHub.
+function pickRelease(release, currentVersion, { downloadPrefix = DOWNLOAD_PREFIX } = {}) {
+  if (!release || release.draft || release.prerelease) return { available: false, current: currentVersion };
+  const version = parseVersion(release.tag_name) ? release.tag_name.replace(/^v/, '') : null;
+  if (!version || compareVersions(version, currentVersion) <= 0) return { available: false, current: currentVersion, latest: version };
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const name = `LumaCast-${version}-Instalador.exe`;
+  const installer = assets.find(asset => asset?.name === name);
+  if (!installer) throw new Error(`La versión ${version} no incluye el instalador ${name}.`);
+  if (typeof installer.browser_download_url !== 'string' || !installer.browser_download_url.startsWith(downloadPrefix)) throw new Error('El instalador no proviene del repositorio oficial de LumaCast.');
+  if (!Number.isSafeInteger(installer.size) || installer.size <= 0 || installer.size > MAX_BYTES) throw new Error('Tamaño de instalador no válido.');
+  const digest = /^sha256:([0-9a-f]{64})$/i.exec(installer.digest || '')?.[1];
+  const checksum = assets.find(asset => asset?.name === name + '.sha256');
+  if (!digest && (!checksum || typeof checksum.browser_download_url !== 'string' || !checksum.browser_download_url.startsWith(downloadPrefix))) {
+    throw new Error('La versión publicada no incluye la suma SHA-256 del instalador.');
+  }
+  return {
+    available: true, current: currentVersion, latest: version, name,
+    notes: typeof release.body === 'string' ? release.body.slice(0, 2000) : '',
+    url: installer.browser_download_url, size: installer.size,
+    sha256: digest ? digest.toUpperCase() : null, checksumUrl: digest ? null : checksum.browser_download_url
+  };
+}
+
+class Updater {
+  constructor({ fetch, currentVersion, api = API, downloadPrefix = DOWNLOAD_PREFIX, directory = path.join(os.tmpdir(), 'LumaCast-actualizacion'), dryRun = false }) {
+    Object.assign(this, { fetch, currentVersion, api, downloadPrefix, directory, dryRun });
+    this.pending = null; this.downloaded = null; this.busy = false;
+  }
+  async request(url) {
+    const response = await this.fetch(url, { headers: { 'User-Agent': 'LumaCast-Actualizador', Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!response.ok) {
+      if (response.status === 404) return null;
+      throw new Error(`GitHub respondió ${response.status}. Vuelve a intentarlo más tarde.`);
+    }
+    return response;
+  }
+  async check() {
+    let response;
+    try { response = await this.request(this.api); }
+    catch (error) { throw new Error('No se pudo consultar GitHub. Comprueba la conexión a Internet. ' + (error.message || '')); }
+    // Sin releases publicadas GitHub responde 404: no hay actualización.
+    if (!response) { this.pending = null; return { available: false, current: this.currentVersion }; }
+    const result = pickRelease(await response.json(), this.currentVersion, { downloadPrefix: this.downloadPrefix });
+    this.pending = result.available ? result : null;
+    return result;
+  }
+  async download(onProgress = () => {}) {
+    const update = this.pending;
+    if (!update) throw new Error('No hay una actualización pendiente.');
+    if (this.busy) throw new Error('La actualización ya está en curso.');
+    this.busy = true;
+    const file = path.join(this.directory, update.name);
+    const partial = file + '.part';
+    try {
+      fs.rmSync(this.directory, { recursive: true, force: true });
+      fs.mkdirSync(this.directory, { recursive: true });
+      let expected = update.sha256;
+      if (!expected) {
+        const text = await (await this.request(update.checksumUrl))?.text();
+        expected = /\b([0-9a-f]{64})\b/i.exec(text || '')?.[1]?.toUpperCase();
+        if (!expected) throw new Error('La suma SHA-256 publicada no es válida.');
+      }
+      const response = await this.request(update.url);
+      if (!response?.body) throw new Error('No se pudo descargar el instalador.');
+      const hash = createHash('sha256');
+      const out = fs.openSync(partial, 'w');
+      let received = 0, lastReport = 0;
+      try {
+        const reader = response.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          received += value.byteLength;
+          if (received > update.size || received > MAX_BYTES) throw new Error('El instalador descargado es más grande de lo esperado.');
+          hash.update(value); fs.writeSync(out, value);
+          const now = Date.now();
+          if (now - lastReport > 150) { lastReport = now; onProgress({ received, total: update.size }); }
+        }
+      } finally { fs.closeSync(out); }
+      onProgress({ received, total: update.size });
+      if (received !== update.size) throw new Error('La descarga quedó incompleta. Vuelve a intentarlo.');
+      if (hash.digest('hex').toUpperCase() !== expected) throw new Error('La suma SHA-256 no coincide: el instalador está dañado o fue alterado.');
+      verifyInstaller(fs.readFileSync(partial));
+      fs.renameSync(partial, file);
+      this.downloaded = { ...update, file };
+      return this.downloaded;
+    } catch (error) {
+      fs.rmSync(partial, { force: true });
+      throw error;
+    } finally { this.busy = false; }
+  }
+  // Ejecuta el instalador sin ventanas ni preguntas. --force-run vuelve a abrir LumaCast al terminar.
+  install() {
+    const update = this.downloaded;
+    if (!update || !fs.existsSync(update.file)) throw new Error('El instalador no está disponible. Descárgalo de nuevo.');
+    const args = ['/S', '--updated', '--force-run'];
+    if (this.dryRun) return { file: update.file, args, dryRun: true };
+    const child = spawn(update.file, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    return { file: update.file, args };
+  }
+}
+module.exports = { Updater, pickRelease, compareVersions, parseVersion, REPOSITORY };

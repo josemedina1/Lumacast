@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Signaling } = require('./signaling');
@@ -8,6 +8,8 @@ const { WindowsCatalog, windowHandle, sameWindow } = require('./windows-catalog'
 const windowsCatalog = new WindowsCatalog();
 let listedWindows = new Map();
 const { createTray } = require('./tray');
+const { Updater } = require('./updater');
+let updater = null;
 const { TransmissionBadge } = require('./transmission-badge');
 let transmissionBadge = null;
 let tray = null;
@@ -99,7 +101,8 @@ app.whenReady().then(() => {
     const primaryId = String(screen.getPrimaryDisplay().id), ownId = win.getMediaSourceId();
     const [sources,native] = await Promise.all([
       desktopCapturer.getSources({types:['screen','window'],thumbnailSize:{width:240,height:135}}),
-      windowsCatalog.list().catch(()=>{if(!win.isDestroyed())win.webContents.send('session-event',{type:'source-warning',message:'No se pudieron consultar las ventanas minimizadas de Windows. Las demás fuentes siguen disponibles.'});return [];})
+      // Límite de espera: una ventana colgada no debe retrasar la apertura del selector.
+      Promise.race([windowsCatalog.list(),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),2500))]).catch(()=>{if(!win.isDestroyed())win.webContents.send('session-event',{type:'source-warning',message:'No se pudieron consultar las ventanas minimizadas de Windows. Las demás fuentes siguen disponibles.'});return [];})
     ]);
     listedWindows = new Map(native.map(window=>[window.hwnd,window]));
     const excluded = id => id===ownId || sameWindow(id,ownId) || id===transmissionBadge?.sourceId || sameWindow(id,transmissionBadge?.sourceId);
@@ -118,22 +121,38 @@ app.whenReady().then(() => {
     const socket=signaling.socket;
     const expected=listedWindows.get(windowHandle(id));
     let restored=false;
-    if(windowHandle(id)){
-      try{restored=await windowsCatalog.restore(id,expected?.pid);}catch(error){if(expected)throw error;}
-    }
-    let source;
-    for(let attempt=0;attempt<(restored?25:1);attempt++){
+    const tryRestore=async()=>{try{restored=await windowsCatalog.restore(id,expected?.pid);}catch(error){if(expected)throw error;}};
+    // Una ventana que ya estaba visible al listar no necesita otra consulta a Windows.
+    if(windowHandle(id)&&(!expected||expected.minimized))await tryRestore();
+    const find=async()=>{
       if(signaling.role!=='sender'||signaling.socket!==socket)throw new Error('La transmisión se detuvo.');
       const sources=await desktopCapturer.getSources({types:['screen','window'],thumbnailSize:{width:0,height:0}});
-      source=sources.find(source=>source.id===id||sameWindow(source.id,id));
-      if(source)break;
-      if(restored)await new Promise(resolve=>setTimeout(resolve,100));
+      return sources.find(source=>source.id===id||sameWindow(source.id,id));
+    };
+    let source=await find();
+    // Si se minimizó después de listarla, se restaura ahora.
+    if(!source&&windowHandle(id)&&!restored&&expected&&!expected.minimized)await tryRestore();
+    for(let attempt=0;!source&&restored&&attempt<40;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,50));
+      source=await find();
     }
     if(!source)throw new Error('La pantalla o ventana seleccionada ya no está disponible.');
     if(signaling.role!=='sender'||signaling.socket!==socket)throw new Error('La transmisión se detuvo.');
     selectedSource=source.id;selectedAudio=audio===true;
   });
   handle('display-settings', () => shell.openExternal('ms-settings:display'));
+  handle('update-check', () => updater.check());
+  handle('update-install', async () => {
+    if (signaling.role === 'sender' && signaling.socket) throw new Error('Detén la transmisión antes de actualizar.');
+    if (activePresentation) throw new Error('Espera a que termine la transmisión recibida antes de actualizar.');
+    await updater.download(progress => { if (win && !win.isDestroyed()) win.webContents.send('session-event', { type: 'update-progress', ...progress }); });
+    const result = updater.install();
+    if (!result.dryRun) {
+      // Libera la app para que el instalador reemplace sus archivos; el instalador la vuelve a abrir.
+      setTimeout(() => { quitting = true; app.quit(); }, 400);
+    }
+    return { ...result, version: updater.downloaded.latest };
+  });
   handle('host', async () => {
     const settings = config.getConfiguration();
     if (!settings.isReceiver) throw new Error('Configura este equipo como receptor para recibir transmisiones.');
@@ -178,6 +197,22 @@ app.whenReady().then(() => {
     return { expanded: win.isMaximized() || win.isFullScreen() };
   });
   const initial = config.getConfiguration();
+  if (!initial.isReceiver) windowsCatalog.warm();
+  // En pruebas se puede apuntar a un servidor local y evitar ejecutar el instalador.
+  const testUpdates = testMode && process.env.LUMACAST_UPDATE_API;
+  updater = new Updater({
+    fetch: (url, options) => net.fetch(url, options), currentVersion: app.getVersion(),
+    ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
+    dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
+  });
+  // Consulta discreta al iniciar, una vez cargada la interfaz: solo marca el menú si hay una
+  // versión nueva; nunca instala sin confirmar.
+  const startupUpdateCheck = () => {
+    if (testMode && !testUpdates) return;
+    setTimeout(() => {
+      updater.check().then(result => { if (result.available && win && !win.isDestroyed()) win.webContents.send('session-event', { type: 'update-available', latest: result.latest }); }).catch(() => {});
+    }, testMode ? 300 : 6000);
+  };
   const startHidden = !initial.needsSetup && initial.isReceiver && (app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver'));
   returnToTray = startHidden;
   const workArea = screen.getPrimaryDisplay().workArea;
@@ -211,6 +246,7 @@ app.whenReady().then(() => {
   }
   for (const name of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) win.on(name, sendWindowState);
   win.webContents.on('did-finish-load', sendWindowState);
+  win.webContents.once('did-finish-load', startupUpdateCheck);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('did-start-loading', () => { void stop(); });

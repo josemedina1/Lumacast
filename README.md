@@ -1,8 +1,28 @@
-# LumaCast 0.13.0
+# LumaCast 0.14.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- El botón **Configuración** abre un menú con: un interruptor de tema tipo píldora (perilla deslizante, sol en claro y luna en oscuro) cuya etiqueta indica el tema al que se cambiará (**Tema claro** con el oscuro predeterminado), **Conexión** (rol, IP, calidad e inicio con Windows) y **Buscar actualizaciones**. El tema se aplica al instante con transición suave y se recuerda en cada equipo. Se usa también con teclado (flechas, Esc).
+- El botón Actualizar de la barra superior pasó al menú. Si hay una versión nueva, Configuración muestra un punto de aviso y el menú indica la versión disponible.
+
+## Cambios de 0.14.0
+
+- Botón **Actualizar** (desde 0.14.1, en el menú Configuración). Consulta la última Release publicada en GitHub (josemedina1/Lumacast) y pide confirmación en un modal. Al confirmar, descarga el instalador, comprueba SHA-256 y CRC, lo instala en silencio (por usuario, sin administrador) y vuelve a abrir LumaCast. Los ajustes se conservan.
+- Al iniciar, una consulta discreta marca el botón como **Actualizar a X.Y.Z** si hay versión nueva. Nunca se instala sin confirmar.
+- No se puede actualizar durante una transmisión.
+
+## Cambios de 0.13.1
+
+- **Corrección:** las ventanas minimizadas no aparecían porque Windows bloquea la ejecución de scripts .ps1 con su directiva predeterminada. El consultor de ventanas ahora se ejecuta como bloque de comandos, sin cambiar la directiva.
+- El consultor se inicia al abrir el emisor; el selector muestra al instante la última lista y la actualiza; la lista se precarga durante la transmisión para Cambiar pestaña.
+- El receptor pasa a video compatible en unos 2,5 s si WebRTC no conecta (antes 8 s).
+- WebRTC arranca con bitrate alto en la red local (imagen nítida desde el primer segundo). Equilibrada prioriza nitidez de texto; Fluidez prioriza movimiento.
+- Video compatible: fotograma clave periódico cada 10 s en lugar de 2 s, sin picos de datos en Wi-Fi.
+- Mantiene el protocolo v6.
+
+## Cambios de 0.13.0
 
 - Las ventanas minimizadas aparecen en **App o ventana** con una etiqueta y sin miniatura cuando Windows no permite obtenerla. La lista se complementa con UI Automation de Windows mediante un proceso PowerShell oculto; no restaura ventanas al enumerar ni al marcar una tarjeta.
 - Solo al confirmar Transmitir selección o Cambiar a esta selección se restaura la ventana elegida para que Windows entregue imagen. No se transmite el escritorio como alternativa. Si la nueva fuente se cerró, se conserva la anterior.
@@ -31,7 +51,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 ## Actualizar
 
-Cierra la versión anterior. Si está en la bandeja, clic derecho en su icono > Salir de LumaCast. Extrae todo LumaCast-0.13.0-Verificado.zip, ejecuta COMPROBAR.cmd y abre el instalador. El acceso directo y la barra superior deben identificar LumaCast 0.13.0. Los ajustes existentes se conservan.
+Cierra la versión anterior. Si está en la bandeja, clic derecho en su icono > Salir de LumaCast. Abre LumaCast-0.14.1-Instalador.exe. El acceso directo y la barra superior deben identificar LumaCast 0.14.1. Los ajustes existentes se conservan.
 
 En el primer inicio, elige el rol:
 
@@ -80,6 +100,22 @@ Receptor por Ethernet y emisores por Wi-Fi en una LAN privada de confianza. TCP 
 
 Esta versión solo permite compartir pantallas secundarias que Windows ya reconoce. No crea un monitor virtual. Extender un notebook de una sola pantalla requiere un controlador virtual compatible, no incluido. Compartir una ventana permite limitar qué se muestra sin crear otro monitor.
 
+## Publicar una versión para el botón Actualizar
+
+1. Sube la versión en package.json (por ejemplo 0.14.1) y ejecuta npm run dist.
+2. Crea una Release en GitHub con etiqueta v0.14.1 (no borrador ni pre-release) y adjunta dist/LumaCast-0.14.1-Instalador.exe con ese nombre exacto.
+3. GitHub calcula el SHA-256 del adjunto. Como respaldo puedes adjuntar también LumaCast-0.14.1-Instalador.exe.sha256.
+
+~~~powershell
+gh release create v0.14.1 dist/LumaCast-0.14.1-Instalador.exe --title "LumaCast 0.14.1" --notes "Cambios de esta versión"
+~~~
+
+Los equipos con 0.14.0 o superior verán el aviso. Las versiones anteriores a 0.14.0 no tienen el botón y deben instalar 0.14.0 una vez manualmente.
+
+## Vista web de la interfaz
+
+Para revisar el diseño desde un navegador, sin Electron: node scripts/preview-server.cjs y abre http://localhost:5178. Usa una API simulada (scripts/preview-mock.js): se pueden recorrer inicio, selector, menú Configuración, Conexión y el modal de actualización (?actualizacion=1), y ver el receptor con ?rol=receptor. No transmite; la transmisión requiere la app de escritorio. Estos archivos no se incluyen en el instalador.
+
 ## Desarrollo y validación
 
 Node.js 24, Windows x64. Las pruebas que abren receptores usan TCP 47831: ejecutarlas secuencialmente.
@@ -93,6 +129,8 @@ node test/source-switch-desktop.cjs
 node test/source-switch-desktop.cjs --no-ice
 node test/configuration-desktop.cjs
 node test/background-desktop.cjs
+node test/update-desktop.cjs
+node test/appearance-desktop.cjs
 npm run test:desktop
 npm run dist
 ~~~
