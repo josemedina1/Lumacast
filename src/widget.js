@@ -3,6 +3,7 @@ const api = window.lumaWidget;
 const $ = id => document.getElementById(id);
 const stage = $('stage'), bar = $('bar'), bubbles = $('bubbles');
 const tools = [...bubbles.querySelectorAll('.bubble')];
+const HINT = 'Clic: herramientas · Doble clic: abrir LumaCast · Mantén y arrastra para mover';
 let open = false, busy = false, state = { role: 'sender', sending: false, update: null };
 
 function speed(value) { return !Number.isFinite(value) ? '--' : value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toFixed(2); }
@@ -17,7 +18,7 @@ function renderNetwork(net) {
   const kind = net.kind === 'wifi' ? (net.signal != null ? `Wi-Fi ${net.signal}%` : 'Wi-Fi') : net.kind === 'ethernet' ? 'Cable' : 'Desconectado';
   $('net-detail').textContent = net.kind === 'none' ? kind : `↑ ${speed(net.up)} MB/s · ${kind}`;
   bar.dataset.ping = Number.isFinite(net.ping) ? net.ping : '';
-  bar.title = Number.isFinite(net.ping) ? `Latencia hacia ${net.via === 'receiver' ? 'el receptor' : 'el router'}: ${net.ping} ms · Clic para herramientas` : 'Herramientas de LumaCast';
+  bar.title = Number.isFinite(net.ping) ? `Latencia hacia ${net.via === 'receiver' ? 'el receptor' : 'el router'}: ${net.ping} ms\n${HINT}` : HINT;
 }
 function renderWeather(weather) {
   if (!weather) return;
@@ -58,7 +59,9 @@ async function setOpen(value, { focus = false } = {}) {
   busy = true;
   try {
     if (value) {
-      await api.expand();
+      const layout = await api.expand();
+      // Cerca del borde superior las burbujas se despliegan bajo la barra.
+      stage.classList.toggle('flip', !!layout?.flip);
       open = true; renderTools();
       // Un cuadro para que la ventana crezca antes de lanzar la animación de las burbujas.
       requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open')));
@@ -70,7 +73,7 @@ async function setOpen(value, { focus = false } = {}) {
       bubbles.setAttribute('aria-hidden', 'true');
       for (const tool of tools) tool.tabIndex = -1;
       await new Promise(resolve => setTimeout(resolve, 260));
-      if (!open) await api.collapse();
+      if (!open) { await api.collapse(); stage.classList.remove('flip'); }
     }
     bar.setAttribute('aria-expanded', String(open));
   } finally { busy = false; }
@@ -80,7 +83,39 @@ async function run(command) {
   await api.command(command);
 }
 
-bar.addEventListener('click', event => { void setOpen(!open, { focus: event.detail === 0 }); });
+// Clic: burbujas (con una breve espera para distinguirlo del doble clic). Doble clic: abre
+// LumaCast. Mantener el clic y mover: arrastra la barra a cualquier lugar de la pantalla.
+let clickTimer = null, press = null, dragging = false, suppressClick = false;
+bar.addEventListener('click', event => {
+  if (suppressClick) { suppressClick = false; return; }
+  if (event.detail === 0) { void setOpen(!open, { focus: true }); return; }
+  if (event.detail > 1) return;
+  clearTimeout(clickTimer);
+  clickTimer = setTimeout(() => { void setOpen(!open); }, 240);
+});
+bar.addEventListener('dblclick', () => { clearTimeout(clickTimer); void run('menu'); });
+bar.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || open) return;
+  press = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  bar.setPointerCapture(event.pointerId);
+});
+bar.addEventListener('pointermove', event => {
+  if (!press || dragging || event.pointerId !== press.id) return;
+  if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
+  dragging = true; clearTimeout(clickTimer); stage.classList.add('dragging');
+  void api.dragStart({ x: press.x, y: press.y });
+});
+async function endPress(event) {
+  if (!press || event.pointerId !== press.id) return;
+  press = null;
+  if (bar.hasPointerCapture(event.pointerId)) bar.releasePointerCapture(event.pointerId);
+  if (!dragging) return;
+  dragging = false; suppressClick = true; stage.classList.remove('dragging');
+  setTimeout(() => { suppressClick = false; }, 400);
+  await api.dragEnd();
+}
+bar.addEventListener('pointerup', event => { void endPress(event); });
+bar.addEventListener('pointercancel', event => { void endPress(event); });
 // Clic en la zona transparente sobre las burbujas: se cierra el menú.
 stage.addEventListener('click', event => { if (open && event.target === bubbles) void setOpen(false); });
 $('tool-cast').onclick = () => { void run(state.sending ? 'stop' : 'transmit'); };

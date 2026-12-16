@@ -1,6 +1,6 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Transmisión de pantalla en red local, sin control remoto",
   "author": "LumaCast",
   "private": true,

@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('lumaWidget', {
   expand: () => ipcRenderer.invoke('widget-expand'),
   collapse: () => ipcRenderer.invoke('widget-collapse'),
   command: name => ipcRenderer.invoke('widget-command', name),
+  dragStart: offset => ipcRenderer.invoke('widget-drag-start', offset),
+  dragEnd: () => ipcRenderer.invoke('widget-drag-end'),
   onData: callback => ipcRenderer.on('widget-data', (_event, data) => callback(data)),
   onClose: callback => ipcRenderer.on('widget-close', () => callback())
 });

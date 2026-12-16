@@ -15,7 +15,7 @@ let transmissionBadge = null;
 const { FloatingWidget } = require('./floating-widget');
 const { NetworkMonitor, WeatherService } = require('./widget-services');
 let widget = null, networkMonitor = null, weather = null;
-let sending = false, latestUpdate = null;
+let sending = false, latestUpdate = null, widgetMode = false;
 let tray = null;
 let quitting = false;
 let returnToTray = false;
@@ -23,7 +23,7 @@ let activePresentation = false;
 function showWindow(explicit = true) {
   if (!win || win.isDestroyed()) return;
   hideWidget();
-  if (explicit) returnToTray = false;
+  if (explicit) { returnToTray = false; widgetMode = false; }
   win.setSkipTaskbar(false);
   if (win.isMinimized()) win.restore();
   if (config.getConfiguration().isReceiver) win.setFullScreen(true);
@@ -51,9 +51,12 @@ function showWidget() {
   networkMonitor.start(!settings.isReceiver && settings.receiverHost ? settings.receiverHost : '');
   weather.start();
 }
+// El receptor vuelve a segundo plano al terminar una presentación: si estaba en la barra, la muestra.
+function backToBackground() { hideWindow(); if (widgetMode) showWidget(); }
 function hideWidget() { widget?.hide(); networkMonitor?.stop(); weather?.stop(); }
 function minimizeToWidget() {
   if (!win || win.isDestroyed()) return;
+  widgetMode = true;
   if (config.getConfiguration().isReceiver) hideWindow();
   else { win.hide(); win.setSkipTaskbar(true); }
   showWidget();
@@ -74,7 +77,7 @@ let selectedAudio = false;
 let blocker = null;
 const entry = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const signaling = new Signaling(message => {
-  if (message.type === 'disconnected') { setSending(false); transmissionBadge?.stop(); activePresentation = false; if (returnToTray && signaling.role === 'receiver') hideWindow(); }
+  if (message.type === 'disconnected') { setSending(false); transmissionBadge?.stop(); activePresentation = false; if (returnToTray && signaling.role === 'receiver') backToBackground(); }
   if (win && !win.isDestroyed()) win.webContents.send('session-event', message);
 });
 const testMode = app.commandLine.hasSwitch('tsg-test');
@@ -219,7 +222,7 @@ app.whenReady().then(() => {
   handle('disconnect-peer', () => {
     activePresentation = false;
     signaling.disconnectPeer();
-    if (returnToTray && config.getConfiguration().isReceiver) hideWindow();
+    if (returnToTray && config.getConfiguration().isReceiver) backToBackground();
   });
   handle('signal', message => signaling.send(message));
   handle('audio', data => signaling.sendAudio(data));
@@ -265,12 +268,16 @@ app.whenReady().then(() => {
     minimizable: true, maximizable: true, closable: true, resizable: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
-  tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: hideWindow, quit: () => app.quit() });
+  widget = new FloatingWidget({ getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json') });
+  tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, resetWidget: () => widget.resetPosition(), quit: () => { quitting = true; app.quit(); } });
   win.once('ready-to-show', () => { if (startHidden) win.setSkipTaskbar(true); else showWindow(); });
+  // La X no cierra LumaCast: sigue funcionando en la barra flotante. Para salir de verdad:
+  // icono junto al reloj > clic derecho > Cerrar LumaCast.
   win.on('close', event => {
-    if (!quitting && config.getConfiguration().isReceiver && tray && !tray.isDestroyed()) { event.preventDefault(); hideWindow(); }
+    if (quitting || !tray || tray.isDestroyed()) return;
+    event.preventDefault();
+    minimizeToWidget();
   });
-  widget = new FloatingWidget({ getState: widgetState, onCommand: widgetCommand });
   networkMonitor = new NetworkMonitor(network => widget.update({ network }));
   weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), onUpdate: data => widget.update({ weather: data }) });
   // Al minimizar, LumaCast se convierte en la barra flotante sobre la barra de tareas.

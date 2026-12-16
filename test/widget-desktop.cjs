@@ -5,6 +5,11 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron } = require('playwright-core');
+const { execFileSync } = require('node:child_process');
+// Mueve el cursor real de Windows (el arrastre sigue al cursor del sistema, no a eventos simulados).
+const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const cursor = (x, y) => execFileSync(psExe, ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${x},${y}); [System.Windows.Forms.Cursor]::Position.X`]);
+const cursorNow = () => execFileSync(psExe, ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $p=[System.Windows.Forms.Cursor]::Position; "$($p.X),$($p.Y)"']).toString().trim().split(',').map(Number);
 const root = path.resolve(__dirname, '..');
 const artifacts = path.join(root, 'artifacts');
 
@@ -102,7 +107,47 @@ async function waitFor(check, label, timeout = 8000) {
     await widget.click('#tool-cast');
     await waitFor(async () => (await mainState(app)).visible, 'app visible para transmitir');
     await page.waitForSelector('#picker:not([hidden])');
-    console.log('OK barra flotante: aparece al minimizar sobre la barra de tareas, red y clima en vivo, burbujas animadas, tema sincronizado, Escape, Menú y Transmitir abren LumaCast.');
+    // La X no cierra la app: vuelve a la barra flotante.
+    await page.click('#window-close');
+    await waitFor(async () => (await widgetInfo(app))?.visible, 'barra tras la X');
+    assert.equal((await mainState(app)).visible, false);
+    assert.equal(app.process().exitCode, null, 'LumaCast sigue funcionando');
+
+    // Doble clic sobre la barra: abre LumaCast sin dejar las burbujas abiertas.
+    await widget.dblclick('#bar');
+    await waitFor(async () => (await mainState(app)).visible, 'doble clic abre la app');
+    await waitFor(async () => !(await widgetInfo(app)).visible, 'barra oculta tras doble clic');
+
+    // Arrastre con el cursor real: la barra sigue al cursor, se recuerda y se mantiene en pantalla.
+    await page.click('#window-close');
+    await waitFor(async () => (await widgetInfo(app))?.visible, 'barra para arrastrar');
+    const saved = cursorNow();
+    try {
+      const area = (await widgetInfo(app)).work;
+      await widget.evaluate(() => window.lumaWidget.dragStart({ x: 20, y: 22 }));
+      cursor(Math.round((area.x + area.width / 2) * 1), Math.round((area.y + area.height / 2) * 1));
+      await widget.waitForTimeout(250);
+      const moved = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/widget.html')); const p = screen.getCursorScreenPoint(); const [x, y] = w.getPosition(); return { x, y, cx: p.x, cy: p.y }; });
+      assert.ok(near(moved.x, moved.cx - 20) && near(moved.y, moved.cy - 22), 'Sigue al cursor ' + JSON.stringify(moved));
+      // Al borde superior: queda dentro de la pantalla y las burbujas se abren hacia abajo.
+      cursor(area.x + 300, area.y);
+      await widget.waitForTimeout(250);
+      const end = await widget.evaluate(() => window.lumaWidget.dragEnd());
+      const display = (await widgetInfo(app)).display;
+      assert.ok(end.y >= display.y && end.x >= display.x, 'Dentro de la pantalla');
+      const file = JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8'));
+      assert.deepEqual(file, end, 'Posición recordada');
+      await widget.click('#bar');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 268), 'expandida bajo la barra');
+      assert.equal(await widget.evaluate(() => document.getElementById('stage').classList.contains('flip')), true);
+      assert.ok(near((await widgetInfo(app)).bounds.y, end.y), 'La barra no se mueve al abrir hacia abajo');
+      await widget.waitForTimeout(700);
+      await widget.screenshot({ path: path.join(artifacts, 'burbujas-abajo.png') });
+      await widget.keyboard.press('Escape');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 44), 'contraída arriba');
+      assert.ok(near((await widgetInfo(app)).bounds.y, end.y));
+    } finally { cursor(saved[0], saved[1]); }
+    console.log('OK barra flotante (X, doble clic, arrastre recordado, burbujas hacia abajo): aparece al minimizar sobre la barra de tareas, red y clima en vivo, burbujas animadas, tema sincronizado, Escape, Menú y Transmitir abren LumaCast.');
   } finally {
     await app?.close().catch(() => {});
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});

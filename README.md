@@ -1,8 +1,14 @@
-# LumaCast 0.15.0
+# LumaCast 0.15.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- La barra flotante se puede mover: mantén el clic sobre ella y arrástrala a cualquier lugar de la pantalla. La posición se recuerda; si queda cerca del borde superior, las burbujas se abren hacia abajo. En el icono junto al reloj, «Restablecer posición de la barra» la devuelve a la barra de tareas.
+- Doble clic sobre la barra flotante abre el menú principal de LumaCast.
+- La X ya no cierra LumaCast: la app sigue funcionando en la barra flotante (también en el receptor). Para cerrarla de verdad: iconos ocultos junto al reloj > clic derecho en LumaCast > Cerrar LumaCast.
+
+## Cambios de 0.15.0
 
 - **Barra flotante**: al minimizar, LumaCast se convierte en una barra sobre la esquina izquierda de la barra de tareas de Windows. Muestra en vivo la red (latencia en ms hacia el receptor, o hacia el router si el receptor no responde; velocidad de bajada y subida en MB/s; señal Wi-Fi o cable) y el clima actual según la ubicación de Windows (si está desactivada, ubicación aproximada por la red, marcada «aprox.»).
 - Al pulsar la barra se despliega un menú de burbujas animado: Transmitir / Detener, Ventana (cambiar lo que se transmite), Menú (abre LumaCast), Tema claro / oscuro (sincronizado con la app) y Actualizar (con aviso de versión nueva). Se cierra con Escape, con clic fuera o al elegir una opción.
@@ -58,7 +64,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 ## Actualizar
 
-Cierra la versión anterior. Si está en la bandeja, clic derecho en su icono > Salir de LumaCast. Abre LumaCast-0.14.1-Instalador.exe. El acceso directo y la barra superior deben identificar LumaCast 0.14.1. Los ajustes existentes se conservan.
+Cierra la versión anterior. Si está en la bandeja, clic derecho en su icono > Cerrar LumaCast. Abre LumaCast-0.14.1-Instalador.exe. El acceso directo y la barra superior deben identificar LumaCast 0.14.1. Los ajustes existentes se conservan.
 
 En el primer inicio, elige el rol:
 
@@ -86,7 +92,7 @@ En el receptor, activa Iniciar con Windows en la bandeja de iconos. Al iniciar s
 - Al llegar una transmisión aparece la imagen a pantalla completa; si estaba funcionando desde la bandeja, vuelve a ocultarse cuando termina.
 - X y minimizar en el receptor ocultan la ventana sin detener la recepción.
 - Doble clic en el icono o clic derecho > Abrir LumaCast muestra la ventana.
-- Clic derecho > Salir de LumaCast cierra el servicio.
+- Clic derecho > Cerrar LumaCast cierra la app de verdad. La X de la ventana solo la deja en la barra flotante.
 - Cerrar el notebook emisor termina la captura y cierra la app.
 
 El inicio registrado incluye --receiver --background. Si existe un acceso manual añadido antes en shell:startup, evita duplicar ambos métodos; el acceso manual debe usar esos parámetros si también quieres un inicio oculto.

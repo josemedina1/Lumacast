@@ -75,3 +75,12 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 @media(prefers-reduced-motion:reduce){.bubble,.open .bubble{transition:opacity .15s ease;transform:none}[data-icon=sun] .w-sun{animation:none}#tool-theme.spin .bubble-face svg{animation:none}}
 /* Posición de cada burbuja en el arco: --x centro horizontal, --b altura, --d retraso */
 #tool-cast{--x:42px;--b:60px;--d:60ms}#tool-switch{--x:111px;--b:104px;--d:30ms}#tool-menu{--x:180px;--b:128px;--d:0ms}#tool-theme{--x:249px;--b:104px;--d:30ms}#tool-update{--x:318px;--b:60px;--d:60ms}
+/* Arrastre */
+.bar{cursor:pointer;touch-action:none}
+.dragging .bar{cursor:grabbing;transform:scale(1.02);box-shadow:0 10px 28px #00000073}
+/* Burbujas bajo la barra cuando está cerca del borde superior de la pantalla */
+.flip .bar{top:0;bottom:auto}
+.flip .bubbles{inset:44px 0 0 0}
+.flip .bubble{bottom:auto;top:var(--b);transform:translate(calc(180px - var(--x)),calc(6px - var(--b))) scale(.15)}
+.flip.open .bubble{transform:none}
+.flip .bubble-label{bottom:auto;top:calc(100% + 6px)}
