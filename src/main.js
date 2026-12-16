@@ -205,10 +205,14 @@ app.whenReady().then(() => {
     ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
-  // Consulta discreta al iniciar: solo marca el botón si hay una versión nueva; nunca instala sin confirmar.
-  if (!testMode || testUpdates) setTimeout(() => {
-    updater.check().then(result => { if (result.available && win && !win.isDestroyed()) win.webContents.send('session-event', { type: 'update-available', latest: result.latest }); }).catch(() => {});
-  }, testMode ? 500 : 6000);
+  // Consulta discreta al iniciar, una vez cargada la interfaz: solo marca el menú si hay una
+  // versión nueva; nunca instala sin confirmar.
+  const startupUpdateCheck = () => {
+    if (testMode && !testUpdates) return;
+    setTimeout(() => {
+      updater.check().then(result => { if (result.available && win && !win.isDestroyed()) win.webContents.send('session-event', { type: 'update-available', latest: result.latest }); }).catch(() => {});
+    }, testMode ? 300 : 6000);
+  };
   const startHidden = !initial.needsSetup && initial.isReceiver && (app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver'));
   returnToTray = startHidden;
   const workArea = screen.getPrimaryDisplay().workArea;
@@ -242,6 +246,7 @@ app.whenReady().then(() => {
   }
   for (const name of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) win.on(name, sendWindowState);
   win.webContents.on('did-finish-load', sendWindowState);
+  win.webContents.once('did-finish-load', startupUpdateCheck);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('did-start-loading', () => { void stop(); });

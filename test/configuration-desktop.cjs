@@ -20,7 +20,7 @@ const assert = require('node:assert/strict');
   await save(sender,'sender');await sender.waitForSelector('#home:not([hidden])');
   await sender.reload();await sender.waitForSelector('#home:not([hidden])');
   const saved=await sender.evaluate(()=>tsg.configuration());assert.equal(saved.receiverHost,'127.0.0.1');assert.equal(saved.role,'sender');assert.equal(saved.needsSetup,false);
-  await sender.click('#settings-button');await sender.fill('#receiver-ip','999.1.2.3');await sender.click('#settings-form button[type="submit"]');await sender.waitForFunction(()=>document.querySelector('#status').classList.contains('error'));assert.equal((await sender.evaluate(()=>tsg.configuration())).receiverHost,'127.0.0.1');await sender.click('#settings-cancel');
+  await sender.click('#settings-button');await sender.click('#menu-connection');await sender.fill('#receiver-ip','999.1.2.3');await sender.click('#settings-form button[type="submit"]');await sender.waitForFunction(()=>document.querySelector('#status').classList.contains('error'));assert.equal((await sender.evaluate(()=>tsg.configuration())).receiverHost,'127.0.0.1');await sender.click('#settings-cancel');
   await sender.click('#choose-send');await sender.uncheck('#share-audio');await sender.waitForSelector('.source-card');assert.equal(await sender.isDisabled('#start-selected'),true);
   assert.equal(await sender.evaluate(()=>document.querySelector('#video').srcObject),null);assert.equal(await receiver.isVisible('#receiver'),true);
   await sender.click('[data-kind="extended"]');assert.match(await sender.textContent('#source-help'),/controlador de pantalla virtual/);
@@ -36,7 +36,7 @@ const assert = require('node:assert/strict');
   assert.match(await sender.textContent('#view-title'),/Contenido elegido/);
   await senderApp.evaluate(({BrowserWindow},id)=>BrowserWindow.fromId(id).destroy(),fixture.windowId);await sender.waitForSelector('#home:not([hidden])',{timeout:20000});await receiver.waitForSelector('#receiver:not([hidden])');
   assert.equal(await sender.evaluate(()=>document.querySelector('#video').srcObject),null);
-  await sender.click('#settings-button');await save(sender,'receiver');await sender.waitForFunction(()=>document.querySelector('#status').textContent.includes('reintentará'));
+  await sender.click('#settings-button');await sender.click('#menu-connection');await save(sender,'receiver');await sender.waitForFunction(()=>document.querySelector('#status').textContent.includes('reintentará'));
   await senderApp.evaluate(({app})=>app.quit());
   assert.deepEqual(errors,[]);console.log('OK: primera ejecución, persistencia, IP inválida, cancelar sin transmitir, ayuda de extensión, captura real de ventana, cerrar fuente detiene la sesión.');
  } finally{

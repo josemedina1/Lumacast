@@ -35,11 +35,15 @@ const root = path.resolve(__dirname, '..');
     page.setDefaultTimeout(20000);
     await page.waitForSelector('#choose-send:enabled');
     // Consulta discreta al iniciar: el botón anuncia la versión, sin abrir nada ni descargar.
-    await page.waitForFunction(() => document.getElementById('update-button').textContent === 'Actualizar a 0.99.0');
+    await page.waitForFunction(() => document.getElementById('settings-button').classList.contains('has-update'));
+    await page.click('#settings-button');
+    assert.equal(await page.textContent('#menu-update-hint'), 'Nueva versión 0.99.0 disponible');
+    await page.waitForTimeout(250); await page.screenshot({ path: path.join(root, 'artifacts', 'menu-actualizacion.png') });
+    await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.getElementById('update-dialog').open), false);
     assert.equal(downloads, 0);
     // El modal pide confirmación; «Ahora no» no descarga.
-    await page.click('#update-button');
+    await page.click('#settings-button'); await page.click('#menu-update');
     await page.waitForSelector('#update-confirm:visible');
     assert.match(await page.textContent('#update-title'), /¿Actualizar a LumaCast 0\.99\.0\?/);
     await page.screenshot({ path: path.join(root, 'artifacts', 'update-modal.png') });
@@ -47,7 +51,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.evaluate(() => document.getElementById('update-dialog').open), false);
     assert.equal(downloads, 0, 'Cancelar no debe descargar');
     // Confirmar descarga, verifica e inicia la instalación sin más clics.
-    await page.click('#update-button');
+    await page.click('#settings-button'); await page.click('#menu-update');
     await page.click('#update-confirm');
     assert.equal(await page.isVisible('#update-cancel'), false, 'Durante la instalación no se puede cerrar el modal');
     await page.waitForFunction(() => /Instalando LumaCast 0\.99\.0/.test(document.getElementById('update-title').textContent), null, { timeout: 60000 });
@@ -55,7 +59,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(downloads, 1);
     const file = path.join(os.tmpdir(), 'LumaCast-actualizacion', 'LumaCast-0.99.0-Instalador.exe');
     assert.equal(fs.statSync(file).size, bytes.length);
-    console.log('OK actualización: aviso al iniciar, modal de confirmación, cancelar sin descarga, descarga verificada e instalación silenciosa preparada (/S --updated --force-run).');
+    console.log('OK actualización: aviso al iniciar en el menú Configuración, modal de confirmación, cancelar sin descarga, descarga verificada e instalación silenciosa preparada (/S --updated --force-run).');
   } finally {
     await app?.close().catch(() => {});
     server.close();

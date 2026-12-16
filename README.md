@@ -1,10 +1,15 @@
-# LumaCast 0.14.0
+# LumaCast 0.14.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
 
-- Botón **Actualizar** en la barra superior. Consulta la última Release publicada en GitHub (josemedina1/Lumacast) y pide confirmación en un modal. Al confirmar, descarga el instalador, comprueba SHA-256 y CRC, lo instala en silencio (por usuario, sin administrador) y vuelve a abrir LumaCast. Los ajustes se conservan.
+- El botón **Configuración** abre un menú con: un interruptor de tema tipo píldora (perilla deslizante, sol en claro y luna en oscuro) cuya etiqueta indica el tema al que se cambiará (**Tema claro** con el oscuro predeterminado), **Conexión** (rol, IP, calidad e inicio con Windows) y **Buscar actualizaciones**. El tema se aplica al instante con transición suave y se recuerda en cada equipo. Se usa también con teclado (flechas, Esc).
+- El botón Actualizar de la barra superior pasó al menú. Si hay una versión nueva, Configuración muestra un punto de aviso y el menú indica la versión disponible.
+
+## Cambios de 0.14.0
+
+- Botón **Actualizar** (desde 0.14.1, en el menú Configuración). Consulta la última Release publicada en GitHub (josemedina1/Lumacast) y pide confirmación en un modal. Al confirmar, descarga el instalador, comprueba SHA-256 y CRC, lo instala en silencio (por usuario, sin administrador) y vuelve a abrir LumaCast. Los ajustes se conservan.
 - Al iniciar, una consulta discreta marca el botón como **Actualizar a X.Y.Z** si hay versión nueva. Nunca se instala sin confirmar.
 - No se puede actualizar durante una transmisión.
 
@@ -46,7 +51,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 ## Actualizar
 
-Cierra la versión anterior. Si está en la bandeja, clic derecho en su icono > Salir de LumaCast. Abre LumaCast-0.14.0-Instalador.exe. El acceso directo y la barra superior deben identificar LumaCast 0.14.0. Los ajustes existentes se conservan.
+Cierra la versión anterior. Si está en la bandeja, clic derecho en su icono > Salir de LumaCast. Abre LumaCast-0.14.1-Instalador.exe. El acceso directo y la barra superior deben identificar LumaCast 0.14.1. Los ajustes existentes se conservan.
 
 En el primer inicio, elige el rol:
 
@@ -107,6 +112,10 @@ gh release create v0.14.1 dist/LumaCast-0.14.1-Instalador.exe --title "LumaCast 
 
 Los equipos con 0.14.0 o superior verán el aviso. Las versiones anteriores a 0.14.0 no tienen el botón y deben instalar 0.14.0 una vez manualmente.
 
+## Vista web de la interfaz
+
+Para revisar el diseño desde un navegador, sin Electron: node scripts/preview-server.cjs y abre http://localhost:5178. Usa una API simulada (scripts/preview-mock.js): se pueden recorrer inicio, selector, menú Configuración, Conexión y el modal de actualización (?actualizacion=1), y ver el receptor con ?rol=receptor. No transmite; la transmisión requiere la app de escritorio. Estos archivos no se incluyen en el instalador.
+
 ## Desarrollo y validación
 
 Node.js 24, Windows x64. Las pruebas que abren receptores usan TCP 47831: ejecutarlas secuencialmente.
@@ -121,6 +130,7 @@ node test/source-switch-desktop.cjs --no-ice
 node test/configuration-desktop.cjs
 node test/background-desktop.cjs
 node test/update-desktop.cjs
+node test/appearance-desktop.cjs
 npm run test:desktop
 npm run dist
 ~~~

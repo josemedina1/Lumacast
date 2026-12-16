@@ -8,4 +8,93 @@
 
 .source-placeholder{height:90px;display:grid;place-items:center;background:#0c111a;color:#94a9bd;font-size:11px;margin-bottom:6px;border-radius:5px}.source-state{display:block;color:#9ad2ec;font-size:9px;line-height:1.4;margin-top:4px}@media(max-height:600px){.source-placeholder{height:66px}}
 
-.update-button{margin-left:auto}.update-button+.settings-button{margin-left:0}.update-button.available{color:#102c39;background:#85d3ef;border-radius:6px;padding:5px 12px;margin-right:6px;font-weight:600}#update-dialog{width:min(460px,calc(100vw - 32px));background:#15202d;color:#edf3f9;border:1px solid #3b4c60;border-radius:14px;padding:22px;box-shadow:0 20px 60px #000a}#update-dialog::backdrop{background:#05090ecc}#update-dialog h2{font-size:20px;font-weight:500;margin:0 0 10px}.update-message{font-size:13px;line-height:1.55;color:#b9cadb;margin:0 0 12px}#update-notes{max-height:140px;overflow:auto;white-space:pre-wrap;font:12px/1.5 "Segoe UI",sans-serif;color:#9fb2c6;background:#0f1822;border:1px solid #2d3d50;border-radius:8px;padding:10px;margin:0 0 12px}.update-progress{height:8px;background:#0f1822;border:1px solid #2d3d50;border-radius:8px;overflow:hidden;margin:0 0 8px}#update-progress-bar{height:100%;width:0;background:#85d3ef;transition:width .15s}#update-detail{margin:0 0 12px}.update-actions{justify-content:flex-end}
+#update-dialog{width:min(460px,calc(100vw - 32px));background:#15202d;color:#edf3f9;border:1px solid #3b4c60;border-radius:14px;padding:22px;box-shadow:0 20px 60px #000a}#update-dialog::backdrop{background:#05090ecc}#update-dialog h2{font-size:20px;font-weight:500;margin:0 0 10px}.update-message{font-size:13px;line-height:1.55;color:#b9cadb;margin:0 0 12px}#update-notes{max-height:140px;overflow:auto;white-space:pre-wrap;font:12px/1.5 "Segoe UI",sans-serif;color:#9fb2c6;background:#0f1822;border:1px solid #2d3d50;border-radius:8px;padding:10px;margin:0 0 12px}.update-progress{height:8px;background:#0f1822;border:1px solid #2d3d50;border-radius:8px;overflow:hidden;margin:0 0 8px}#update-progress-bar{height:100%;width:0;background:#85d3ef;transition:width .15s}#update-detail{margin:0 0 12px}.update-actions{justify-content:flex-end}
+
+/* Menú del botón Configuración */
+.menu-caret{font-size:10px;margin-left:4px;opacity:.75}.settings-button[aria-expanded=true]{background:#1d2b3b;color:#fff}
+.settings-menu{position:fixed;z-index:20;min-width:230px;padding:6px;background:#17222f;border:1px solid #3b4c60;border-radius:10px;box-shadow:0 14px 40px #000b;-webkit-app-region:no-drag;animation:menu-in .12s ease-out}
+@keyframes menu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.menu-label{margin:4px 10px 6px;font-size:9px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:#8fa5bc}
+.menu-item{display:grid;grid-template-columns:30px 1fr;grid-template-rows:auto auto;align-items:center;column-gap:10px;width:100%;padding:9px 10px;border-radius:8px;background:transparent;color:#e0eaf4;font-size:13px;text-align:left}
+.menu-item small{grid-column:2;font-size:10px;color:#8fa5bc;margin-top:2px}
+.menu-item:hover,.menu-item:focus-visible{background:#26384b;outline:none}
+.menu-separator{height:1px;background:#2d3d50;margin:6px 4px}
+.menu-icon{grid-row:1/3;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#22324300;color:#a9c4dc}.menu-svg{width:20px;height:20px}
+.menu-item:hover .menu-icon,.menu-item:focus-visible .menu-icon{color:var(--accent)}
+.update-icon{position:relative}.menu-item.has-update .update-icon::after,.settings-button.has-update::after{content:'';position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#f5a524;box-shadow:0 0 0 2px #17222f}
+.settings-button{position:relative}.settings-button.has-update::after{top:6px;right:6px}
+.menu-item.has-update small{color:#f5c26b}
+/* Interruptor de tema tipo píldora: oscuro = perilla a la izquierda y luna; claro = perilla a la derecha y sol */
+.theme-toggle{grid-template-columns:1fr auto;column-gap:14px;padding:10px 10px 10px 12px}
+.theme-text{display:flex;flex-direction:column;gap:2px;min-width:0}.theme-text small{grid-column:auto;margin:0}
+.theme-switch{position:relative;flex:none;width:58px;height:30px;border-radius:15px;background:#2b3038;box-shadow:inset 0 2px 5px #0009,inset 0 -1px 1px #ffffff12,0 1px 0 #ffffff0d;transition:background-color .35s ease,box-shadow .35s ease}
+.switch-knob{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:linear-gradient(145deg,#f4f5f7,#d6d9de);box-shadow:0 2px 4px #0007,inset 0 1px 1px #fff;transition:transform .42s cubic-bezier(.34,1.45,.64,1)}
+.switch-icon{position:absolute;top:7px;width:16px;height:16px;transition:opacity .3s ease,transform .45s cubic-bezier(.34,1.45,.64,1)}.switch-icon svg{display:block;width:100%;height:100%}
+.switch-sun{left:8px;color:#f5a524;opacity:0;transform:rotate(-120deg) scale(.4)}
+.switch-moon{right:8px;color:#f5c451;opacity:1;transform:none}
+.theme-toggle:hover .switch-knob,.theme-toggle:focus-visible .switch-knob{box-shadow:0 2px 6px #000a,inset 0 1px 1px #fff,0 0 0 3px #8bcfff33}
+:root[data-theme=light] .theme-switch{background:#e9edf1;box-shadow:inset 0 2px 5px #8a9bb04d,inset 0 -1px 1px #fff,0 1px 0 #fff}
+:root[data-theme=light] .switch-knob{transform:translateX(28px);box-shadow:0 2px 5px #5a6b8059,inset 0 1px 1px #fff}
+:root[data-theme=light] .switch-sun{opacity:1;transform:none}
+:root[data-theme=light] .switch-moon{opacity:0;transform:rotate(120deg) scale(.4)}
+:root[data-theme=light] .theme-toggle:hover .switch-knob,:root[data-theme=light] .theme-toggle:focus-visible .switch-knob{box-shadow:0 2px 6px #5a6b8070,inset 0 1px 1px #fff,0 0 0 3px #0b6ea833}
+/* Transición suave de colores al cambiar de tema (no afecta al ícono animado) */
+:root.theme-changing *:not(.switch-knob):not(.switch-icon):not(.theme-switch),:root.theme-changing{transition:background-color .35s ease,color .35s ease,border-color .35s ease,box-shadow .35s ease!important}
+@media(prefers-reduced-motion:reduce){.switch-knob,.switch-icon,.theme-switch{transition:none}:root.theme-changing *{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.settings-menu{animation:none}}
+
+/* Modo claro */
+:root[data-theme=light]{color-scheme:light;background:#f3f6f9;color:#16222f;--accent:#0b6ea8;--line:#d3dde7}
+:root[data-theme=light] body{background:#f3f6f9;color:#16222f}
+:root[data-theme=light] .window-bar{background:#e7edf3}
+:root[data-theme=light] .window-title{color:#4a5d70}
+:root[data-theme=light] .settings-button{color:#34495e}
+:root[data-theme=light] .window-buttons button{color:#2a3a4a}
+:root[data-theme=light] .window-buttons button:hover{background:#d3dde7}
+:root[data-theme=light] .window-buttons #window-close:hover{background:#c42b3b;color:#fff}
+:root[data-theme=light] .brand strong{color:#0b6ea8}
+:root[data-theme=light] .brand small{color:#5d7186}
+:root[data-theme=light] .logo{background:#dcebf6;color:#0b6ea8;border-color:#a9c9e0}
+:root[data-theme=light] .badge{border-color:#b8c8d8;color:#3c5a75}
+:root[data-theme=light] .intro,:root[data-theme=light] .choice p{color:#4d6074}
+:root[data-theme=light] .footnote{color:#5b6e82}
+:root[data-theme=light] .choice{background:linear-gradient(135deg,#ffffff,#eef3f8);border-color:#c9d6e2}
+:root[data-theme=light] .destination{color:#3c4f63}
+:root[data-theme=light] #status{background:#e6f1f8;border-color:#bcd4e4;color:#1f4a66}
+:root[data-theme=light] #status.error{background:#fbe9ec;border-color:#e3a8b3;color:#8a1f33}
+:root[data-theme=light] footer{color:#66788b}
+:root[data-theme=light] .version{color:#8395a8}
+:root[data-theme=light] .primary{background:#0b6ea8;color:#fff}
+:root[data-theme=light] .secondary{background:#e1e9f1;color:#1d2d3d}
+:root[data-theme=light] .danger{background:#f6d9de;color:#8a1f33}
+:root[data-theme=light] fieldset{border-color:#c9d6e2}
+:root[data-theme=light] legend,:root[data-theme=light] label{color:#34495e}
+:root[data-theme=light] input:not([type=radio]):not([type=checkbox]),:root[data-theme=light] select{background:#fff;color:#16222f;border-color:#b6c5d4}
+:root[data-theme=light] input::placeholder{color:#8a9aab}
+:root[data-theme=light] input[type=radio],:root[data-theme=light] input[type=checkbox]{accent-color:#0b6ea8}
+:root[data-theme=light] #settings-form>.form-actions{background:#f3f6f9}
+:root[data-theme=light] #startup-notice{color:#8a5a00}
+:root[data-theme=light] .source-card{background:#fff;border-color:#c9d6e2;color:#16222f}
+:root[data-theme=light] .source-card[aria-pressed=true]{border-color:#0b6ea8;background:#e3f0f9}
+:root[data-theme=light] .source-card img{background:#e7edf3}
+:root[data-theme=light] .stage{border-color:#c9d6e2}
+:root[data-theme=light] #transmission-stats{color:#3c5a75}
+:root[data-theme=light] .receiver-ready{background:#fff;border-color:#c9d6e2;color:#1d2d3d}
+:root[data-theme=light] .receiver-caption{color:#66788b}
+:root[data-theme=light] .beacon-core{background:linear-gradient(150deg,#e3f0f9,#cfe2f0);color:#0b6ea8;border-color:#9fc2db}
+:root[data-theme=light] .beacon-ring{border-color:#0b6ea8}
+:root[data-theme=light] #update-dialog{background:#fff;color:#16222f;border-color:#c9d6e2;box-shadow:0 20px 60px #0003}
+:root[data-theme=light] #update-dialog::backdrop{background:#1a2a3a80}
+:root[data-theme=light] .update-message{color:#34495e}
+:root[data-theme=light] #update-notes,:root[data-theme=light] .update-progress{background:#f3f6f9;border-color:#d3dde7;color:#4d6074}
+:root[data-theme=light] #update-progress-bar{background:#0b6ea8}
+:root[data-theme=light] .settings-button[aria-expanded=true]{background:#d3dde7;color:#16222f}
+:root[data-theme=light] .settings-menu{background:#fff;border-color:#c9d6e2;box-shadow:0 14px 40px #1a2a3a33}
+:root[data-theme=light] .menu-item{color:#1d2d3d}
+:root[data-theme=light] .menu-item:hover,:root[data-theme=light] .menu-item:focus-visible{background:#e3f0f9}
+:root[data-theme=light] .menu-label,:root[data-theme=light] .menu-item small{color:#5b6e82}
+:root[data-theme=light] .menu-separator{background:#d3dde7}
+:root[data-theme=light] .menu-icon{color:#4a6580}
+:root[data-theme=light] .menu-item:hover .menu-icon{color:var(--accent)}
+:root[data-theme=light] .menu-item.has-update .update-icon::after,:root[data-theme=light] .settings-button.has-update::after{box-shadow:0 0 0 2px #fff}
+:root[data-theme=light] .menu-item.has-update small{color:#a8630a}

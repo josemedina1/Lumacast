@@ -349,6 +349,14 @@ async function handleEvent(message) {
 }
 // ---- Actualización desde GitHub: siempre con confirmación en un modal ----
 let updateState = 'idle';
+let latestUpdate = null;
+function setUpdateBadge(latest) {
+  latestUpdate = latest || null;
+  $('settings-button').classList.toggle('has-update', !!latest);
+  $('settings-button').title = latest ? `Nueva versión ${latest} disponible` : '';
+  $('menu-update').classList.toggle('has-update', !!latest);
+  $('menu-update-hint').textContent = latest ? `Nueva versión ${latest} disponible` : (configuration?.version ? `Versión ${configuration.version} instalada` : 'Desde GitHub');
+}
 function updateView({ title, message, notes = '', confirm = false, progress = null, detail = '', closable = true }) {
   $('update-title').textContent = title;
   $('update-message').textContent = message;
@@ -371,7 +379,7 @@ async function openUpdates() {
     if (updateState !== 'checking') return;
     if (!result.available) {
       updateState = 'idle';
-      $('update-button').classList.remove('available'); $('update-button').textContent = 'Actualizar';
+      setUpdateBadge(null);
       updateView({ title: 'LumaCast está actualizado', message: `Tienes la versión ${result.current}, que es la más reciente publicada.` });
       return;
     }
@@ -400,7 +408,6 @@ async function installUpdate() {
     updateView({ title: 'No se pudo actualizar', message: (error.message || 'Ocurrió un error.').replace(/^Error invoking remote method '[^']+': (Error: )?/, '') + ' LumaCast sigue funcionando con la versión actual.' });
   }
 }
-$('update-button').onclick = () => { void openUpdates(); };
 $('update-confirm').onclick = () => { void installUpdate(); };
 $('update-cancel').onclick = () => { if (updateState !== 'installing') { updateState = 'idle'; $('update-dialog').close(); } };
 $('update-dialog').addEventListener('cancel', event => { if (updateState === 'installing') event.preventDefault(); else updateState = 'idle'; });
@@ -410,8 +417,7 @@ api.onEvent(message => {
     return;
   }
   if (message.type === 'update-available') {
-    $('update-button').classList.add('available');
-    $('update-button').textContent = `Actualizar a ${message.latest}`;
+    setUpdateBadge(message.latest);
     return;
   }
 });
@@ -611,12 +617,63 @@ function openSettings() {
   $('receiver-ip').value = configuration.receiverHost;
   $('quality').value = configuration.quality || 'balanced';
   $('auto-start').checked = configuration.autoStartReceiver !== false;
-  $('settings-title').textContent = configuration.needsSetup ? 'Configura este equipo una sola vez.' : 'Configuración';
+  $('settings-title').textContent = configuration.needsSetup ? 'Configura este equipo una sola vez.' : 'Conexión';
   $('settings-cancel').hidden = !!configuration.needsSetup;
   updateStartupNotice();
   show('settings'); status('Selecciona el rol de este equipo y la IP del receptor.');
 }
-$('settings-button').onclick = openSettings;
+// ---- Botón Configuración: menú con Tema claro / Tema oscuro / Conexión ----
+const settingsMenu = $('settings-menu');
+function menuItems() { return [...settingsMenu.querySelectorAll('.menu-item')]; }
+// Muestra el tema al que se cambiará: con el oscuro (predeterminado) ofrece «Tema claro».
+function renderTheme(theme) {
+  const next = theme === 'light' ? 'dark' : 'light';
+  $('theme-toggle-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
+  $('theme-toggle-hint').textContent = next === 'light' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
+  $('theme-toggle').dataset.next = next;
+}
+let themeTimer = null;
+function toggleTheme() {
+  const root = document.documentElement;
+  root.classList.add('theme-changing');
+  renderTheme(LumaTheme.set($('theme-toggle').dataset.next));
+  clearTimeout(themeTimer);
+  themeTimer = setTimeout(() => root.classList.remove('theme-changing'), 450);
+}
+function openMenu(focusFirst = false) {
+  renderTheme(LumaTheme.get());
+  const bounds = $('settings-button').getBoundingClientRect();
+  settingsMenu.style.top = Math.round(bounds.bottom + 4) + 'px';
+  settingsMenu.style.right = Math.max(8, Math.round(window.innerWidth - bounds.right)) + 'px';
+  settingsMenu.hidden = false;
+  $('settings-button').setAttribute('aria-expanded', 'true');
+  setUpdateBadge(latestUpdate);
+  if (focusFirst) menuItems()[0].focus();
+}
+function closeMenu(returnFocus = false) {
+  if (settingsMenu.hidden) return;
+  settingsMenu.hidden = true;
+  $('settings-button').setAttribute('aria-expanded', 'false');
+  if (returnFocus) $('settings-button').focus();
+}
+$('settings-button').onclick = event => { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); };
+$('settings-button').addEventListener('keydown', event => { if (event.key === 'ArrowDown') { event.preventDefault(); openMenu(true); } });
+// El menú queda abierto para ver deslizarse el interruptor y la nueva etiqueta.
+$('theme-toggle').onclick = toggleTheme;
+$('menu-update').onclick = () => { closeMenu(); void openUpdates(); };
+$('menu-connection').onclick = () => { closeMenu(); openSettings(); };
+settingsMenu.addEventListener('keydown', event => {
+  const items = menuItems(); const index = items.indexOf(document.activeElement);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+  else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); items[event.key === 'Home' ? 0 : items.length - 1].focus(); }
+  else if (event.key === 'Tab') closeMenu();
+});
+// Escape cierra el menú esté donde esté el foco (al abrirlo con el mouse queda en el botón).
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !settingsMenu.hidden) { event.preventDefault(); event.stopPropagation(); closeMenu(true); } }, true);
+document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !$('settings-button').contains(event.target)) closeMenu(); });
+window.addEventListener('resize', () => closeMenu());
+window.addEventListener('blur', () => closeMenu());
+renderTheme(LumaTheme.get());
 $('settings-cancel').onclick = () => { void initialize(); };
 $('settings-form').onsubmit = async event => {
   event.preventDefault();
