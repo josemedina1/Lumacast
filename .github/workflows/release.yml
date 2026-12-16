@@ -1,0 +1,81 @@
+# Publica automáticamente una versión de LumaCast para el botón Actualizar.
+# Se ejecuta al subir un package.json con una versión que aún no tiene Release (o a mano).
+# Los equipos con LumaCast la reciben desde Configuración > Buscar actualizaciones,
+# sin cuenta de GitHub ni descargar instaladores.
+name: Publicar versión
+
+on:
+  push:
+    branches: [main, cambios-test]
+    paths:
+      - package.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-version
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leer versión
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "existe=true" >> "$GITHUB_OUTPUT"
+            echo "La versión v$version ya está publicada; no se hace nada."
+          else
+            echo "existe=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.existe == 'false'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        if: steps.version.outputs.existe == 'false'
+        run: npm ci
+
+      - name: Pruebas
+        if: steps.version.outputs.existe == 'false'
+        run: npm test
+
+      - name: Generar instalador
+        if: steps.version.outputs.existe == 'false'
+        shell: bash
+        # GH_TOKEN se vacía para que electron-builder no intente publicar por su cuenta.
+        run: GH_TOKEN= npx electron-builder --win nsis --x64 --publish never
+
+      - name: Verificar instalador y preparar archivos
+        if: steps.version.outputs.existe == 'false'
+        run: |
+          node scripts/verify-installer.cjs
+          node scripts/release-assets.cjs
+
+      - name: Publicar Release
+        if: steps.version.outputs.existe == 'false'
+        shell: bash
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          gh release create "v$v" \
+            "dist/LumaCast-$v-Instalador.exe" \
+            "dist/LumaCast-$v-Instalador.exe.sha256" \
+            "dist/latest.json" \
+            --title "LumaCast $v" \
+            --notes-file dist/release-notes.md \
+            --target "${{ github.sha }}" \
+            --latest

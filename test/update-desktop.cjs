@@ -14,14 +14,20 @@ const root = path.resolve(__dirname, '..');
   const installer = fs.readdirSync(path.join(root, 'dist')).filter(name => /^LumaCast-.*-Instalador\.exe$/.test(name)).map(name => path.join(root, 'dist', name))[0];
   if (!installer) throw new Error('Genera primero un instalador con npm run dist.');
   const bytes = fs.readFileSync(installer);
-  let downloads = 0;
+  let downloads = 0, apiCalls = 0;
   const server = http.createServer((request, response) => {
     const base = `http://127.0.0.1:${server.address().port}`;
+    // Manifiesto latest.json, como lo publica el flujo de GitHub Actions.
+    if (request.url === '/latest.json') {
+      response.setHeader('Content-Type', 'application/json');
+      return response.end(JSON.stringify({ version: '0.99.0', name: 'LumaCast-0.99.0-Instalador.exe', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), notes: 'Prueba local de actualización.' }));
+    }
     if (request.url === '/latest') {
+      apiCalls++;
       response.setHeader('Content-Type', 'application/json');
       return response.end(JSON.stringify({ tag_name: 'v0.99.0', draft: false, prerelease: false, body: 'Prueba local de actualización.', assets: [{ name: 'LumaCast-0.99.0-Instalador.exe', size: bytes.length, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'), browser_download_url: base + '/download/LumaCast-0.99.0-Instalador.exe' }] }));
     }
-    if (request.url === '/download/LumaCast-0.99.0-Instalador.exe') { downloads++; response.setHeader('Content-Length', bytes.length); return response.end(bytes); }
+    if (request.url === '/download/v0.99.0/LumaCast-0.99.0-Instalador.exe' || request.url === '/download/LumaCast-0.99.0-Instalador.exe') { downloads++; response.setHeader('Content-Length', bytes.length); return response.end(bytes); }
     response.statusCode = 404; response.end();
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -30,7 +36,7 @@ const root = path.resolve(__dirname, '..');
   let app;
   try {
     await fsp.writeFile(path.join(temp, 'settings.json'), JSON.stringify({ role: 'sender', receiverHost: '127.0.0.1', quality: 'balanced', autoStartReceiver: false }));
-    app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp], env: { ...process.env, LUMACAST_UPDATE_API: base + '/latest', LUMACAST_UPDATE_PREFIX: base + '/download/', LUMACAST_UPDATE_DRY_RUN: '1' } });
+    app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp], env: { ...process.env, LUMACAST_UPDATE_API: base + '/latest', LUMACAST_UPDATE_MANIFEST: base + '/latest.json', LUMACAST_UPDATE_PREFIX: base + '/download/', LUMACAST_UPDATE_DRY_RUN: '1' } });
     const page = await app.firstWindow();
     page.setDefaultTimeout(20000);
     await page.waitForSelector('#choose-send:enabled');
@@ -57,9 +63,10 @@ const root = path.resolve(__dirname, '..');
     await page.waitForFunction(() => /Instalando LumaCast 0\.99\.0/.test(document.getElementById('update-title').textContent), null, { timeout: 60000 });
     await page.screenshot({ path: path.join(root, 'artifacts', 'update-installing.png') });
     assert.equal(downloads, 1);
+    assert.equal(apiCalls, 0, 'Con latest.json no se usa la API limitada de GitHub');
     const file = path.join(os.tmpdir(), 'LumaCast-actualizacion', 'LumaCast-0.99.0-Instalador.exe');
     assert.equal(fs.statSync(file).size, bytes.length);
-    console.log('OK actualización: aviso al iniciar en el menú Configuración, modal de confirmación, cancelar sin descarga, descarga verificada e instalación silenciosa preparada (/S --updated --force-run).');
+    console.log('OK actualización: aviso al iniciar en el menú Configuración, modal de confirmación, cancelar sin descarga, manifiesto latest.json sin consultas a la API, descarga verificada e instalación silenciosa preparada (/S --updated --force-run).');
   } finally {
     await app?.close().catch(() => {});
     server.close();

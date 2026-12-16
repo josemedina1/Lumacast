@@ -11,6 +11,9 @@ const { verifyInstaller } = require('./installer-check');
 const REPOSITORY = 'josemedina1/Lumacast';
 const API = `https://api.github.com/repos/${REPOSITORY}/releases/latest`;
 const DOWNLOAD_PREFIX = `https://github.com/${REPOSITORY}/releases/download/`;
+// Manifiesto publicado en cada Release. Es una descarga normal de github.com, sin el límite de
+// 60 consultas por hora por IP de la API anónima (importante si muchos equipos comparten IP).
+const MANIFEST = `https://github.com/${REPOSITORY}/releases/latest/download/latest.json`;
 const MAX_BYTES = 400 * 1024 * 1024;
 
 function parseVersion(value) {
@@ -23,7 +26,24 @@ function compareVersions(a, b) {
   for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
   return 0;
 }
-// Elige el instalador y su suma SHA-256 de una release de GitHub.
+// Lee latest.json. La URL del instalador nunca se toma del archivo: se arma con el repositorio oficial.
+function pickManifest(manifest, currentVersion, { downloadPrefix = DOWNLOAD_PREFIX } = {}) {
+  if (!manifest || typeof manifest !== 'object') throw new Error('Manifiesto de actualización no válido.');
+  const version = parseVersion(manifest.version) ? String(manifest.version).replace(/^v/, '') : null;
+  if (!version) throw new Error('Manifiesto de actualización no válido.');
+  if (compareVersions(version, currentVersion) <= 0) return { available: false, current: currentVersion, latest: version };
+  const name = `LumaCast-${version}-Instalador.exe`;
+  if (manifest.name !== name) throw new Error('El manifiesto no corresponde al instalador de LumaCast.');
+  if (!Number.isSafeInteger(manifest.size) || manifest.size <= 0 || manifest.size > MAX_BYTES) throw new Error('Tamaño de instalador no válido.');
+  if (!/^[0-9a-f]{64}$/i.test(manifest.sha256 || '')) throw new Error('El manifiesto no incluye una suma SHA-256 válida.');
+  return {
+    available: true, current: currentVersion, latest: version, name,
+    notes: typeof manifest.notes === 'string' ? manifest.notes.slice(0, 2000) : '',
+    url: `${downloadPrefix}v${version}/${name}`, size: manifest.size,
+    sha256: manifest.sha256.toUpperCase(), checksumUrl: null
+  };
+}
+// Elige el instalador y su suma SHA-256 de una release de GitHub (respaldo vía API).
 function pickRelease(release, currentVersion, { downloadPrefix = DOWNLOAD_PREFIX } = {}) {
   if (!release || release.draft || release.prerelease) return { available: false, current: currentVersion };
   const version = parseVersion(release.tag_name) ? release.tag_name.replace(/^v/, '') : null;
@@ -48,8 +68,8 @@ function pickRelease(release, currentVersion, { downloadPrefix = DOWNLOAD_PREFIX
 }
 
 class Updater {
-  constructor({ fetch, currentVersion, api = API, downloadPrefix = DOWNLOAD_PREFIX, directory = path.join(os.tmpdir(), 'LumaCast-actualizacion'), dryRun = false }) {
-    Object.assign(this, { fetch, currentVersion, api, downloadPrefix, directory, dryRun });
+  constructor({ fetch, currentVersion, api = API, manifest = MANIFEST, downloadPrefix = DOWNLOAD_PREFIX, directory = path.join(os.tmpdir(), 'LumaCast-actualizacion'), dryRun = false }) {
+    Object.assign(this, { fetch, currentVersion, api, manifest, downloadPrefix, directory, dryRun });
     this.pending = null; this.downloaded = null; this.busy = false;
   }
   async request(url) {
@@ -61,9 +81,24 @@ class Updater {
     return response;
   }
   async check() {
+    // 1) latest.json de la última Release (sin límite de la API). 2) Respaldo: API de GitHub.
+    let manifestError = null;
+    if (this.manifest) {
+      try {
+        const response = await this.request(this.manifest);
+        if (response) {
+          const result = pickManifest(await response.json(), this.currentVersion, { downloadPrefix: this.downloadPrefix });
+          this.pending = result.available ? result : null;
+          return result;
+        }
+      } catch (error) { manifestError = error; }
+    }
     let response;
     try { response = await this.request(this.api); }
-    catch (error) { throw new Error('No se pudo consultar GitHub. Comprueba la conexión a Internet. ' + (error.message || '')); }
+    catch (error) {
+      const detail = (manifestError || error).message || '';
+      throw new Error('No se pudo consultar GitHub. Comprueba la conexión a Internet. ' + detail);
+    }
     // Sin releases publicadas GitHub responde 404: no hay actualización.
     if (!response) { this.pending = null; return { available: false, current: this.currentVersion }; }
     const result = pickRelease(await response.json(), this.currentVersion, { downloadPrefix: this.downloadPrefix });
@@ -126,4 +161,4 @@ class Updater {
     return { file: update.file, args };
   }
 }
-module.exports = { Updater, pickRelease, compareVersions, parseVersion, REPOSITORY };
+module.exports = { Updater, pickManifest, pickRelease, compareVersions, parseVersion, REPOSITORY };

@@ -6,6 +6,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 - El botón **Configuración** abre un menú con: un interruptor de tema tipo píldora (perilla deslizante, sol en claro y luna en oscuro) cuya etiqueta indica el tema al que se cambiará (**Tema claro** con el oscuro predeterminado), **Conexión** (rol, IP, calidad e inicio con Windows) y **Buscar actualizaciones**. El tema se aplica al instante con transición suave y se recuerda en cada equipo. Se usa también con teclado (flechas, Esc).
 - El botón Actualizar de la barra superior pasó al menú. Si hay una versión nueva, Configuración muestra un punto de aviso y el menú indica la versión disponible.
+- Publicación automática con GitHub Actions al subir una versión nueva, y consulta de latest.json para no depender del límite de la API de GitHub.
 
 ## Cambios de 0.14.0
 
@@ -100,17 +101,23 @@ Receptor por Ethernet y emisores por Wi-Fi en una LAN privada de confianza. TCP 
 
 Esta versión solo permite compartir pantallas secundarias que Windows ya reconoce. No crea un monitor virtual. Extender un notebook de una sola pantalla requiere un controlador virtual compatible, no incluido. Compartir una ventana permite limitar qué se muestra sin crear otro monitor.
 
-## Publicar una versión para el botón Actualizar
+## Actualizaciones automáticas
 
-1. Sube la versión en package.json (por ejemplo 0.14.1) y ejecuta npm run dist.
-2. Crea una Release en GitHub con etiqueta v0.14.1 (no borrador ni pre-release) y adjunta dist/LumaCast-0.14.1-Instalador.exe con ese nombre exacto.
-3. GitHub calcula el SHA-256 del adjunto. Como respaldo puedes adjuntar también LumaCast-0.14.1-Instalador.exe.sha256.
+Los equipos no necesitan cuenta ni acceso a GitHub ni descargar instaladores. En LumaCast 0.14.0 o superior, Configuración > Buscar actualizaciones consulta GitHub de forma anónima, pide confirmación, descarga el instalador, comprueba SHA-256 y CRC, lo instala en silencio y vuelve a abrir la app con los ajustes intactos.
 
-~~~powershell
-gh release create v0.14.1 dist/LumaCast-0.14.1-Instalador.exe --title "LumaCast 0.14.1" --notes "Cambios de esta versión"
-~~~
+La app lee primero latest.json de la última Release (descarga normal, sin el límite de 60 consultas por hora por IP de la API anónima de GitHub, útil cuando muchos equipos comparten la salida a Internet). Si no existe, usa la API como respaldo.
 
-Los equipos con 0.14.0 o superior verán el aviso. Las versiones anteriores a 0.14.0 no tienen el botón y deben instalar 0.14.0 una vez manualmente.
+Red necesaria en cada equipo: HTTPS saliente a github.com, objects.githubusercontent.com y release-assets.githubusercontent.com (descargas) y api.github.com (respaldo). Se respeta el proxy configurado en Windows.
+
+### Publicar una versión (automático)
+
+1. Sube la versión en package.json (por ejemplo 0.14.2) y describe los cambios en «Cambios de esta entrega» del README.
+2. Haz push a main o cambios-test.
+3. GitHub Actions (.github/workflows/release.yml) compila el instalador en Windows, ejecuta las pruebas, lo verifica y publica la Release v0.14.2 con el instalador, su .sha256 y latest.json. Si la versión ya está publicada, no hace nada. También se puede lanzar a mano desde la pestaña Actions.
+
+Toda Release publicada llega a todos los equipos: sube la versión solo cuando el cambio esté listo para usarse. Los equipos con versiones anteriores a 0.14.0 no tienen el botón y deben instalar una vez manualmente.
+
+Para preparar los mismos archivos en local: npm run dist y luego node scripts/release-assets.cjs.
 
 ## Vista web de la interfaz
 

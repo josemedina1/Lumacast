@@ -202,7 +202,7 @@ app.whenReady().then(() => {
   const testUpdates = testMode && process.env.LUMACAST_UPDATE_API;
   updater = new Updater({
     fetch: (url, options) => net.fetch(url, options), currentVersion: app.getVersion(),
-    ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
+    ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, manifest: process.env.LUMACAST_UPDATE_MANIFEST || null, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
   // Consulta discreta al iniciar, una vez cargada la interfaz: solo marca el menú si hay una

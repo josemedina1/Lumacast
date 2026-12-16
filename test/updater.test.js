@@ -72,3 +72,31 @@ test('descarga, verifica SHA-256 e instala en modo silencioso', async t => {
   await assert.rejects(updater.download(), /SHA-256 no coincide/);
   assert.equal(fs.readdirSync(directory).length, 0);
 });
+
+test('latest.json: valida versión, nombre, tamaño y SHA-256, y arma la URL oficial', () => {
+  const { pickManifest } = require('../src/updater');
+  const base = { version: '0.15.0', name: 'LumaCast-0.15.0-Instalador.exe', size: 10, sha256: 'b'.repeat(64), notes: 'Notas' };
+  assert.equal(pickManifest({ ...base, version: '0.14.0' }, '0.14.0').available, false);
+  const ok = pickManifest(base, '0.14.0');
+  assert.equal(ok.available, true);
+  assert.equal(ok.url, PREFIX + 'v0.15.0/LumaCast-0.15.0-Instalador.exe');
+  assert.equal(ok.sha256, 'B'.repeat(64));
+  // Una URL dentro del manifiesto se ignora: siempre se usa el repositorio oficial.
+  assert.equal(pickManifest({ ...base, url: 'https://example.com/malo.exe' }, '0.14.0').url.startsWith(PREFIX), true);
+  assert.throws(() => pickManifest({ ...base, name: 'otro.exe' }, '0.14.0'), /no corresponde/);
+  assert.throws(() => pickManifest({ ...base, sha256: 'xyz' }, '0.14.0'), /SHA-256/);
+  assert.throws(() => pickManifest({ ...base, size: 0 }, '0.14.0'), /Tamaño/);
+});
+
+test('usa latest.json si existe y la API de GitHub como respaldo', async () => {
+  const manifest = { version: '0.15.0', name: 'LumaCast-0.15.0-Instalador.exe', size: 10, sha256: 'c'.repeat(64) };
+  const calls = [];
+  const tracked = routes => async url => { calls.push(url); return fakeFetch(routes)(url); };
+  const viaManifest = new Updater({ fetch: tracked({ 'https://m/latest.json': JSON.stringify(manifest) }), currentVersion: '0.14.0', api: 'https://api/latest', manifest: 'https://m/latest.json' });
+  assert.equal((await viaManifest.check()).latest, '0.15.0');
+  assert.deepEqual(calls, ['https://m/latest.json'], 'No debe gastar consultas de la API si hay manifiesto');
+  calls.length = 0;
+  const viaApi = new Updater({ fetch: tracked({ 'https://api/latest': JSON.stringify(release('0.15.0')) }), currentVersion: '0.14.0', api: 'https://api/latest', manifest: 'https://m/latest.json' });
+  assert.equal((await viaApi.check()).latest, '0.15.0');
+  assert.deepEqual(calls, ['https://m/latest.json', 'https://api/latest']);
+});
