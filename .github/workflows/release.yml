@@ -33,7 +33,17 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" > /dev/null 2>&1; then
+          # Un borrador (queda si una publicación anterior falló a medias) no cuenta como
+          # publicada: se borra con su etiqueta y la versión se publica de nuevo.
+          borrador=$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null || echo "no")
+          if [ "$borrador" = "true" ]; then
+            echo "v$version quedó como borrador de un intento fallido; se borra para publicarla de nuevo."
+            gh release delete "v$version" --yes
+            # La etiqueta puede no existir (un borrador no la crea): se borra solo si está.
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/v$version" > /dev/null 2>&1 || true
+            borrador="no"
+          fi
+          if [ "$borrador" = "false" ]; then
             echo "existe=true" >> "$GITHUB_OUTPUT"
             echo "La versión v$version ya está publicada; no se hace nada."
           else
@@ -71,11 +81,21 @@ jobs:
         shell: bash
         run: |
           v="${{ steps.version.outputs.version }}"
-          gh release create "v$v" \
-            "dist/LumaCast-$v-Instalador.exe" \
-            "dist/LumaCast-$v-Instalador.exe.sha256" \
-            "dist/latest.json" \
-            --title "LumaCast $v" \
-            --notes-file dist/release-notes.md \
-            --target "${{ github.sha }}" \
-            --latest
+          # Hasta 3 intentos: un fallo pasajero de GitHub no deja la versión sin publicar.
+          # Si un intento deja una Release a medias, se borra (con su etiqueta) antes de reintentar.
+          for intento in 1 2 3; do
+            if gh release create "v$v" \
+              "dist/LumaCast-$v-Instalador.exe" \
+              "dist/LumaCast-$v-Instalador.exe.sha256" \
+              "dist/latest.json" \
+              --title "LumaCast $v" \
+              --notes-file dist/release-notes.md \
+              --target "${{ github.sha }}" \
+              --latest; then
+              exit 0
+            fi
+            echo "Intento $intento falló; reintentando…"
+            gh release delete "v$v" --yes --cleanup-tag > /dev/null 2>&1 || true
+            sleep 30
+          done
+          exit 1

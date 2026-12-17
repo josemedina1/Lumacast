@@ -1,8 +1,60 @@
-# LumaCast 0.16.1
+# LumaCast 0.21.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Arrastre fluido de la barra flotante. La lectura del fondo (para adaptar colores) capturaba la pantalla entera desde el proceso principal y lo detenía cerca de un segundo cada vez: el círculo se trababa y luego saltaba. Ahora la lectura la hace un proceso aparte que copia solo el rectángulo de la barra (5 a 15 ms) y el círculo se mueve una vez por cuadro de la pantalla. Medido en un equipo con escalado de 125 %: de 39 a unos 250-320 movimientos en 2,5 s y sin pausas de más de 40 ms (antes, de casi 1 s).
+- Ubicación arriba corregida: el menú fijado arriba medía 1 px de más con el escalado de Windows y la posición guardada no coincidía con la real en los extremos. Las posiciones finales se ajustan a la rejilla de píxeles (cada 4 DIP a 125 %), el menú queda a 4 px del borde con su alto exacto y se guarda la posición que se ve.
+- Clima de Meteored ajustado a los límites del plan gratuito que muestra el panel: además de 50 consultas al día, 10 lugares distintos al mes por clave (LumaCast usa como máximo 8; un lugar nuevo por encima usa Open-Meteo). En **Configuración → Clima** se indica cuántos equipos usan la misma clave (1 a 6): el límite diario se reparte entre ellos y el pronóstico se renueva con menos frecuencia (por ejemplo, 2 equipos: 22 consultas y cada 76 minutos).
+
+## Cambios de 0.21.0
+
+- Clima de Meteored en la barra flotante, con su API oficial (plan gratuito). Se activa en **Configuración → Clima** pegando la clave que entrega dashboard.meteored.com (API → API Key). Sin clave, todo sigue funcionando con Open-Meteo.
+- Límite de consultas: el plan gratuito permite 50 al día por clave; LumaCast usa como máximo 45 en cualquier ventana de 24 horas. Una consulta trae el pronóstico hora a hora de todo el día, así que entre consultas la hora actual se toma de lo ya descargado. El pronóstico se renueva cada 45 minutos solo mientras la barra flotante está visible (unas 32 consultas en un día completo), y la comuna se busca una vez y se recuerda 14 días. El conteo se guarda en el equipo y sobrevive a reinicios. Tras un error se espera 15 minutos antes de reintentar (60 si la clave fue rechazada). Si se agotan las consultas, se sigue mostrando el último pronóstico de Meteored mientras cubra la hora actual y, si no, Open-Meteo.
+- La clave nunca está en el código ni en el instalador (los términos de Meteored lo prohíben y el repositorio es público): cada equipo guarda la suya cifrada con Windows (DPAPI) en su carpeta de datos, y la ventana de LumaCast no puede volver a leerla.
+- Atribución de Meteored, que exigen sus términos: la barra muestra «Comuna · Meteored»; al abrir las herramientas aparece «Clima: Powered by Meteored», que abre el pronóstico de la comuna en meteored.cl. La ventana Clima también lleva el enlace.
+- Más detalle del clima: al pasar el mouse sobre el clima de la barra se ven la sensación térmica, la humedad, el viento, la probabilidad de lluvia y la fuente de los datos.
+
+## Cambios de 0.20.0
+
+- Nuevo avatar Ónix: un pingüino hecho de lava negra de lámpara, sobrio y pensado para empresa, con visor oscuro, ojos serenos, auricular con luz, pico plateado y cuello de camisa con corbata. El color elegido cambia solo el acento (luz, ojos, contorno y corbata). Está en el editor del inicio y en la barra flotante.
+- Nuevo diseño de la barra flotante: a la izquierda la red en vivo (bajada y subida en MB/s, latencia y un punto verde que late), al centro el avatar pequeño en su círculo y a la derecha el clima actual con la comuna. Las burbujas se despliegan desde el avatar.
+- Clima más al día: se actualiza cada 5 minutos (antes 15) y muestra la comuna exacta (por ejemplo, Providencia o Maipú en lugar de «Santiago de Chile»).
+- Avatar del inicio más pequeño (hasta 176 px, antes 236).
+- Barra flotante más pequeña: 320 × 40 px (antes 360 × 44), burbujas, círculo de arrastre (52 px, antes 76) y menú fijado arriba (840 × 48, antes 960 × 60) más compactos.
+- Se puede dejar la barra abajo por completo: al soltarla sobre la barra de tareas queda entera dentro de ella (se usa la posición del cursor, no la del círculo).
+- Fondo adaptativo en tiempo real: cada segundo se mira lo que hay detrás de la barra (ella misma no aparece en esa captura). Sobre un fondo oscuro y parejo queda sin fondo y con letras claras; sobre uno claro, sin fondo y con letras oscuras; sobre un fondo con detalle o intermedio, con un fondo oscuro al 70 % y letras claras. También se adapta el menú fijado arriba y el círculo al arrastrar.
+
+## Cambios de 0.19.0
+
+- Selector de transmisión ordenado: título con una tuerca a la derecha, pestañas con íconos (App o ventana primero y abierta por defecto, luego Pantalla completa y Segunda pantalla) y un botón de refrescar con ícono al costado, vistas previas más grandes y una barra inferior que separa la elección y el audio (izquierda) de los botones (derecha, con «Transmitir selección» al final).
+- La tuerca abre un modal con la configuración de la conexión (rol, IP del receptor, calidad e inicio con Windows). Al guardar sigues en el selector; si cambias el equipo a receptor, pasa a la pantalla del receptor. Se cierra con Cancelar, la X, Escape o un clic fuera.
+- Configuración · Conexión remota sin el título «Conexión»: los campos se agrupan en tarjetas (rol como dos opciones grandes, IP con su ayuda, calidad e inicio con Windows), los botones quedan a la derecha y el cuadro «Receptor configurado · Conexión directa» pasa al final de la página.
+- Botón «?» junto a la tuerca: abre una ayuda con lo que se comparte en cada pestaña (resalta la elegida), el audio del equipo y consejos. Esa información ya no ocupa espacio en el selector.
+- Brote ya no tiene orejas, en el inicio, en el editor y en la barra flotante.
+- Barra flotante: al mantener el clic y moverla se vuelve un círculo con el avatar que sigue al cursor, se inclina y se estira con el movimiento. Al soltarla en la parte superior se despliega el menú horizontal centrado donde se soltó (se puede volver a arrastrar a cualquier punto del borde, incluidos los extremos); en otro lugar vuelve a ser la barra.
+- Corregido: con el escalado de Windows (125 %, 150 %) la barra se alargaba sola al moverla. Ahora mantiene su tamaño.
+- La barra flotante emerge con una animación al minimizar LumaCast y se vuelve a crear sola si su vista deja de responder, para que no quede invisible.
+
+## Cambios de 0.18.1
+
+- El lápiz para editar el avatar aparece solo al pasar el mouse sobre el círculo, con una pequeña animación y un brillo cian en el borde. Con el teclado (Tab) y mientras el editor está abierto también se muestra.
+
+## Cambios de 0.18.0
+
+- Editor de avatar: el lápiz sobre el círculo del inicio abre «Tu asistente». Ahí eliges el personaje (Pingüino o Brote, un robot redondo con un brote de hojas sobre la cabeza, pantalla negra con ojos que brillan y audífonos plateados) y su color: Lava, Océano, Bosque, Uva, Sol o Grafito. Cada personaje recuerda su color y la elección se guarda.
+- Brote está animado: flota, el brote se mece, las hojas se agitan, los ojos parpadean y miran a los lados, y los aros de los audífonos laten.
+- El avatar y el color elegidos aparecen también en el icono redondo de la barra flotante, que se actualiza al instante.
+
+## Cambios de 0.17.0
+
+- Actualizaciones casi inmediatas: LumaCast consulta GitHub cada minuto (antes cada 30) y también al volver de suspensión, al desbloquear Windows, al abrir la ventana o al mostrar la barra flotante. Si no hay conexión, reintenta a los 20 segundos. El punto rojo aparece en cuanto se publica la versión. Ojo: solo hay actualización cuando cambia la versión en `package.json` y GitHub Actions termina de publicar la Release (unos 2 a 3 minutos); un merge o un push sin cambio de versión no genera actualización.
+- Barra flotante con el pingüino asistente en el icono redondo. Mientras la arrastras se emociona: entrecierra los ojos (> <), aletea, rebota, se inclina hacia donde la mueves y la lava se agita. Al soltarla da un pequeño rebote.
+- Menú horizontal arriba: al acercar la barra al borde superior aparece «Suelta para fijar el menú arriba». Al soltarla se despliega como menú horizontal con red, clima y todas las herramientas en fila (Transmitir, Ventana, Menú, Tema y Actualización). Al final hay un cuadro con un botón de puntos (sin acción por ahora) y Editar. La posición fijada se recuerda; al arrastrar el pingüino vuelve a ser la barra compacta.
+- Editar: activa el modo edición, en el que las herramientas tiemblan y aparece el espacio «Añadir» para las próximas herramientas. «Listo» o Escape lo cierran.
+
+## Cambios de 0.16.1
 
 - Nueva mascota en el inicio: un pingüino asistente redondo, como una burbuja de vidrio con lava naranja, magenta y morada que se mueve adentro. Tiene visor negro con ojos cian sonrientes que brillan, pico naranja, aletas y audífonos con micrófono iluminado. Flota, parpadea y agita las aletas, sobre un círculo con borde cian: oscuro en el tema oscuro y claro en el tema claro. Con «reducir movimiento» de Windows queda quieto.
 

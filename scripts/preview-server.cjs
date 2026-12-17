@@ -8,6 +8,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', 'src');
 const mock = path.join(__dirname, 'preview-mock.js');
 const port = Number(process.env.PORT) || 5178;
+const appVersion = () => JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')).version;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ico': 'image/x-icon', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 http.createServer((request, response) => {
@@ -22,6 +23,8 @@ http.createServer((request, response) => {
     if (error) { response.statusCode = 404; return response.end('No encontrado'); }
     response.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     response.setHeader('Cache-Control', 'no-store');
+    // La versión simulada es la de package.json.
+    if (file === mock) data = Buffer.from(data.toString('utf8').replace('__VERSION__', appVersion()));
     if (path.basename(file) === 'index.html') {
       // La API simulada se carga antes que la interfaz para ocupar el lugar de window.tsg.
       data = Buffer.from(data.toString('utf8').replace('<script src="media-packet.js"></script>', '<script src="preview-mock.js"></script>\n  <script src="media-packet.js"></script>'));

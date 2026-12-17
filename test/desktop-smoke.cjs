@@ -109,7 +109,7 @@ async function run() {
     console.log('Abriendo selector');
     await sender.click('#choose-send'); await sender.uncheck('#share-audio');
     if (await sender.locator('#picker').count()) {
-      await sender.locator('.source-card[data-type="screen"]').first().click();
+      await sender.click('[data-kind="screen"]'); await sender.locator('.source-card[data-type="screen"]').first().click();
       console.log('Confirmando fuente');
       await sender.click('#start-selected');
     }
@@ -136,7 +136,7 @@ async function run() {
     // Una segunda conexión confirma que no quedan pistas/negociaciones anteriores.
     await sender.click('#choose-send');
     if (await sender.locator('#picker').count()) {
-      await sender.locator('.source-card[data-type="screen"]').first().click();
+      await sender.click('[data-kind="screen"]'); await sender.locator('.source-card[data-type="screen"]').first().click();
       await sender.click('#start-selected');
     }
     await waitForImage();
@@ -156,7 +156,7 @@ async function run() {
     // La X oculta el receptor; Salir (app.quit) debe cerrar de verdad y cortar video.
     await sender.click('#choose-send');
     if (await sender.locator('#picker').count()) {
-      await sender.locator('.source-card[data-type="screen"]').first().click();
+      await sender.click('[data-kind="screen"]'); await sender.locator('.source-card[data-type="screen"]').first().click();
       await sender.click('#start-selected');
     }
     await waitForImage();

@@ -161,4 +161,33 @@ class Updater {
     return { file: update.file, args };
   }
 }
-module.exports = { Updater, pickManifest, pickRelease, compareVersions, parseVersion, REPOSITORY };
+
+// Vigilante de actualizaciones: consulta latest.json cada minuto (no tiene límite de la API) y
+// además en cuanto hay señales de que conviene mirar (vuelve de suspensión, se desbloquea la
+// sesión, se abre la ventana o aparece la barra flotante), sin repetir consultas muy seguidas.
+class UpdateWatcher {
+  constructor({ check, onResult = () => {}, interval = 60 * 1000, minGap = 15 * 1000, now = () => Date.now(), timers = { setTimeout, clearTimeout, setInterval, clearInterval } }) {
+    Object.assign(this, { check, onResult, interval, minGap, now, timers });
+    this.last = -Infinity; this.running = false; this.loop = null; this.retry = null;
+  }
+  start(delay = 0) {
+    this.stop();
+    this.retry = this.timers.setTimeout(() => this.poke('inicio', true), delay);
+    this.loop = this.timers.setInterval(() => this.poke('intervalo', true), this.interval);
+    return this;
+  }
+  stop() { this.timers.clearInterval(this.loop); this.timers.clearTimeout(this.retry); this.loop = this.retry = null; }
+  // Devuelve true si lanzó una consulta.
+  poke(reason = 'manual', force = false) {
+    if (this.running || (!force && this.now() - this.last < this.minGap)) return false;
+    this.running = true; this.last = this.now();
+    Promise.resolve().then(() => this.check()).then(result => this.onResult(result, reason), () => {
+      // Sin conexión: se reintenta pronto en vez de esperar al siguiente minuto completo.
+      this.timers.clearTimeout(this.retry);
+      this.retry = this.timers.setTimeout(() => this.poke('reintento', true), Math.min(this.interval, 20 * 1000));
+    }).finally(() => { this.running = false; });
+    return true;
+  }
+}
+
+module.exports = { Updater, UpdateWatcher, pickManifest, pickRelease, compareVersions, parseVersion, REPOSITORY };

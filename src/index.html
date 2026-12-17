@@ -6,11 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
   <title>LumaCast</title>
   <script src="theme.js"></script>
+  <script src="avatar.js"></script>
+  <link rel="stylesheet" href="avatar.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.16.1</span>
+    <span class="window-title">LumaCast · 0.21.1</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -21,17 +23,19 @@
     <button type="button" role="menuitem" class="menu-item theme-toggle" id="theme-toggle"><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span></button>
     <div class="menu-separator" role="separator"></div>
     <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Conexión</span><small>Rol, IP del receptor y calidad</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-weather"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span>Clima</span><small>Meteored para la barra flotante</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Buscar actualización</span><small id="menu-update-hint">Desde GitHub</small></button>
   </div>
   <header><div class="brand"><span class="logo"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 33V17a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 24a12 12 0 0 1 12 12M12 30a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="36" r="1.8" fill="currentColor"/></svg></span><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><span class="badge">SOLO VISUALIZACIÓN</span></header>
   <main>
     <section id="home">
       <div class="home-hero">
-        <div class="lava-orb" aria-hidden="true">
-          <svg class="lava-penguin mascot" viewBox="0 0 200 200">
+        <div class="avatar-wrap">
+        <div class="lava-orb" data-avatar-host data-avatar="penguin" data-color="lava">
+          <svg class="lava-penguin mascot is-penguin" viewBox="0 0 200 200" aria-hidden="true">
             <defs>
-              <radialGradient id="m-body" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ff6a2a"/><stop offset=".5" stop-color="#a81f7c"/><stop offset="1" stop-color="#2e0f78"/></radialGradient>
-              <linearGradient id="m-flip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a2a"/><stop offset="1" stop-color="#c8248f"/></linearGradient>
+              <radialGradient id="m-body" cx="40%" cy="35%" r="75%"><stop class="s-a2" offset="0" stop-color="#ff6a2a"/><stop class="s-am" offset=".5" stop-color="#a81f7c"/><stop class="s-a5" offset="1" stop-color="#2e0f78"/></radialGradient>
+              <linearGradient id="m-flip" x1="0" y1="0" x2="0" y2="1"><stop class="s-a2" offset="0" stop-color="#ff8a2a"/><stop class="s-a3" offset="1" stop-color="#c8248f"/></linearGradient>
               <linearGradient id="m-beak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc24a"/><stop offset="1" stop-color="#ff7a12"/></linearGradient>
               <linearGradient id="m-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20232c"/><stop offset=".35" stop-color="#07080c"/><stop offset="1" stop-color="#000"/></linearGradient>
               <radialGradient id="m-gloss" cx="35%" cy="25%" r="45%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
@@ -43,9 +47,9 @@
               <path class="flipper flipper-left" d="M46 120Q22 136 18 166Q38 160 52 146Z" fill="url(#m-flip)"/>
               <path class="flipper flipper-right" d="M154 120Q178 136 182 166Q162 160 148 146Z" fill="url(#m-flip)"/>
               <ellipse cx="100" cy="116" rx="64" ry="58" fill="url(#m-body)"/>
-              <g clip-path="url(#m-clip)"><g class="lava-black" filter="url(#lava-goo)"><circle class="lv a blob blob-0" cx="70" cy="92" r="20" fill="#ffd23f"/><circle class="lv b blob blob-1" cx="122" cy="82" r="24" fill="#ff7a1a"/><circle class="lv c blob blob-2" cx="88" cy="140" r="26" fill="#ff2e88"/><circle class="lv d blob blob-3" cx="140" cy="138" r="22" fill="#9b3dff"/><circle class="lv b blob blob-0" cx="62" cy="138" r="18" fill="#ff9a2e"/><circle class="lv a blob blob-1" cx="112" cy="112" r="16" fill="#c42bd8"/><circle class="lv c blob blob-2" cx="140" cy="104" r="12" fill="#ffe066"/><circle class="lv d blob blob-3" cx="96" cy="60" r="14" fill="#ff4f6d"/><circle class="lv a blob blob-0" cx="108" cy="160" r="18" fill="#7a2cff"/><circle class="lv c blob blob-1" cx="46" cy="112" r="12" fill="#ffb347"/><circle class="lv drop drop-1" cx="76" cy="164" r="9" fill="#ff5a8a"/></g></g>
+              <g clip-path="url(#m-clip)"><g class="lava-black" filter="url(#lava-goo)"><circle class="lv a blob blob-0 f-a1" cx="70" cy="92" r="20" fill="#ffd23f"/><circle class="lv b blob blob-1 f-a2" cx="122" cy="82" r="24" fill="#ff7a1a"/><circle class="lv c blob blob-2 f-a3" cx="88" cy="140" r="26" fill="#ff2e88"/><circle class="lv d blob blob-3 f-a4" cx="140" cy="138" r="22" fill="#9b3dff"/><circle class="lv b blob blob-0 f-a2" cx="62" cy="138" r="18" fill="#ff9a2e"/><circle class="lv a blob blob-1 f-a3" cx="112" cy="112" r="16" fill="#c42bd8"/><circle class="lv c blob blob-2 f-a1" cx="140" cy="104" r="12" fill="#ffe066"/><circle class="lv d blob blob-3 f-a3" cx="96" cy="60" r="14" fill="#ff4f6d"/><circle class="lv a blob blob-0 f-a4" cx="108" cy="160" r="18" fill="#7a2cff"/><circle class="lv c blob blob-1 f-a2" cx="46" cy="112" r="12" fill="#ffb347"/><circle class="lv drop drop-1 f-a3" cx="76" cy="164" r="9" fill="#ff5a8a"/></g></g>
               <ellipse cx="100" cy="116" rx="64" ry="58" fill="url(#m-gloss)"/>
-              <ellipse cx="100" cy="114" rx="63" ry="57" fill="none" stroke="#ffd9f0" stroke-opacity=".45" stroke-width="1.5"/>
+              <ellipse cx="100" cy="114" rx="63" ry="57" fill="none" class="st-rim" stroke="#ffd9f0" stroke-opacity=".45" stroke-width="1.5"/>
               <path class="visor" d="M46 100Q46 70 100 70Q154 70 154 100Q154 126 128 122Q100 118 72 122Q46 126 46 100Z" fill="url(#m-visor)"/>
               <path d="M62 84Q80 78 100 78" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3" stroke-linecap="round"/>
               <g class="penguin-eyes" filter="url(#m-glow)" fill="none" stroke="#3fe0ff" stroke-width="7.5" stroke-linecap="round">
@@ -63,6 +67,87 @@
               </g>
             </g>
           </svg>
+          <svg class="avatar-robot is-robot" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="r-head" cx="36%" cy="28%" r="82%"><stop class="s-a1" offset="0" stop-color="#c9ff8a"/><stop class="s-a3" offset=".42" stop-color="#1fbf8f"/><stop class="s-am" offset=".78" stop-color="#0d7a5f"/><stop class="s-a5" offset="1" stop-color="#063f3a"/></radialGradient>
+              <linearGradient id="r-screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c232b"/><stop offset=".4" stop-color="#05070a"/><stop offset="1" stop-color="#000"/></linearGradient>
+              <radialGradient id="r-gloss" cx="30%" cy="16%" r="42%"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <linearGradient id="r-leaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2ff9c"/><stop offset="1" stop-color="#5fd84a"/></linearGradient>
+              <filter id="r-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="robot-float">
+              <ellipse cx="100" cy="184" rx="44" ry="18" fill="url(#r-head)"/>
+              <g class="sprout">
+                <path d="M100 54Q98 42 101 31" fill="none" stroke="#6fd85a" stroke-width="4.5" stroke-linecap="round"/>
+                <path class="leaf leaf-l" d="M100 36Q84 18 70 27Q80 42 100 36Z" fill="url(#r-leaf)" filter="url(#r-glow)"/>
+                <path class="leaf leaf-r" d="M101 31Q114 11 132 18Q123 35 101 31Z" fill="url(#r-leaf)" filter="url(#r-glow)"/>
+              </g>
+              <ellipse class="f-a4" cx="100" cy="54" rx="15" ry="5.5" fill="#0f8f78"/>
+              <ellipse cx="100" cy="110" rx="62" ry="58" fill="url(#r-head)"/>
+              <path d="M42 98Q100 70 158 98" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="2"/>
+              <path d="M100 52V68" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="2"/>
+              <rect class="robot-screen" x="50" y="80" width="100" height="72" rx="34" fill="url(#r-screen)"/>
+              <path class="screen-shine" d="M64 94Q84 85 110 87" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/>
+              <g class="robot-eyes" filter="url(#r-glow)"><rect class="r-eye r-eye-l" x="72" y="100" width="17" height="32" rx="8.5" fill="#a6fff4"/><rect class="r-eye r-eye-r" x="111" y="100" width="17" height="32" rx="8.5" fill="#a6fff4"/></g>
+              <ellipse cx="100" cy="110" rx="62" ry="58" fill="url(#r-gloss)"/>
+              <ellipse class="st-rim" cx="100" cy="110" rx="61" ry="57" fill="none" stroke="#dcffe8" stroke-opacity=".4" stroke-width="1.5"/>
+            </g>
+          </svg>
+          <svg class="avatar-onyx is-onyx" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="o-body" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#4a505c"/><stop offset=".38" stop-color="#1c1f26"/><stop offset=".8" stop-color="#0a0b0e"/><stop offset="1" stop-color="#020203"/></radialGradient>
+              <radialGradient id="o-blob" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#2b2f38"/><stop offset=".55" stop-color="#07080a"/><stop offset="1" stop-color="#000"/></radialGradient>
+              <linearGradient id="o-flip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3039"/><stop offset="1" stop-color="#08090c"/></linearGradient>
+              <linearGradient id="o-beak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef1f5"/><stop offset=".5" stop-color="#a9b0bb"/><stop offset="1" stop-color="#5d6470"/></linearGradient>
+              <linearGradient id="o-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262a33"/><stop offset=".4" stop-color="#050608"/><stop offset="1" stop-color="#000"/></linearGradient>
+              <radialGradient id="o-gloss" cx="32%" cy="22%" r="42%"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <clipPath id="o-clip"><ellipse cx="100" cy="114" rx="64" ry="58"/></clipPath>
+              <filter id="o-goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="6"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"/></filter>
+              <filter id="o-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="onyx-bob">
+              <path class="o-flipper o-flipper-l" d="M48 120Q26 134 22 160Q40 156 54 144Z" fill="url(#o-flip)"/>
+              <path class="o-flipper o-flipper-r" d="M152 120Q174 134 178 160Q160 156 146 144Z" fill="url(#o-flip)"/>
+              <path class="o-collar" d="M70 162Q100 178 130 162L136 186Q100 198 64 186Z" fill="#11141a"/>
+              <path d="M78 166L100 180L92 192L72 184Z M122 166L100 180L108 192L128 184Z" fill="#eef1f5"/>
+              <path class="o-tie f-a3" d="M96 180H104L108 197H92Z" fill="#2f7bff"/>
+              <ellipse cx="100" cy="114" rx="64" ry="58" fill="url(#o-body)"/>
+              <g clip-path="url(#o-clip)"><g class="o-lava" filter="url(#o-goo)"><circle class="lv a" cx="68" cy="94" r="22" fill="url(#o-blob)"/><circle class="lv b" cx="128" cy="86" r="20" fill="url(#o-blob)"/><circle class="lv c" cx="92" cy="146" r="28" fill="url(#o-blob)"/><circle class="lv d" cx="142" cy="140" r="22" fill="url(#o-blob)"/><circle class="lv b" cx="56" cy="140" r="16" fill="url(#o-blob)"/><circle class="lv a" cx="114" cy="116" r="15" fill="url(#o-blob)"/><circle class="lv c" cx="100" cy="62" r="13" fill="url(#o-blob)"/><circle class="lv d o-ember f-a2" cx="124" cy="158" r="8" fill="#33c6ff" opacity=".55"/></g></g>
+              <ellipse cx="100" cy="114" rx="64" ry="58" fill="url(#o-gloss)"/>
+              <ellipse class="st-a2 o-rim" cx="100" cy="114" rx="63" ry="57" fill="none" stroke="#33c6ff" stroke-opacity=".35" stroke-width="1.5"/>
+              <path class="o-visor" d="M48 100Q48 74 100 74Q152 74 152 100Q152 121 128 118Q100 115 72 118Q48 121 48 100Z" fill="url(#o-visor)"/>
+              <path class="st-a2" d="M50 100Q50 76 100 76Q150 76 150 100" fill="none" stroke="#33c6ff" stroke-opacity=".35" stroke-width="1.2"/>
+              <path d="M64 86Q82 80 100 80" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="3" stroke-linecap="round"/>
+              <g class="o-eyes st-a1" filter="url(#o-glow)" fill="none" stroke="#9ff3ff" stroke-width="6.5" stroke-linecap="round"><path class="o-eye" d="M68 101Q79 95 90 101"/><path class="o-eye" d="M110 101Q121 95 132 101"/></g>
+              <path class="o-beak" d="M88 120Q100 115 112 120Q105 132 100 133Q95 132 88 120Z" fill="url(#o-beak)"/>
+              <g class="o-earpiece">
+                <rect x="150" y="90" width="16" height="30" rx="8" fill="#0d0f13" stroke="#3a3f4a" stroke-width="1.5"/>
+                <path d="M158 116Q158 140 132 144" fill="none" stroke="#2a2e37" stroke-width="3" stroke-linecap="round"/>
+                <circle class="o-led f-a2" cx="158" cy="98" r="3" fill="#33c6ff" filter="url(#o-glow)"/>
+              </g>
+            </g>
+          </svg>
+          <button type="button" id="avatar-edit" class="avatar-edit" aria-haspopup="dialog" aria-expanded="false" aria-controls="avatar-editor" aria-label="Cambiar avatar" title="Cambiar avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        </div>
+        <div id="avatar-editor" class="avatar-editor" role="dialog" aria-label="Editor de avatar" hidden>
+          <p class="avatar-title">Tu asistente</p>
+          <p class="avatar-sub">Personaje</p>
+          <div class="avatar-characters" role="radiogroup" aria-label="Personaje">
+            <button type="button" class="avatar-choice" role="radio" aria-checked="true" data-character="penguin"><span class="avatar-thumb" data-color="lava"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="f-a2" d="M9 23Q3 27 2.5 34Q7.5 32.5 10.5 28Z"/><path class="f-a2" d="M31 23Q37 27 37.5 34Q32.5 32.5 29.5 28Z"/><circle class="f-a3" cx="20" cy="23" r="12.5"/><circle class="f-a1" cx="15" cy="28" r="4"/><circle class="f-a4" cx="26" cy="29" r="4.5"/><path d="M9.5 21Q9.5 15 20 15Q30.5 15 30.5 21Q30.5 25.5 26 25Q20 24.4 14 25Q9.5 25.5 9.5 21Z" fill="#07080c"/><path d="M13 22Q15.5 18.4 18 22M22 22Q24.5 18.4 27 22" fill="none" stroke="#3fe0ff" stroke-width="1.9" stroke-linecap="round"/><path d="M17.6 25.2Q20 24.4 22.4 25.2Q21 28.4 20 28.5Q19 28.4 17.6 25.2Z" fill="#ffb02e"/><path d="M7.4 22Q7 7 20 6.8Q33 7 32.6 22" fill="none" stroke="#1b1e26" stroke-width="2.4" stroke-linecap="round"/></svg></span><span>Pingüino</span></button>
+            <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="robot"><span class="avatar-thumb" data-color="forest"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 11Q19.6 8 20.2 5.5" fill="none" stroke="#6fd85a" stroke-width="1.4" stroke-linecap="round"/><path d="M20 7Q16.5 3 13.5 5Q15.5 8.5 20 7Z M20.2 6Q23 2 27 3.5Q25 7 20.2 6Z" fill="#9cf06a"/><circle class="f-a3" cx="20" cy="22" r="12.5"/><rect x="10.5" y="16" width="19" height="14" rx="7" fill="#05070a"/><rect x="14.5" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/><rect x="22.1" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/></svg></span><span>Brote</span></button>
+            <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="onyx"><span class="avatar-thumb" data-color="ocean"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9.5 23Q4 27 3.5 33Q8 32 11 28Z M30.5 23Q36 27 36.5 33Q32 32 29 28Z" fill="#1c1f26"/><circle cx="20" cy="22.5" r="12.5" fill="#15171c"/><circle cx="15" cy="27" r="4.6" fill="#050608"/><circle cx="25.5" cy="28.5" r="5" fill="#050608"/><circle class="f-a2" cx="24" cy="31" r="1.4" fill="#33c6ff" opacity=".6"/><circle cx="20" cy="22.5" r="12.3" fill="none" class="st-a2" stroke="#33c6ff" stroke-opacity=".4" stroke-width=".6"/><path d="M10 20.5Q10 15 20 15Q30 15 30 20.5Q30 24.5 25.6 24Q20 23.5 14.4 24Q10 24.5 10 20.5Z" fill="#030405"/><path class="st-a1" d="M13.6 20.6Q15.8 19.4 18 20.6M22 20.6Q24.2 19.4 26.4 20.6" fill="none" stroke="#9ff3ff" stroke-width="1.6" stroke-linecap="round"/><path d="M17.8 24.3Q20 23.4 22.2 24.3Q21 26.8 20 26.9Q19 26.8 17.8 24.3Z" fill="#b9c0ca"/><rect x="30.2" y="18" width="3.4" height="6.4" rx="1.7" fill="#0d0f13" stroke="#3a3f4a" stroke-width=".5"/></svg></span><span>Ónix</span></button>
+          </div>
+          <p class="avatar-sub">Color · <span id="avatar-color-name">Lava</span></p>
+          <div class="avatar-colors" role="radiogroup" aria-label="Color del personaje">
+            <button type="button" class="swatch" role="radio" aria-checked="true" data-color="lava" data-color-choice="lava" aria-label="Lava" title="Lava"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="ocean" data-color-choice="ocean" aria-label="Océano" title="Océano"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="forest" data-color-choice="forest" aria-label="Bosque" title="Bosque"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="grape" data-color-choice="grape" aria-label="Uva" title="Uva"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="sun" data-color-choice="sun" aria-label="Sol" title="Sol"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="graphite" data-color-choice="graphite" aria-label="Grafito" title="Grafito"></button>
+          </div>
+          <button type="button" id="avatar-done" class="avatar-done">Listo</button>
+        </div>
         </div>
         <div class="home-copy"><p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
         <h1>Todo lo que necesitas,<br>a un clic.</h1>
@@ -77,28 +162,62 @@
       </div>
     </section>
     <section id="settings" hidden>
-      <p class="eyebrow">CONFIGURACIÓN · CONEXIÓN REMOTA</p><h1 id="settings-title">Comencemos.</h1>
+      <div class="page-head"><p class="eyebrow">CONFIGURACIÓN · CONEXIÓN REMOTA</p><h1 id="settings-title" hidden>Comencemos.</h1></div>
       <p id="startup-notice" class="footnote" role="status" hidden></p>
+      <div id="settings-home" class="settings-home">
+      <form id="settings-form">
+        <div class="form-group form-role"><fieldset><legend>¿Cómo usarás este equipo?</legend><label><input type="radio" name="role" value="sender" checked> Emisor · Notebook</label><label><input type="radio" name="role" value="receiver"> Receptor · PC que muestra la imagen</label></fieldset></div>
+        <div class="form-group form-network">
+          <label class="field">IP del PC receptor<input id="receiver-ip" required inputmode="decimal" value="192.168.130.14" placeholder="192.168.130.14" maxlength="15"></label>
+          <p class="footnote field-help">En el emisor solo necesitas indicar esta IP. En el receptor conserva la IP fija configurada en Windows; este campo no cambia su dirección de red.</p>
+        </div>
+        <div class="form-group form-quality">
+          <label class="field">Calidad de transmisión<select id="quality"><option value="balanced">Equilibrada · Hasta Full HD / 30 fps (recomendada)</option><option value="sharp">Nitidez · Priorizar resolución Full HD</option><option value="smooth">Fluidez · Hasta HD / 30 fps, menor uso de Wi-Fi</option></select></label>
+          <label class="check"><input id="auto-start" type="checkbox" checked> Iniciar con Windows en la bandeja de iconos (solo receptor)</label>
+        </div>
+        <div class="form-actions"><button id="settings-cancel" class="secondary" type="button">Volver</button><button id="save-settings" class="primary" type="submit">Guardar y continuar</button></div>
+      </form>
+      </div>
       <div class="connection-info"><p class="destination"><span class="connection-dot" aria-hidden="true"></span> Receptor configurado · Conexión directa</p>
       <p class="footnote">Para transmitir, la app debe estar abierta en el receptor y ambos equipos en la misma red. Tú eliges qué compartir antes de cada transmisión.</p></div>
-      <form id="settings-form">
-        <fieldset><legend>¿Cómo usarás este equipo?</legend><label><input type="radio" name="role" value="sender" checked> Emisor · Notebook</label><label><input type="radio" name="role" value="receiver"> Receptor · PC que muestra la imagen</label></fieldset>
-        <label class="field">IP del PC receptor<input id="receiver-ip" required inputmode="decimal" value="192.168.130.14" placeholder="192.168.130.14" maxlength="15"></label>
-        <p class="footnote">En el emisor solo necesitas indicar esta IP. En el receptor conserva la IP fija configurada en Windows; este campo no cambia su dirección de red.</p>
-        <label class="field">Calidad de transmisión<select id="quality"><option value="balanced">Equilibrada · Hasta Full HD / 30 fps (recomendada)</option><option value="sharp">Nitidez · Priorizar resolución Full HD</option><option value="smooth">Fluidez · Hasta HD / 30 fps, menor uso de Wi-Fi</option></select></label>
-        <label><input id="auto-start" type="checkbox" checked> Iniciar con Windows en la bandeja de iconos (solo receptor)</label>
-        <div class="form-actions"><button id="save-settings" class="primary" type="submit">Guardar y continuar</button><button id="settings-cancel" class="secondary" type="button">Volver</button></div>
-      </form>
     </section>
     <section id="picker" hidden>
-      <p class="eyebrow">COMPARTE SOLO LO QUE ELIJAS</p><h1 id="picker-title">¿Qué vamos a transmitir?</h1>
-      <div class="source-tabs" role="group" aria-label="Tipo de contenido"><button data-kind="screen" class="secondary">Pantalla completa</button><button data-kind="window" class="secondary">App o ventana</button><button data-kind="extended" class="secondary">Segunda pantalla</button></div>
-      <p id="source-help" class="footnote"></p>
-      <button id="display-settings" class="secondary" hidden>Abrir configuración de pantallas de Windows</button>
+      <div class="page-head picker-head">
+        <div><p class="eyebrow">COMPARTE SOLO LO QUE ELIJAS</p><h1 id="picker-title">¿Qué vamos a transmitir?</h1></div>
+        <div class="head-actions">
+          <button id="picker-help" class="icon-button" type="button" aria-haspopup="dialog" aria-controls="help-dialog" aria-label="Ayuda: qué se comparte y cómo" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.85.8c0 1.7-2.45 2.2-2.45 3.9"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button>
+          <button id="picker-connection" class="icon-button" type="button" aria-haspopup="dialog" aria-controls="connection-dialog" aria-label="Configuración de la conexión" title="Configuración de la conexión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03Z"/></svg></button>
+        </div>
+      </div>
+      <div class="picker-step">
+        <div class="source-row">
+          <div class="source-tabs" role="group" aria-label="Tipo de contenido"><button data-kind="window" class="secondary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.2"/><path d="M3 9h18"/><circle cx="6" cy="6.8" r=".6" fill="currentColor"/><circle cx="8.3" cy="6.8" r=".6" fill="currentColor"/></svg><span>App o ventana</span></button><button data-kind="screen" class="secondary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></svg><span>Pantalla completa</span></button><button data-kind="extended" class="secondary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="6" width="12" height="9" rx="1.6"/><rect x="10.2" y="3.5" width="12" height="9" rx="1.6"/><path d="M5.5 19h5M8 15v4"/></svg><span>Segunda pantalla</span></button></div>
+          <button id="refresh-sources" class="icon-button refresh-button" type="button" aria-label="Actualizar lista de pantallas y ventanas" title="Actualizar lista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button>
+        </div>
+        <button id="display-settings" class="secondary" hidden>Abrir configuración de pantallas de Windows</button>
+      </div>
       <div id="source-list" class="source-list"></div>
-      <p id="selected-label" class="footnote">Selecciona el contenido que quieres compartir.</p>
-      <div id="audio-choice"><label><input id="share-audio" type="checkbox" checked> Compartir audio del equipo</label><span>Incluye sonidos de otras aplicaciones, incluso al compartir una ventana. No usa el micrófono.</span></div>
-      <div class="form-actions"><button id="start-selected" class="primary" disabled>Transmitir selección</button><button id="refresh-sources" class="secondary">Actualizar lista</button><button id="cancel-picker" class="secondary">Cancelar</button><button id="stop-picker" class="danger" hidden>Detener transmisión</button></div>
+      <div class="picker-bar">
+        <div class="picker-info">
+          <p id="selected-label" class="footnote">Selecciona el contenido que quieres compartir.</p>
+          <div id="audio-choice"><label title="Incluye sonidos de otras aplicaciones, incluso al compartir una ventana. No usa el micrófono."><input id="share-audio" type="checkbox" checked> Compartir audio del equipo</label></div>
+        </div>
+        <div class="form-actions"><button id="cancel-picker" class="secondary">Cancelar</button><button id="stop-picker" class="danger" hidden>Detener transmisión</button><button id="start-selected" class="primary" disabled>Transmitir selección</button></div>
+      </div>
+      <dialog id="help-dialog" class="connection-dialog help-dialog" aria-labelledby="help-dialog-title">
+        <div class="dialog-head"><div><p class="eyebrow">AYUDA</p><h2 id="help-dialog-title">¿Qué se comparte y cómo?</h2></div><button id="help-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+        <div class="help-body">
+          <section class="help-item" data-help="window"><h3>App o ventana</h3><p>Se comparte solo la ventana que elijas. Para una pestaña de Chrome o Edge, sepárala en una ventana propia y selecciónala aquí.</p><p>Las ventanas minimizadas se restauran automáticamente al confirmar, para poder transmitir su imagen.</p></section>
+          <section class="help-item" data-help="screen"><h3>Pantalla completa</h3><p>Se verá toda la pantalla seleccionada, incluidas las notificaciones.</p></section>
+          <section class="help-item" data-help="extended"><h3>Segunda pantalla</h3><p>Solo aparecen pantallas secundarias que Windows ya reconoce. Crear una segunda pantalla sin monitor requiere un controlador de pantalla virtual, que esta app no incluye. Usa una ventana para compartir solo tu contenido.</p></section>
+          <section class="help-item help-audio"><h3>Audio del equipo</h3><p>Incluye sonidos de otras aplicaciones, incluso al compartir una ventana. No usa el micrófono.</p></section>
+          <section class="help-item help-tips"><h3>Consejos</h3><ul><li>Nada se transmite hasta que pulses <b>Transmitir selección</b>.</li><li>Si abriste una ventana nueva, pulsa <b>Actualizar lista</b> (el botón de flechas junto a las pestañas).</li><li>La <b>tuerca</b> abre la configuración de la conexión: rol, IP del receptor y calidad.</li></ul></section>
+        </div>
+      </dialog>
+      <dialog id="connection-dialog" class="connection-dialog" aria-labelledby="connection-dialog-title">
+        <div class="dialog-head"><div><p class="eyebrow">CONEXIÓN REMOTA</p><h2 id="connection-dialog-title">Configuración de la conexión</h2></div><button id="connection-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+        <div id="connection-dialog-body"></div>
+      </dialog>
     </section>
     <section id="receiver" class="receiver-lobby" hidden>
       <div class="receiver-beacon" aria-hidden="true"><span class="beacon-ring"></span><span class="beacon-ring"></span><span class="beacon-ring"></span><span class="beacon-core"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 33V17a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 24a12 12 0 0 1 12 12M12 30a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="36" r="1.8" fill="currentColor"/></svg></span></div>
@@ -151,6 +270,24 @@
     </section>
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
+  <dialog id="weather-dialog" class="connection-dialog weather-dialog" aria-labelledby="weather-dialog-title">
+    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima de Meteored</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="weather-body">
+      <p id="weather-state" class="weather-state" role="status">Cargando…</p>
+      <form id="weather-form" class="weather-form" autocomplete="off">
+        <label class="field">Clave API de Meteored<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="200" placeholder="Pega aquí tu clave"></label>
+        <label class="field">Equipos que usan esta misma clave<select id="weather-machines"><option value="1">1 · solo este equipo</option><option value="2">2 equipos</option><option value="3">3 equipos</option><option value="4">4 equipos</option><option value="5">5 equipos</option><option value="6">6 equipos</option></select></label>
+        <p id="weather-plan" class="footnote field-help"></p>
+        <div class="form-actions"><button id="weather-clear" class="secondary" type="button">Quitar clave</button><button id="weather-save" class="primary" type="submit">Guardar clave</button></div>
+      </form>
+      <ul class="weather-notes">
+        <li>La clave está en <b>dashboard.meteored.com</b> → API → API Key. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet.</li>
+        <li>El plan gratuito permite 50 consultas al día y 10 lugares distintos al mes por clave. LumaCast usa como máximo 45 consultas y 8 lugares, y renueva el pronóstico solo mientras la barra flotante está visible. Si varios equipos comparten la clave, indícalo arriba: el límite se reparte entre ellos.</li>
+        <li>Sin clave, o si se agotan las consultas del día, el clima viene de Open-Meteo.</li>
+      </ul>
+      <button id="weather-credit" class="meteored-credit" type="button" title="Abrir meteored.cl"><span>Powered by</span><b>Meteored</b></button>
+    </div>
+  </dialog>
   <dialog id="update-dialog" aria-labelledby="update-title">
     <p class="eyebrow">ACTUALIZACIÓN</p>
     <h2 id="update-title">Buscando actualizaciones…</h2>
@@ -160,12 +297,13 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.16.1</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <footer><span>LUMACAST <span class="version">/ 0.21.1</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>
   <script src="audio-packet.js"></script>
   <script src="live-audio.js"></script>
+  <script src="avatar-editor.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

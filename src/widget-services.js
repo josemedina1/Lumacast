@@ -51,9 +51,24 @@ function describeWeather(code, isDay = true) {
   return match ? { text: match[1], icon: match[2] } : { text: 'Clima', icon: 'cloud' };
 }
 
+// Nombre del lugar a partir de la geocodificación inversa de BigDataCloud: la comuna (o municipio),
+// que es la división administrativa de nivel 7-8; si no viene, la localidad o la ciudad.
+// Dirección del viento en grados a punto cardinal (N, NE, E…).
+function compass(degrees) {
+  if (!Number.isFinite(degrees)) return '';
+  return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(((degrees % 360) + 360) % 360 / 45) % 8];
+}
+function placeName(reverse) {
+  const admin = (reverse?.localityInfo?.administrative || []).filter(item => item?.name && Number.isFinite(item.adminLevel) && item.adminLevel >= 7 && item.adminLevel <= 8);
+  admin.sort((a, b) => b.adminLevel - a.adminLevel);
+  return admin[0]?.name || reverse?.locality || reverse?.city || reverse?.principalSubdivision || '';
+}
+
 class WeatherService {
-  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation }) {
-    Object.assign(this, { fetch, onUpdate, locate });
+  // meteored: cliente de Meteored (src/meteored.js). Si tiene clave se usa primero; si no hay
+  // clave, se agotó el presupuesto diario o falla, se usa Open-Meteo.
+  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation, meteored = null }) {
+    Object.assign(this, { fetch, onUpdate, locate, meteored });
     this.place = null; this.placeAt = 0; this.timer = null; this.last = null;
   }
   static windowsLocation() {
@@ -77,34 +92,52 @@ class WeatherService {
   }
   // 1) Ubicación de Windows (GPS/Wi-Fi). 2) Si está desactivada, ubicación aproximada por la red.
   async resolvePlace() {
-    if (this.place && Date.now() - this.placeAt < 60 * 60 * 1000) return this.place;
+    if (this.place && Date.now() - this.placeAt < 20 * 60 * 1000) return this.place;
     let place = await this.locate().catch(() => null);
     let denied = place?.error === 'denied';
     if (!place || place.error) {
       const ip = await this.json('https://ipapi.co/json/').catch(() => null);
       place = ip && Number.isFinite(ip.latitude) ? { lat: ip.latitude, lon: ip.longitude, city: ip.city || '', source: 'network' } : null;
     }
-    if (place && !place.city) {
+    // Comuna exacta desde las coordenadas (también con la ubicación aproximada por red, que solo trae la ciudad).
+    if (place) {
       const reverse = await this.json(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${place.lat}&longitude=${place.lon}&localityLanguage=es`).catch(() => null);
-      place.city = reverse?.city || reverse?.locality || reverse?.principalSubdivision || '';
+      place.city = placeName(reverse) || place.city || '';
+      place.country = reverse?.countryName || place.country || '';
     }
     if (place) { place.denied = denied; this.place = place; this.placeAt = Date.now(); }
     return place;
+  }
+  async openMeteo(place) {
+    const data = await this.json(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(3)}&longitude=${place.lon.toFixed(3)}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,uv_index,weather_code,is_day&timezone=auto`);
+    const current = data.current || {};
+    const { text, icon } = describeWeather(current.weather_code, current.is_day !== 0);
+    return {
+      ok: true, provider: 'Open-Meteo', url: 'https://open-meteo.com/',
+      temperature: Math.round(current.temperature_2m), feelsLike: Math.round(current.apparent_temperature),
+      humidity: current.relative_humidity_2m, wind: { speed: Math.round(current.wind_speed_10m ?? 0), direction: compass(current.wind_direction_10m) },
+      uv: current.uv_index, text, icon, city: place.city, updatedAt: Date.now()
+    };
   }
   async refresh() {
     try {
       const place = await this.resolvePlace();
       if (!place) throw new Error('Sin ubicación');
-      const data = await this.json(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat.toFixed(3)}&longitude=${place.lon.toFixed(3)}&current=temperature_2m,weather_code,is_day&timezone=auto`);
-      const current = data.current || {};
-      const { text, icon } = describeWeather(current.weather_code, current.is_day !== 0);
-      this.last = { ok: true, temperature: Math.round(current.temperature_2m), text, icon, city: place.city, source: place.source };
+      let result = null, note = '';
+      if (this.meteored?.configured && place.city) {
+        try { result = await this.meteored.weather(place); this.meteoredError = ''; }
+        catch (error) { note = error.code === 'budget' ? 'Meteored: consultas de hoy agotadas' : error.code === 'places' ? 'Meteored: lugares del mes agotados' : error.code === 'key' ? 'Meteored rechazó la clave' : 'Meteored no disponible'; this.meteoredError = error.message; }
+      }
+      if (!result) result = await this.openMeteo(place);
+      this.last = { ...result, source: place.source, note };
     } catch { this.last = { ok: false, text: 'Clima no disponible', icon: 'cloud', city: 'Sin conexión o ubicación' }; }
     this.onUpdate(this.last);
     return this.last;
   }
-  start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 15 * 60 * 1000); }
+  // Clave de Meteored guardada o quitada: se consulta de nuevo enseguida.
+  async reload() { this.meteoredError = ''; this.meteored?.resume(); return this.refresh(); }
+  start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 5 * 60 * 1000); }
   stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { NetworkMonitor, WeatherService, networkRate, describeWeather };
+module.exports = { NetworkMonitor, WeatherService, networkRate, describeWeather, placeName, compass };

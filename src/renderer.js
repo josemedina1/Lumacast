@@ -76,6 +76,7 @@ function show(id) {
   document.body.classList.toggle('waiting', id === 'receiver');
   document.body.classList.toggle('presenting', id === 'view');
   document.body.classList.toggle('on-home', id === 'home');
+  if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
   for (const section of ['home', 'receiver', 'view', 'settings', 'picker']) $(section).hidden = section !== id;
 }
 function setBusy(value) {
@@ -633,15 +634,36 @@ let changingSource = false;
 let sourceKind = 'screen';
 let availableSources = [];
 let sourceLoadId = 0;
-function openSettings() {
-  if (!configuration) return;
-  if (stream || peer || liveReceiver || busy) { status('Detén la transmisión antes de cambiar la configuración.', true); return; }
-  clearTimeout(receiverRetryTimer);
+// Campos de conexión: un solo formulario que se muestra en Configuración o dentro del modal
+// que abre la tuerca del selector de transmisión.
+const connectionDialog = $('connection-dialog');
+function fillConnectionForm() {
   document.querySelector('input[name="role"][value="' + (configuration.role || configuration.suggestedRole || 'sender') + '"]').checked = true;
   $('receiver-ip').value = configuration.receiverHost;
   $('quality').value = configuration.quality || 'balanced';
   $('auto-start').checked = configuration.autoStartReceiver !== false;
-  $('settings-title').textContent = configuration.needsSetup ? 'Configura este equipo una sola vez.' : 'Conexión';
+}
+function formInDialog() { return connectionDialog.contains($('settings-form')); }
+function openConnectionDialog() {
+  if (!configuration || busy || changingSource || connectionDialog.open) return;
+  fillConnectionForm();
+  $('connection-dialog-body').append($('settings-form'));
+  $('save-settings').textContent = 'Guardar'; $('settings-cancel').textContent = 'Cancelar'; $('settings-cancel').hidden = false;
+  connectionDialog.showModal();
+  $('receiver-ip').focus();
+}
+function closeConnectionDialog() { if (connectionDialog.open) connectionDialog.close(); }
+function openSettings() {
+  if (!configuration) return;
+  if (stream || peer || liveReceiver || busy) { status('Detén la transmisión antes de cambiar la configuración.', true); return; }
+  clearTimeout(receiverRetryTimer);
+  closeConnectionDialog();
+  $('settings-home').append($('settings-form'));
+  $('save-settings').textContent = 'Guardar y continuar'; $('settings-cancel').textContent = 'Volver';
+  fillConnectionForm();
+  // Solo la primera configuración lleva título; después basta la sección «Conexión remota».
+  $('settings-title').textContent = 'Configura este equipo una sola vez.';
+  $('settings-title').hidden = !configuration.needsSetup;
   $('settings-cancel').hidden = !!configuration.needsSetup;
   updateStartupNotice();
   show('settings'); status('Selecciona el rol de este equipo y la IP del receptor.');
@@ -688,6 +710,7 @@ $('settings-button').addEventListener('keydown', event => { if (event.key === 'A
 $('theme-toggle').onclick = toggleTheme;
 $('menu-update').onclick = () => { closeMenu(); void openUpdates(); };
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
+$('menu-weather').onclick = () => { closeMenu(); void openWeather(); };
 // Accesos directos del menú principal.
 $('home-connection').onclick = () => { if (!busy) openSettings(); };
 $('home-theme').onclick = () => { renderTheme(LumaTheme.get()); toggleTheme(); };
@@ -705,14 +728,84 @@ document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && 
 window.addEventListener('resize', () => closeMenu());
 window.addEventListener('blur', () => closeMenu());
 renderTheme(LumaTheme.get());
-$('settings-cancel').onclick = () => { void initialize(); };
+$('settings-cancel').onclick = () => { if (formInDialog()) closeConnectionDialog(); else void initialize(); };
 $('settings-form').onsubmit = async event => {
   event.preventDefault();
   try {
+    const fromDialog = formInDialog();
     configuration = await api.saveConfiguration({ role: document.querySelector('input[name="role"]:checked').value, receiverHost: $('receiver-ip').value.trim(), quality: $('quality').value, autoStartReceiver: $('auto-start').checked });
+    // Desde el selector: si el equipo sigue como emisor, se queda en el selector.
+    if (fromDialog) { closeConnectionDialog(); if (!configuration.isReceiver) { status('Conexión guardada. Elige qué transmitir.'); return; } }
     await initialize();
   } catch (error) { status(error.message, true); }
 };
+$('picker-connection').onclick = openConnectionDialog;
+$('connection-dialog-close').onclick = closeConnectionDialog;
+connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
+// Clic en el fondo oscuro del modal: se cierra.
+connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
+// Clima (menú Configuración): clave de Meteored y consultas usadas. La clave solo se envía al
+// proceso principal, que la cifra; nunca vuelve a esta ventana.
+const weatherDialog = $('weather-dialog');
+function renderWeatherSettings(info, message = '') {
+  const usage = info?.usage ? `Consultas en las últimas 24 h: ${info.usage.used} de ${info.usage.budget}.` : '';
+  const last = info?.last?.ok ? `Ahora: ${info.last.temperature}° ${info.last.text.toLowerCase()} en ${info.last.city} (${info.last.provider}).` : '';
+  const state = message || (info?.configured
+    ? (info.error ? 'Clave guardada, pero Meteored respondió: ' + info.error : 'Clave guardada en este equipo.')
+    : 'Sin clave: el clima viene de Open-Meteo.');
+  $('weather-state').textContent = [state, last, info?.configured ? usage : ''].filter(Boolean).join(' ');
+  $('weather-state').classList.toggle('is-error', !!(info?.configured && info.error));
+  $('weather-clear').hidden = !info?.configured;
+  if (info?.usage) {
+    $('weather-machines').value = String(info.usage.machines || 1);
+    $('weather-plan').textContent = `Este equipo: hasta ${info.usage.budget} consultas al día, pronóstico renovado cada ${info.usage.refreshMinutes} minutos. Lugares este mes: ${info.usage.places} de ${info.usage.placesLimit}.`;
+  }
+  $('weather-save').textContent = info?.configured ? 'Reemplazar clave' : 'Guardar clave';
+}
+async function openWeather() {
+  if (weatherDialog.open) return;
+  $('weather-key').value = '';
+  renderWeatherSettings(null, 'Cargando…');
+  weatherDialog.showModal();
+  $('weather-key').focus();
+  try { renderWeatherSettings(await api.weatherSettings()); } catch (error) { renderWeatherSettings(null, error.message); }
+}
+function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear', 'weather-machines']) $(id).disabled = value; }
+$('weather-machines').onchange = async () => {
+  try { renderWeatherSettings(await api.setWeatherMachines(Number($('weather-machines').value))); } catch (error) { renderWeatherSettings(null, error.message); }
+};
+$('weather-form').onsubmit = async event => {
+  event.preventDefault();
+  const key = $('weather-key').value.trim();
+  if (!key) { $('weather-key').focus(); return; }
+  setWeatherBusy(true); renderWeatherSettings(null, 'Probando la clave con Meteored…');
+  try { const info = await api.saveWeatherKey(key); $('weather-key').value = ''; renderWeatherSettings(info); }
+  catch (error) { renderWeatherSettings(null, error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
+  finally { setWeatherBusy(false); }
+};
+$('weather-clear').onclick = async () => {
+  setWeatherBusy(true);
+  try { renderWeatherSettings(await api.clearWeatherKey()); } catch (error) { renderWeatherSettings(null, error.message); }
+  finally { setWeatherBusy(false); }
+};
+$('weather-credit').onclick = () => { void api.openMeteored(); };
+$('weather-dialog-close').onclick = () => weatherDialog.close();
+weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('settings-button').focus(); });
+weatherDialog.addEventListener('click', event => { if (event.target === weatherDialog) weatherDialog.close(); });
+// Ayuda del selector (botón ?): explica cada tipo de contenido, el audio y los botones; resalta
+// el tipo elegido en las pestañas.
+const helpDialog = $('help-dialog');
+function openHelp() {
+  if (helpDialog.open) return;
+  for (const item of helpDialog.querySelectorAll('[data-help]')) item.classList.toggle('is-current', item.dataset.help === sourceKind);
+  helpDialog.showModal();
+  helpDialog.querySelector('.is-current')?.scrollIntoView({ block: 'nearest' });
+  $('help-dialog-close').focus();
+}
+$('picker-help').onclick = openHelp;
+$('help-dialog-close').onclick = () => helpDialog.close();
+helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-help').focus(); });
+helpDialog.addEventListener('click', event => { if (event.target === helpDialog) helpDialog.close(); });
 function renderSources(keepId = null) {
   selectedContent = null;
   $('start-selected').disabled = true;
@@ -721,13 +814,15 @@ function renderSources(keepId = null) {
   $('stop-picker').hidden = !changingSource;
   $('start-selected').textContent = changingSource ? 'Cambiar a esta selección' : 'Transmitir selección';
   $('picker-title').textContent = changingSource ? 'Elige el nuevo contenido' : '¿Qué vamos a transmitir?';
+  $('picker-connection').hidden = changingSource;
   $('display-settings').hidden = sourceKind !== 'extended';
   const help = {
     screen: 'Se verá toda la pantalla seleccionada, incluidas las notificaciones.',
     window: 'Se comparte una ventana. Para una pestaña de Chrome o Edge, sepárala en una ventana propia y selecciónala aquí. Las ventanas minimizadas se restauran automáticamente al confirmar para poder transmitir su imagen.',
     extended: 'Solo aparecen pantallas secundarias que Windows ya reconoce. Crear una segunda pantalla sin monitor requiere un controlador de pantalla virtual, que esta app no incluye. Usa una ventana para compartir solo tu contenido.'
   };
-  $('source-help').textContent = help[sourceKind];
+  // La explicación completa está en la ayuda (?); aquí queda como texto de apoyo de la pestaña.
+  for (const button of document.querySelectorAll('[data-kind]')) button.title = help[button.dataset.kind];
   for (const button of document.querySelectorAll('[data-kind]')) button.setAttribute('aria-pressed', String(button.dataset.kind === sourceKind));
   const list = availableSources.filter(source => sourceKind === 'extended' ? source.type === 'screen' && !source.isPrimary : source.type === sourceKind);
   for (const source of list) { const card = addSource(source); if (keepId && source.id === keepId) card.click(); }
@@ -756,7 +851,7 @@ async function refreshSources() {
   renderSources();
   const cached = availableSources.length > 0;
   $('source-list').setAttribute('aria-busy','true');
-  $('refresh-sources').disabled = true;
+  $('refresh-sources').disabled = true; $('refresh-sources').classList.add('is-loading');
   if (!cached) $('selected-label').textContent = 'Buscando pantallas y ventanas…';
   try {
     const sources = await api.sources();
@@ -765,13 +860,13 @@ async function refreshSources() {
     availableSources = sources; renderSources(keepId);
   } catch (error) { if (request === sourceLoadId && epoch === generation) status(error.message, true); }
   finally {
-    if (request === sourceLoadId && epoch === generation) { $('source-list').setAttribute('aria-busy','false'); $('refresh-sources').disabled = busy; }
+    if (request === sourceLoadId && epoch === generation) { $('source-list').setAttribute('aria-busy','false'); $('refresh-sources').disabled = busy; $('refresh-sources').classList.remove('is-loading'); }
   }
 }
 $('choose-send').onclick = async () => {
   if (busy || !configuration || configuration.isReceiver) return;
   $('audio-choice').hidden = false;
-  sourceKind = 'screen'; show('picker'); status('Nada se transmite hasta que confirmes la selección.');
+  sourceKind = 'window'; show('picker'); status('Nada se transmite hasta que confirmes la selección.');
   await refreshSources();
 };
 for (const button of document.querySelectorAll('[data-kind]')) button.onclick = () => { sourceKind = button.dataset.kind; renderSources(); };

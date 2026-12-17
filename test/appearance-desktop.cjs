@@ -53,7 +53,8 @@ const root = path.resolve(__dirname, '..');
     // Conexión abre la configuración de la conexión remota.
     await page.click('#menu-connection');
     await page.waitForSelector('#settings-form:visible');
-    assert.equal(await page.textContent('#settings-title'), 'Conexión');
+    assert.equal(await page.isHidden('#settings-title'), true, 'Sin título «Conexión»');
+    assert.equal(await page.evaluate(() => !!(document.getElementById('settings-form').compareDocumentPosition(document.querySelector('#settings .connection-info')) & Node.DOCUMENT_POSITION_FOLLOWING)), true, 'Estado del receptor al final');
     assert.equal(await page.inputValue('#receiver-ip'), '192.168.130.14');
     await page.screenshot({ path: path.join(shots, 'conexion-claro.png') });
     await page.click('#settings-cancel'); await page.waitForSelector('#home:visible');
