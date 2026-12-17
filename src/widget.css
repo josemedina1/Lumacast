@@ -180,3 +180,30 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .robo .r-sprout{transform-box:view-box;transform-origin:20px 11px;animation:r-sway 3.6s ease-in-out infinite}
 .dragging .robo .r-sprout{animation:r-sway .3s ease-in-out infinite}
 @keyframes r-sway{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+/* ---- Arrastre: círculo con el avatar ----
+   Mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo que sigue al
+   cursor. Se estira en la dirección del movimiento y se ilumina cerca del borde superior. */
+.stage.dragging{display:grid;place-items:center;position:absolute;inset:0;width:auto;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.stage.dragging .bubbles,.stage.dragging .dock-end,.stage.dragging .bar>:not(.logo){display:none!important}
+.stage.dragging .bar{position:relative;inset:auto;order:0;flex:none;display:grid;place-items:center;width:60px;height:60px;padding:0;border-radius:50%;
+  background:radial-gradient(circle at 50% 35%,var(--glass-hover),var(--glass));border:1px solid var(--edge);
+  box-shadow:0 10px 24px #00000080,0 0 0 3px #5cc2ff2e;cursor:grabbing;
+  transform:rotate(var(--stretch-angle,0rad)) scale(var(--stretch,1),var(--squash,1)) rotate(calc(-1 * var(--stretch-angle,0rad)));
+  transition:transform .12s ease-out,box-shadow .2s ease;animation:orb-in .28s cubic-bezier(.34,1.56,.64,1)}
+.stage.dragging .bar:hover{background:radial-gradient(circle at 50% 35%,var(--glass-hover),var(--glass))}
+.stage.dragging .logo{width:50px;height:50px;box-shadow:0 0 0 1px #3fe0ff59,inset 0 0 10px #3fe0ff33}
+.stage.dragging .logo svg{width:46px;height:46px}
+.stage.dragging .bar::before{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid #3fc4ff;opacity:0;transform:scale(.9);transition:opacity .2s,transform .2s;pointer-events:none}
+/* En la zona superior: anillo que late y el avatar mira hacia arriba */
+.stage.dragging.near-top .bar{box-shadow:0 10px 24px #00000080,0 0 22px #3fc4ffb3}
+.stage.dragging.near-top .bar::before{opacity:1;transform:none;animation:orb-ring 1s ease-out infinite}
+.stage.dragging.near-top .logo .peng-tilt{translate:0 -2px}
+.stage.dragging .dock-hint{display:none}
+@keyframes orb-in{from{transform:scale(.6);opacity:.4}to{transform:none;opacity:1}}
+@keyframes orb-ring{0%{transform:scale(.92);opacity:1}100%{transform:scale(1.12);opacity:0}}
+/* Al minimizar LumaCast la barra emerge desde el avatar */
+.emerge .bar,.emerge.docked{animation:emerge-in .55s cubic-bezier(.34,1.56,.64,1) both}
+.emerge .logo{animation:wp-land .7s cubic-bezier(.34,1.56,.64,1) .15s both}
+.emerge.docked .bar{animation:none}
+@keyframes emerge-in{0%{opacity:0;transform:translateY(10px) scale(.7);clip-path:circle(18px at 24px 50%)}60%{opacity:1}100%{opacity:1;transform:none;clip-path:circle(150% at 24px 50%)}}
+@media(prefers-reduced-motion:reduce){.stage.dragging .bar,.stage.dragging.near-top .bar::before,.emerge .bar,.emerge.docked,.emerge .logo{animation:none!important}}

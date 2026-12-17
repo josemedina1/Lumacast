@@ -4,7 +4,7 @@ const Module = require('node:module');
 // floating-widget.js requiere electron; para probar la posición basta un sustituto mínimo.
 const original = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original.call(this, request, ...rest); };
-const { widgetBounds, nearTop, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
+const { widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
 Module._load = original;
 const { networkRate, describeWeather } = require('../src/widget-services');
 
@@ -58,4 +58,18 @@ test('junto al borde superior la barra se fija como menú horizontal', () => {
   const second = { bounds: { x: -1280, y: -200, width: 1280, height: 1024 }, workArea: { x: -1280, y: -200, width: 1280, height: 984 } };
   assert.equal(nearTop({ x: -900, y: -190 }, second), true);
   assert.equal(widgetBounds(second, false, { x: -900, y: -190 }, true).y, -198);
+});
+
+test('círculo de arrastre: sigue al cursor y al soltarlo arriba fija el menú centrado ahí', () => {
+  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
+  assert.deepEqual(orbBounds({ x: 500, y: 500 }, display), { x: 500 - ORB_SIZE / 2, y: 500 - ORB_SIZE / 2, width: ORB_SIZE, height: ORB_SIZE });
+  assert.deepEqual(orbBounds({ x: 2, y: 2 }, display), { x: 0, y: 0, width: ORB_SIZE, height: ORB_SIZE }, 'No sale de la pantalla');
+  // Arriba: menú centrado en el punto donde se soltó; en los extremos queda pegado al borde.
+  const middle = dropAt({ x: 960, y: 20 }, display);
+  assert.equal(middle.docked, true);
+  assert.equal(widgetBounds(display, false, middle.bar, true).x, 960 - DOCK_WIDTH / 2);
+  assert.equal(widgetBounds(display, false, dropAt({ x: 1910, y: 10 }, display).bar, true).x, 1920 - DOCK_WIDTH, 'Extremo derecho');
+  assert.equal(widgetBounds(display, false, dropAt({ x: 5, y: 10 }, display).bar, true).x, 0, 'Extremo izquierdo');
+  // En otro lugar: barra compacta con el avatar donde estaba el círculo.
+  assert.deepEqual(dropAt({ x: 700, y: 600 }, display), { docked: false, bar: { x: 700 - 24, y: 600 - BAR_HEIGHT / 2 } });
 });

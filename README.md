@@ -1,8 +1,19 @@
-# LumaCast 0.18.1
+# LumaCast 0.19.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Selector de transmisión ordenado: título con una tuerca a la derecha, pestañas con íconos (App o ventana primero y abierta por defecto, luego Pantalla completa y Segunda pantalla) y un botón de refrescar con ícono al costado, vistas previas más grandes y una barra inferior que separa la elección y el audio (izquierda) de los botones (derecha, con «Transmitir selección» al final).
+- La tuerca abre un modal con la configuración de la conexión (rol, IP del receptor, calidad e inicio con Windows). Al guardar sigues en el selector; si cambias el equipo a receptor, pasa a la pantalla del receptor. Se cierra con Cancelar, la X, Escape o un clic fuera.
+- Configuración · Conexión remota sin el título «Conexión»: los campos se agrupan en tarjetas (rol como dos opciones grandes, IP con su ayuda, calidad e inicio con Windows), los botones quedan a la derecha y el cuadro «Receptor configurado · Conexión directa» pasa al final de la página.
+- Botón «?» junto a la tuerca: abre una ayuda con lo que se comparte en cada pestaña (resalta la elegida), el audio del equipo y consejos. Esa información ya no ocupa espacio en el selector.
+- Brote ya no tiene orejas, en el inicio, en el editor y en la barra flotante.
+- Barra flotante: al mantener el clic y moverla se vuelve un círculo con el avatar que sigue al cursor, se inclina y se estira con el movimiento. Al soltarla en la parte superior se despliega el menú horizontal centrado donde se soltó (se puede volver a arrastrar a cualquier punto del borde, incluidos los extremos); en otro lugar vuelve a ser la barra.
+- Corregido: con el escalado de Windows (125 %, 150 %) la barra se alargaba sola al moverla. Ahora mantiene su tamaño.
+- La barra flotante emerge con una animación al minimizar LumaCast y se vuelve a crear sola si su vista deja de responder, para que no quede invisible.
+
+## Cambios de 0.18.1
 
 - El lápiz para editar el avatar aparece solo al pasar el mouse sobre el círculo, con una pequeña animación y un brillo cian en el borde. Con el teclado (Tab) y mientras el editor está abierto también se muestra.
 

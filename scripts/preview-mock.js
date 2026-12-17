@@ -4,7 +4,8 @@
   if (window.tsg) return;
   const params = new URLSearchParams(location.search);
   const KEY = 'lumacast-preview-settings';
-  const version = '0.14.1 · vista web';
+  const installed = '__VERSION__';
+  const version = installed + ' · vista web';
   const listeners = [];
   const emit = message => listeners.forEach(callback => callback(message));
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -58,7 +59,7 @@
     updateCheck: async () => {
       await wait(400);
       if (params.get('actualizacion') !== '1') return { available: false, current: version };
-      return { available: true, current: '0.14.1', latest: '0.15.0', size: 112487248, notes: 'Versión simulada para revisar el modal de actualización.' };
+      return { available: true, current: installed, latest: installed.replace(/\d+$/, n => String(Number(n) + 1)), size: 112487248, notes: 'Versión simulada para revisar el modal de actualización.' };
     },
     updateInstall: async () => {
       const total = 112487248;

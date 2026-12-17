@@ -147,6 +147,10 @@ async function waitFor(check, label, timeout = 8000) {
       cursor(area.x + 200, area.y + area.height - 120);
       await pressAndDrag();
       await waitFor(() => stageHas('dragging'), 'arrastre iniciado');
+      // Al arrastrar se vuelve un círculo con el avatar: sin red ni clima, ventana cuadrada pequeña.
+      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 76) && near((await widgetInfo(app)).bounds.height, 76), 'círculo de arrastre');
+      assert.equal(await widget.evaluate(() => getComputedStyle(document.getElementById('bar')).borderRadius), '50%', 'Círculo');
+      assert.equal(await widget.isVisible('#net-ping'), false, 'Solo el avatar en el círculo');
       // Pingüino animado al moverlo: ojos emocionados, aletas en movimiento e inclinación según la dirección.
       assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.eyes-excited')).display), 'inline');
       assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.eyes-happy')).display), 'none');
@@ -155,21 +159,27 @@ async function waitFor(check, label, timeout = 8000) {
       for (let i = 1; i <= 8; i++) {
         cursor(area.x + 200 + i * 60, area.y + area.height - 140);
         await widget.waitForTimeout(45);
-        maxTilt = Math.max(maxTilt, Math.abs(parseFloat(await widget.evaluate(() => document.getElementById('logo').style.getPropertyValue('--tilt')) || 0)));
+        maxTilt = Math.max(maxTilt, Math.abs(parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--tilt')) || 0)));
       }
       assert.ok(maxTilt >= 4, 'Se inclina al moverlo: ' + maxTilt);
+      // Con escalado de Windows (125 %, 150 %) mover la ventana no debe agrandarla.
+      const after = (await widgetInfo(app)).bounds;
+      assert.ok(near(after.width, 76) && near(after.height, 76), 'El círculo no crece al moverlo ' + JSON.stringify(after));
+      assert.ok(parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--stretch'))) > 1, 'El círculo se estira con el movimiento');
       await widget.screenshot({ path: path.join(artifacts, 'pinguino-arrastre.png') });
       cursor(Math.round(area.x + area.width / 2), Math.round(area.y + area.height / 2));
       await widget.waitForTimeout(250);
       const moved = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/widget.html')); const p = screen.getCursorScreenPoint(); const [x, y] = w.getPosition(); return { x, y, cx: p.x, cy: p.y }; });
-      assert.ok(Math.abs(moved.x - (moved.cx - 20)) <= 2 && Math.abs(moved.y - (moved.cy - 22)) <= 2, 'Sigue al cursor ' + JSON.stringify(moved));
+      assert.ok(Math.abs(moved.x - (moved.cx - 38)) <= 2 && Math.abs(moved.y - (moved.cy - 38)) <= 2, 'El círculo sigue al cursor, centrado ' + JSON.stringify(moved));
       // Cerca del borde superior (sin tocarlo): queda en pantalla y las burbujas se abren hacia abajo.
       cursor(area.x + 300, area.y + 22 + 90);
       await widget.waitForTimeout(250);
       await release();
       await waitFor(async () => !(await stageHas('dragging')), 'arrastre terminado');
       assert.equal(await stageHas('docked'), false, 'No se fija lejos del borde');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 360), 'vuelve a ser la barra al soltar');
       const end = (await widgetInfo(app)).bounds;
+      assert.ok(near(end.x, area.x + 300 - 24) && near(end.y, area.y + 112 - 22), 'La barra queda con el avatar donde se soltó ' + JSON.stringify(end));
       const file = JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8'));
       assert.deepEqual(file, { x: end.x, y: end.y, docked: false }, 'Posición recordada');
       await widget.waitForTimeout(500);
@@ -187,10 +197,14 @@ async function waitFor(check, label, timeout = 8000) {
       await waitFor(() => stageHas('dragging'), 'arrastre hacia arriba');
       cursor(area.x + 260, (await widgetInfo(app)).display.y + 5);
       await waitFor(() => stageHas('near-top'), 'aviso de borde superior');
-      assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.dock-hint')).opacity) !== '0', true);
+      await widget.waitForTimeout(250);
+      assert.equal(await widget.evaluate(() => getComputedStyle(document.getElementById('bar'), '::before').animationName), 'orb-ring', 'Anillo latiendo en la zona superior');
+      await widget.screenshot({ path: path.join(artifacts, 'circulo-arriba.png') });
       await release();
       await waitFor(() => stageHas('docked'), 'menú fijado arriba');
       const dock = await widgetInfo(app);
+      const expectedX = Math.max(dock.display.x, Math.min(area.x + 260 - dock.bounds.width / 2, dock.display.x + dock.display.width - dock.bounds.width));
+      assert.ok(near(dock.bounds.x, expectedX), 'Menú centrado donde se soltó ' + dock.bounds.x + ' ~ ' + expectedX);
       assert.ok(near(dock.bounds.height, 60), 'Alto del menú ' + dock.bounds.height);
       assert.ok(dock.bounds.width === 960 || dock.bounds.width === 600, 'Ancho del menú ' + dock.bounds.width);
       assert.ok(near(dock.bounds.y, dock.display.y + 2), 'Pegado al borde superior');
@@ -225,17 +239,34 @@ async function waitFor(check, label, timeout = 8000) {
       await page.click('#window-minimize');
       await waitFor(async () => (await widgetInfo(app))?.visible, 'menú horizontal de nuevo');
       assert.ok(near((await widgetInfo(app)).bounds.height, 60), 'Vuelve fijado arriba');
-      // Arrastrar desde el menú fijado: vuelve a ser la barra compacta.
+      // Mover el menú fijado por el borde superior: al otro extremo y luego al centro.
+      const display = (await widgetInfo(app)).display;
+      for (const [label, targetX, check] of [
+        ['extremo derecho', display.x + display.width - 6, b => near(b.x + b.width, display.x + display.width)],
+        ['extremo izquierdo', display.x + 6, b => near(b.x, display.x)],
+        ['centro', display.x + Math.round(display.width / 2), b => near(b.x + b.width / 2, display.x + display.width / 2)]
+      ]) {
+        await widget.waitForTimeout(400);
+        await pressAndDrag();
+        await waitFor(async () => near((await widgetInfo(app)).bounds.width, 76), 'círculo desde el menú fijado');
+        cursor(targetX, display.y + 20);
+        await widget.waitForTimeout(250);
+        await release();
+        await waitFor(async () => (await stageHas('docked')) && near((await widgetInfo(app)).bounds.height, 60), 'fijado en ' + label);
+        assert.ok(check((await widgetInfo(app)).bounds), 'Menú en ' + label + ' ' + JSON.stringify((await widgetInfo(app)).bounds));
+      }
+      await widget.screenshot({ path: path.join(artifacts, 'menu-horizontal-centro.png') });
+      // Arrastrar desde el menú fijado hacia abajo: vuelve a ser la barra compacta.
       await widget.waitForTimeout(400);
       await pressAndDrag();
-      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 44), 'barra compacta al despegarla');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 76), 'círculo al despegarla');
       cursor(area.x + 400, area.y + area.height - 200);
       await widget.waitForTimeout(250);
       await release();
       await waitFor(async () => !(await stageHas('docked')) && !(await stageHas('dragging')), 'despegada');
       assert.ok(near((await widgetInfo(app)).bounds.width, 360));
     } finally { cursor(saved[0], saved[1]); }
-    console.log('OK barra flotante (X, doble clic, pingüino animado al arrastrar, avatar sincronizado, arrastre recordado, burbujas hacia abajo, menú horizontal arriba con puntos y Editar): aparece al minimizar sobre la barra de tareas, red y clima en vivo, burbujas animadas, tema sincronizado, Escape, Menú y Transmitir abren LumaCast.');
+    console.log('OK barra flotante (X, doble clic, círculo con el avatar al arrastrar, menú arriba centrado donde se suelta y movible a ambos extremos, avatar sincronizado, arrastre recordado, burbujas hacia abajo, menú horizontal arriba con puntos y Editar): aparece al minimizar sobre la barra de tareas, red y clima en vivo, burbujas animadas, tema sincronizado, Escape, Menú y Transmitir abren LumaCast.');
   } finally {
     await app?.close().catch(() => {});
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});

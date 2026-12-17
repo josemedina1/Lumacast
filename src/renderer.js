@@ -76,6 +76,7 @@ function show(id) {
   document.body.classList.toggle('waiting', id === 'receiver');
   document.body.classList.toggle('presenting', id === 'view');
   document.body.classList.toggle('on-home', id === 'home');
+  if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
   for (const section of ['home', 'receiver', 'view', 'settings', 'picker']) $(section).hidden = section !== id;
 }
 function setBusy(value) {
@@ -633,15 +634,36 @@ let changingSource = false;
 let sourceKind = 'screen';
 let availableSources = [];
 let sourceLoadId = 0;
-function openSettings() {
-  if (!configuration) return;
-  if (stream || peer || liveReceiver || busy) { status('Detén la transmisión antes de cambiar la configuración.', true); return; }
-  clearTimeout(receiverRetryTimer);
+// Campos de conexión: un solo formulario que se muestra en Configuración o dentro del modal
+// que abre la tuerca del selector de transmisión.
+const connectionDialog = $('connection-dialog');
+function fillConnectionForm() {
   document.querySelector('input[name="role"][value="' + (configuration.role || configuration.suggestedRole || 'sender') + '"]').checked = true;
   $('receiver-ip').value = configuration.receiverHost;
   $('quality').value = configuration.quality || 'balanced';
   $('auto-start').checked = configuration.autoStartReceiver !== false;
-  $('settings-title').textContent = configuration.needsSetup ? 'Configura este equipo una sola vez.' : 'Conexión';
+}
+function formInDialog() { return connectionDialog.contains($('settings-form')); }
+function openConnectionDialog() {
+  if (!configuration || busy || changingSource || connectionDialog.open) return;
+  fillConnectionForm();
+  $('connection-dialog-body').append($('settings-form'));
+  $('save-settings').textContent = 'Guardar'; $('settings-cancel').textContent = 'Cancelar'; $('settings-cancel').hidden = false;
+  connectionDialog.showModal();
+  $('receiver-ip').focus();
+}
+function closeConnectionDialog() { if (connectionDialog.open) connectionDialog.close(); }
+function openSettings() {
+  if (!configuration) return;
+  if (stream || peer || liveReceiver || busy) { status('Detén la transmisión antes de cambiar la configuración.', true); return; }
+  clearTimeout(receiverRetryTimer);
+  closeConnectionDialog();
+  $('settings-home').append($('settings-form'));
+  $('save-settings').textContent = 'Guardar y continuar'; $('settings-cancel').textContent = 'Volver';
+  fillConnectionForm();
+  // Solo la primera configuración lleva título; después basta la sección «Conexión remota».
+  $('settings-title').textContent = 'Configura este equipo una sola vez.';
+  $('settings-title').hidden = !configuration.needsSetup;
   $('settings-cancel').hidden = !!configuration.needsSetup;
   updateStartupNotice();
   show('settings'); status('Selecciona el rol de este equipo y la IP del receptor.');
@@ -705,14 +727,36 @@ document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && 
 window.addEventListener('resize', () => closeMenu());
 window.addEventListener('blur', () => closeMenu());
 renderTheme(LumaTheme.get());
-$('settings-cancel').onclick = () => { void initialize(); };
+$('settings-cancel').onclick = () => { if (formInDialog()) closeConnectionDialog(); else void initialize(); };
 $('settings-form').onsubmit = async event => {
   event.preventDefault();
   try {
+    const fromDialog = formInDialog();
     configuration = await api.saveConfiguration({ role: document.querySelector('input[name="role"]:checked').value, receiverHost: $('receiver-ip').value.trim(), quality: $('quality').value, autoStartReceiver: $('auto-start').checked });
+    // Desde el selector: si el equipo sigue como emisor, se queda en el selector.
+    if (fromDialog) { closeConnectionDialog(); if (!configuration.isReceiver) { status('Conexión guardada. Elige qué transmitir.'); return; } }
     await initialize();
   } catch (error) { status(error.message, true); }
 };
+$('picker-connection').onclick = openConnectionDialog;
+$('connection-dialog-close').onclick = closeConnectionDialog;
+connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
+// Clic en el fondo oscuro del modal: se cierra.
+connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
+// Ayuda del selector (botón ?): explica cada tipo de contenido, el audio y los botones; resalta
+// el tipo elegido en las pestañas.
+const helpDialog = $('help-dialog');
+function openHelp() {
+  if (helpDialog.open) return;
+  for (const item of helpDialog.querySelectorAll('[data-help]')) item.classList.toggle('is-current', item.dataset.help === sourceKind);
+  helpDialog.showModal();
+  helpDialog.querySelector('.is-current')?.scrollIntoView({ block: 'nearest' });
+  $('help-dialog-close').focus();
+}
+$('picker-help').onclick = openHelp;
+$('help-dialog-close').onclick = () => helpDialog.close();
+helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-help').focus(); });
+helpDialog.addEventListener('click', event => { if (event.target === helpDialog) helpDialog.close(); });
 function renderSources(keepId = null) {
   selectedContent = null;
   $('start-selected').disabled = true;
@@ -721,13 +765,15 @@ function renderSources(keepId = null) {
   $('stop-picker').hidden = !changingSource;
   $('start-selected').textContent = changingSource ? 'Cambiar a esta selección' : 'Transmitir selección';
   $('picker-title').textContent = changingSource ? 'Elige el nuevo contenido' : '¿Qué vamos a transmitir?';
+  $('picker-connection').hidden = changingSource;
   $('display-settings').hidden = sourceKind !== 'extended';
   const help = {
     screen: 'Se verá toda la pantalla seleccionada, incluidas las notificaciones.',
     window: 'Se comparte una ventana. Para una pestaña de Chrome o Edge, sepárala en una ventana propia y selecciónala aquí. Las ventanas minimizadas se restauran automáticamente al confirmar para poder transmitir su imagen.',
     extended: 'Solo aparecen pantallas secundarias que Windows ya reconoce. Crear una segunda pantalla sin monitor requiere un controlador de pantalla virtual, que esta app no incluye. Usa una ventana para compartir solo tu contenido.'
   };
-  $('source-help').textContent = help[sourceKind];
+  // La explicación completa está en la ayuda (?); aquí queda como texto de apoyo de la pestaña.
+  for (const button of document.querySelectorAll('[data-kind]')) button.title = help[button.dataset.kind];
   for (const button of document.querySelectorAll('[data-kind]')) button.setAttribute('aria-pressed', String(button.dataset.kind === sourceKind));
   const list = availableSources.filter(source => sourceKind === 'extended' ? source.type === 'screen' && !source.isPrimary : source.type === sourceKind);
   for (const source of list) { const card = addSource(source); if (keepId && source.id === keepId) card.click(); }
@@ -756,7 +802,7 @@ async function refreshSources() {
   renderSources();
   const cached = availableSources.length > 0;
   $('source-list').setAttribute('aria-busy','true');
-  $('refresh-sources').disabled = true;
+  $('refresh-sources').disabled = true; $('refresh-sources').classList.add('is-loading');
   if (!cached) $('selected-label').textContent = 'Buscando pantallas y ventanas…';
   try {
     const sources = await api.sources();
@@ -765,13 +811,13 @@ async function refreshSources() {
     availableSources = sources; renderSources(keepId);
   } catch (error) { if (request === sourceLoadId && epoch === generation) status(error.message, true); }
   finally {
-    if (request === sourceLoadId && epoch === generation) { $('source-list').setAttribute('aria-busy','false'); $('refresh-sources').disabled = busy; }
+    if (request === sourceLoadId && epoch === generation) { $('source-list').setAttribute('aria-busy','false'); $('refresh-sources').disabled = busy; $('refresh-sources').classList.remove('is-loading'); }
   }
 }
 $('choose-send').onclick = async () => {
   if (busy || !configuration || configuration.isReceiver) return;
   $('audio-choice').hidden = false;
-  sourceKind = 'screen'; show('picker'); status('Nada se transmite hasta que confirmes la selección.');
+  sourceKind = 'window'; show('picker'); status('Nada se transmite hasta que confirmes la selección.');
   await refreshSources();
 };
 for (const button of document.querySelectorAll('[data-kind]')) button.onclick = () => { sourceKind = button.dataset.kind; renderSources(); };

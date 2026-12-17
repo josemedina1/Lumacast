@@ -6,7 +6,7 @@ const tools = [...bubbles.querySelectorAll('.bubble')];
 const dockEnd = $('dock-end'), logo = $('logo');
 const HINT = 'Clic: herramientas · Doble clic: abrir LumaCast · Mantén y arrastra para mover';
 let open = false, busy = false, docked = false, editing = false, state = { role: 'sender', sending: false, update: null };
-const DOCK_HINT = 'Menú fijado arriba · Arrastra el pingüino para soltarlo · Doble clic: abrir LumaCast';
+const DOCK_HINT = 'Menú fijado arriba · Arrástralo para moverlo por el borde o soltarlo en otro lugar · Doble clic: abrir LumaCast';
 
 function speed(value) { return !Number.isFinite(value) ? '--' : value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toFixed(2); }
 function renderNetwork(net) {
@@ -76,15 +76,28 @@ function setEditing(value) {
   $('dock-edit-label').textContent = editing ? 'Listo' : 'Editar';
   $('tool-add').tabIndex = editing ? 0 : -1;
 }
-// Pingüino durante el arrastre: se inclina según la velocidad y avisa del borde superior.
+// Círculo durante el arrastre: el avatar se inclina con la velocidad, el círculo se estira en la
+// dirección del movimiento y se ilumina en la zona superior (al soltar se fija el menú arriba).
 function renderDrag(drag) {
-  const tilt = Math.max(-28, Math.min(28, (drag.vx || 0) * 1.6));
-  logo.style.setProperty('--tilt', tilt + 'deg');
+  const vx = drag.vx || 0, vy = drag.vy || 0;
+  const tilt = Math.max(-28, Math.min(28, vx * 1.6));
+  const stretch = Math.min(0.22, Math.hypot(vx, vy) / 120);
+  stage.style.setProperty('--tilt', tilt + 'deg');
+  stage.style.setProperty('--stretch-angle', Math.atan2(vy, vx) + 'rad');
+  stage.style.setProperty('--stretch', String(1 + stretch));
+  stage.style.setProperty('--squash', String(1 - stretch * 0.6));
   stage.classList.toggle('near-top', !!drag.nearTop);
 }
+function resetDrag() {
+  stage.classList.remove('dragging', 'near-top');
+  for (const name of ['--tilt', '--stretch-angle', '--stretch', '--squash']) stage.style.removeProperty(name);
+}
+// Entrada al minimizar LumaCast: la barra emerge desde el avatar.
+function emerge() { stage.classList.remove('emerge'); void stage.offsetWidth; stage.classList.add('emerge'); setTimeout(() => stage.classList.remove('emerge'), 900); }
 function apply(data = {}) {
   if ('docked' in data) setDocked(data.docked);
-  if (data.drag) renderDrag(data.drag);
+  if (data.drag && dragging) renderDrag(data.drag);
+  if (data.emerge) emerge();
   if ('role' in data || 'sending' in data || 'update' in data) { state = { ...state, ...data }; renderTools(); }
   if (data.network) renderNetwork(data.network);
   if (data.weather) renderWeather(data.weather);
@@ -139,16 +152,15 @@ bar.addEventListener('pointerdown', event => {
 bar.addEventListener('pointermove', event => {
   if (!press || dragging || event.pointerId !== press.id) return;
   if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
-  dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed'); stage.classList.add('dragging');
-  void api.dragStart({ x: press.x, y: press.y });
+  dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed', 'emerge'); stage.classList.add('dragging');
+  void api.dragStart();
 });
 async function endPress(event) {
   if (!press || event.pointerId !== press.id) return;
   press = null;
   if (bar.hasPointerCapture(event.pointerId)) bar.releasePointerCapture(event.pointerId);
   if (!dragging) return;
-  dragging = false; suppressClick = true; stage.classList.remove('dragging', 'near-top');
-  logo.style.setProperty('--tilt', '0deg');
+  dragging = false; suppressClick = true; resetDrag();
   setTimeout(() => { suppressClick = false; }, 400);
   const result = await api.dragEnd();
   if (result) setDocked(result.docked);
@@ -158,6 +170,9 @@ async function endPress(event) {
 }
 bar.addEventListener('pointerup', event => { void endPress(event); });
 bar.addEventListener('pointercancel', event => { void endPress(event); });
+// Al volverse círculo la ventana cambia de tamaño y la barra puede perder la captura del puntero:
+// se escucha la soltada en todo el documento para que el arrastre nunca quede pegado al cursor.
+document.addEventListener('pointerup', event => { if (dragging) void endPress(event); });
 // Clic en la zona transparente sobre las burbujas: se cierra el menú.
 stage.addEventListener('click', event => { if (open && event.target === bubbles) void setOpen(false); });
 $('tool-cast').onclick = () => { void run(state.sending ? 'stop' : 'transmit'); };
