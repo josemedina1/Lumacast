@@ -98,6 +98,8 @@ function apply(data = {}) {
   if ('docked' in data) setDocked(data.docked);
   if (data.drag && dragging) renderDrag(data.drag);
   if (data.emerge) emerge();
+  // Fondo de la pantalla detrás de la barra: claro, oscuro o mixto (lo decide el proceso principal).
+  if (data.backdrop) stage.dataset.backdrop = data.backdrop;
   if ('role' in data || 'sending' in data || 'update' in data) { state = { ...state, ...data }; renderTools(); }
   if (data.network) renderNetwork(data.network);
   if (data.weather) renderWeather(data.weather);

@@ -104,7 +104,7 @@
 #home{grid-template-columns:minmax(0,1fr) minmax(260px,1.05fr);gap:14px clamp(18px,3vw,36px)}
 .home-hero{display:flex;align-items:center;gap:clamp(14px,2.4vw,30px);min-width:0;min-height:0}
 .home-hero .home-copy h1{font-size:clamp(24px,3vw,38px)}
-.lava-orb{--orb:clamp(84px,min(20vw,34vh),236px);flex:none;width:var(--orb);height:var(--orb);border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffffff 0 55%,#eef1f5 100%);box-shadow:0 18px 40px #0000004d,0 0 0 6px #ffffff0f,inset 0 -8px 22px #0b0d1014;overflow:hidden;display:grid;place-items:center}
+.lava-orb{--orb:clamp(76px,min(15vw,26vh),176px);flex:none;width:var(--orb);height:var(--orb);border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffffff 0 55%,#eef1f5 100%);box-shadow:0 18px 40px #0000004d,0 0 0 6px #ffffff0f,inset 0 -8px 22px #0b0d1014;overflow:hidden;display:grid;place-items:center}
 .lava-penguin{width:80%;height:80%;overflow:visible}
 .lava-penguin .lv{transform-box:fill-box;transform-origin:center;animation:lava-a 7s ease-in-out infinite}
 .lava-penguin .lv.b{animation-name:lava-b;animation-duration:8.5s}
@@ -232,7 +232,7 @@ body.on-home #status:not(.error){display:none}
 .avatar-title{margin:0;font-size:15px;font-weight:700}
 .avatar-sub{margin:4px 0 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .avatar-sub span{text-transform:none;letter-spacing:0;color:var(--text)}
-.avatar-characters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.avatar-characters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .avatar-choice{display:grid;justify-items:center;gap:5px;padding:9px 6px 7px;border-radius:11px;border:1.5px solid var(--line);background:#ffffff08;color:inherit;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .15s,background-color .15s,transform .15s}
 .avatar-choice:hover{background:#ffffff12;transform:translateY(-1px)}
 .avatar-choice[aria-checked=true]{border-color:#4fc3ff;background:#4fc3ff1a;box-shadow:0 0 0 3px #4fc3ff26}
@@ -364,3 +364,19 @@ body.on-home #status:not(.error){display:none}
 @media(max-height:600px){.head-actions{gap:6px}.source-row{gap:8px}.help-body{padding:6px 16px 14px;gap:8px}.help-item{padding:9px 12px}}
 @media(max-height:450px){.head-actions .icon-button,.source-row .icon-button{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){.refresh-button svg,.refresh-button.is-loading svg{transition:none;animation:none}}
+/* ---- Avatar Ónix: pingüino de lava negra, sobrio y ejecutivo ---- */
+.avatar-onyx{width:80%;height:80%;overflow:visible}
+.avatar-onyx .onyx-bob{animation:m-float 6s ease-in-out infinite;transform-origin:100px 120px;filter:drop-shadow(0 10px 14px #00000066)}
+.avatar-onyx .lv{transform-box:fill-box;transform-origin:center;animation:m-lava-a 13s ease-in-out infinite}
+.avatar-onyx .lv.b{animation-name:m-lava-b;animation-duration:15s}
+.avatar-onyx .lv.c{animation-name:m-lava-c;animation-duration:11s}
+.avatar-onyx .lv.d{animation-name:m-lava-d;animation-duration:17s}
+.avatar-onyx .o-eyes{animation:eye-glow 3.4s ease-in-out infinite}
+.avatar-onyx .o-eye{transform-box:fill-box;transform-origin:50% 50%;animation:smile-blink 7s ease-in-out infinite}
+.avatar-onyx .o-flipper-l{transform-box:fill-box;transform-origin:90% 10%;animation:m-flap 6s ease-in-out infinite}
+.avatar-onyx .o-flipper-r{transform-box:fill-box;transform-origin:10% 10%;animation:m-flap-r 6s ease-in-out infinite .3s}
+.avatar-onyx .o-led{animation:onyx-led 2.4s ease-in-out infinite}
+@keyframes onyx-led{0%,100%{opacity:1}50%{opacity:.35}}
+.lava-orb.avatar-pop .avatar-onyx{animation:avatar-pop .5s cubic-bezier(.34,1.56,.64,1)}
+:root[data-theme=light] .avatar-onyx .onyx-bob{filter:drop-shadow(0 8px 12px #0b1b2e40)}
+@media(prefers-reduced-motion:reduce){.avatar-onyx *{animation:none!important}}

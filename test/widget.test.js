@@ -4,14 +4,14 @@ const Module = require('node:module');
 // floating-widget.js requiere electron; para probar la posición basta un sustituto mínimo.
 const original = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original.call(this, request, ...rest); };
-const { widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
+const { widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
 Module._load = original;
 const { networkRate, describeWeather } = require('../src/widget-services');
 
 test('la barra queda dentro de la barra de tareas, en la esquina izquierda', () => {
   const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
   const bar = widgetBounds(display);
-  assert.deepEqual(bar, { x: 8, y: 1034, width: BAR_WIDTH, height: BAR_HEIGHT, flip: false });
+  assert.deepEqual(bar, { x: 8, y: 1032 + (48 - BAR_HEIGHT) / 2, width: BAR_WIDTH, height: BAR_HEIGHT, flip: false });
   const open = widgetBounds(display, true);
   assert.equal(open.height, EXPANDED_HEIGHT);
   assert.equal(open.y + open.height, bar.y + bar.height, 'Al expandirse crece hacia arriba sin mover la barra');
@@ -52,7 +52,7 @@ test('junto al borde superior la barra se fija como menú horizontal', () => {
   assert.equal(widgetBounds(display, true, { x: 1800, y: 0 }, true).x, 1920 - DOCK_WIDTH);
   assert.equal(widgetBounds(display, true, { x: 1800, y: 0 }, true).height, DOCK_HEIGHT);
   // Pantalla angosta: menú compacto con solo iconos.
-  const small = { bounds: { x: 0, y: 0, width: 1024, height: 768 }, workArea: { x: 0, y: 0, width: 1024, height: 728 } };
+  const small = { bounds: { x: 0, y: 0, width: 900, height: 600 }, workArea: { x: 0, y: 0, width: 900, height: 560 } };
   assert.equal(widgetBounds(small, false, { x: 0, y: 0 }, true).width, DOCK_COMPACT_WIDTH);
   // Segunda pantalla arriba a la izquierda (coordenadas negativas).
   const second = { bounds: { x: -1280, y: -200, width: 1280, height: 1024 }, workArea: { x: -1280, y: -200, width: 1280, height: 984 } };
@@ -71,5 +71,31 @@ test('círculo de arrastre: sigue al cursor y al soltarlo arriba fija el menú c
   assert.equal(widgetBounds(display, false, dropAt({ x: 1910, y: 10 }, display).bar, true).x, 1920 - DOCK_WIDTH, 'Extremo derecho');
   assert.equal(widgetBounds(display, false, dropAt({ x: 5, y: 10 }, display).bar, true).x, 0, 'Extremo izquierdo');
   // En otro lugar: barra compacta con el avatar donde estaba el círculo.
-  assert.deepEqual(dropAt({ x: 700, y: 600 }, display), { docked: false, bar: { x: 700 - 24, y: 600 - BAR_HEIGHT / 2 } });
+  assert.deepEqual(dropAt({ x: 700, y: 600 }, display), { docked: false, bar: { x: 700 - AVATAR_X, y: 600 - BAR_HEIGHT / 2 } });
+  // Soltada sobre la barra de tareas (incluso en el borde inferior): la barra queda completa dentro de ella.
+  for (const y of [1040, 1079]) assert.deepEqual(dropAt({ x: 700, y }, display).bar, { x: 700 - AVATAR_X, y: widgetBounds(display).y }, 'Abajo por completo con y=' + y);
+});
+
+test('fondo adaptativo: claro, oscuro o mixto según el brillo detrás de la barra', () => {
+  const { backdropStats, backdropMode } = (() => { const original2 = Module._load; Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original2.call(this, request, ...rest); }; try { return require('../src/floating-widget'); } finally { Module._load = original2; } })();
+  const fill = (b, g, r, n = 50) => Buffer.from(Array.from({ length: n }, () => [b, g, r, 255]).flat());
+  assert.equal(backdropMode(backdropStats(fill(245, 245, 245))), 'light', 'Blanco');
+  assert.equal(backdropMode(backdropStats(fill(20, 20, 24))), 'dark', 'Negro');
+  assert.equal(backdropMode(backdropStats(fill(128, 128, 128))), 'mixed', 'Gris medio');
+  assert.equal(backdropMode(backdropStats(Buffer.concat([fill(250, 250, 250, 25), fill(10, 10, 10, 25)]))), 'mixed', 'Con detalle (texto, imágenes)');
+  // Margen: cerca del límite se mantiene el modo actual para no parpadear.
+  assert.equal(backdropMode({ mean: 0.6, spread: 0.05 }, 'light'), 'light');
+  assert.equal(backdropMode({ mean: 0.6, spread: 0.05 }, 'mixed'), 'mixed');
+  assert.equal(backdropMode(null, 'dark'), 'dark');
+});
+
+test('comuna exacta desde la geocodificación inversa', () => {
+  const { placeName } = require('../src/widget-services');
+  const reverse = { city: 'Santiago', locality: 'Barrio Bellavista', principalSubdivision: 'Región Metropolitana', localityInfo: { administrative: [
+    { name: 'Chile', adminLevel: 2 }, { name: 'Región Metropolitana de Santiago', adminLevel: 4 }, { name: 'Provincia de Santiago', adminLevel: 6 }, { name: 'Providencia', adminLevel: 8 }, { name: 'Bellavista', adminLevel: 10 }
+  ] } };
+  assert.equal(placeName(reverse), 'Providencia');
+  assert.equal(placeName({ city: 'Santiago', locality: 'Ñuñoa' }), 'Ñuñoa');
+  assert.equal(placeName({ city: 'Valparaíso' }), 'Valparaíso');
+  assert.equal(placeName(null), '');
 });

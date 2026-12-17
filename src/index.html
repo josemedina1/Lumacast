@@ -12,7 +12,7 @@
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.19.0</span>
+    <span class="window-title">LumaCast · 0.20.0</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -92,6 +92,40 @@
               <ellipse class="st-rim" cx="100" cy="110" rx="61" ry="57" fill="none" stroke="#dcffe8" stroke-opacity=".4" stroke-width="1.5"/>
             </g>
           </svg>
+          <svg class="avatar-onyx is-onyx" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="o-body" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#4a505c"/><stop offset=".38" stop-color="#1c1f26"/><stop offset=".8" stop-color="#0a0b0e"/><stop offset="1" stop-color="#020203"/></radialGradient>
+              <radialGradient id="o-blob" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#2b2f38"/><stop offset=".55" stop-color="#07080a"/><stop offset="1" stop-color="#000"/></radialGradient>
+              <linearGradient id="o-flip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3039"/><stop offset="1" stop-color="#08090c"/></linearGradient>
+              <linearGradient id="o-beak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef1f5"/><stop offset=".5" stop-color="#a9b0bb"/><stop offset="1" stop-color="#5d6470"/></linearGradient>
+              <linearGradient id="o-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262a33"/><stop offset=".4" stop-color="#050608"/><stop offset="1" stop-color="#000"/></linearGradient>
+              <radialGradient id="o-gloss" cx="32%" cy="22%" r="42%"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <clipPath id="o-clip"><ellipse cx="100" cy="114" rx="64" ry="58"/></clipPath>
+              <filter id="o-goo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="6"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"/></filter>
+              <filter id="o-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="onyx-bob">
+              <path class="o-flipper o-flipper-l" d="M48 120Q26 134 22 160Q40 156 54 144Z" fill="url(#o-flip)"/>
+              <path class="o-flipper o-flipper-r" d="M152 120Q174 134 178 160Q160 156 146 144Z" fill="url(#o-flip)"/>
+              <path class="o-collar" d="M70 162Q100 178 130 162L136 186Q100 198 64 186Z" fill="#11141a"/>
+              <path d="M78 166L100 180L92 192L72 184Z M122 166L100 180L108 192L128 184Z" fill="#eef1f5"/>
+              <path class="o-tie f-a3" d="M96 180H104L108 197H92Z" fill="#2f7bff"/>
+              <ellipse cx="100" cy="114" rx="64" ry="58" fill="url(#o-body)"/>
+              <g clip-path="url(#o-clip)"><g class="o-lava" filter="url(#o-goo)"><circle class="lv a" cx="68" cy="94" r="22" fill="url(#o-blob)"/><circle class="lv b" cx="128" cy="86" r="20" fill="url(#o-blob)"/><circle class="lv c" cx="92" cy="146" r="28" fill="url(#o-blob)"/><circle class="lv d" cx="142" cy="140" r="22" fill="url(#o-blob)"/><circle class="lv b" cx="56" cy="140" r="16" fill="url(#o-blob)"/><circle class="lv a" cx="114" cy="116" r="15" fill="url(#o-blob)"/><circle class="lv c" cx="100" cy="62" r="13" fill="url(#o-blob)"/><circle class="lv d o-ember f-a2" cx="124" cy="158" r="8" fill="#33c6ff" opacity=".55"/></g></g>
+              <ellipse cx="100" cy="114" rx="64" ry="58" fill="url(#o-gloss)"/>
+              <ellipse class="st-a2 o-rim" cx="100" cy="114" rx="63" ry="57" fill="none" stroke="#33c6ff" stroke-opacity=".35" stroke-width="1.5"/>
+              <path class="o-visor" d="M48 100Q48 74 100 74Q152 74 152 100Q152 121 128 118Q100 115 72 118Q48 121 48 100Z" fill="url(#o-visor)"/>
+              <path class="st-a2" d="M50 100Q50 76 100 76Q150 76 150 100" fill="none" stroke="#33c6ff" stroke-opacity=".35" stroke-width="1.2"/>
+              <path d="M64 86Q82 80 100 80" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="3" stroke-linecap="round"/>
+              <g class="o-eyes st-a1" filter="url(#o-glow)" fill="none" stroke="#9ff3ff" stroke-width="6.5" stroke-linecap="round"><path class="o-eye" d="M68 101Q79 95 90 101"/><path class="o-eye" d="M110 101Q121 95 132 101"/></g>
+              <path class="o-beak" d="M88 120Q100 115 112 120Q105 132 100 133Q95 132 88 120Z" fill="url(#o-beak)"/>
+              <g class="o-earpiece">
+                <rect x="150" y="90" width="16" height="30" rx="8" fill="#0d0f13" stroke="#3a3f4a" stroke-width="1.5"/>
+                <path d="M158 116Q158 140 132 144" fill="none" stroke="#2a2e37" stroke-width="3" stroke-linecap="round"/>
+                <circle class="o-led f-a2" cx="158" cy="98" r="3" fill="#33c6ff" filter="url(#o-glow)"/>
+              </g>
+            </g>
+          </svg>
           <button type="button" id="avatar-edit" class="avatar-edit" aria-haspopup="dialog" aria-expanded="false" aria-controls="avatar-editor" aria-label="Cambiar avatar" title="Cambiar avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </div>
         <div id="avatar-editor" class="avatar-editor" role="dialog" aria-label="Editor de avatar" hidden>
@@ -100,6 +134,7 @@
           <div class="avatar-characters" role="radiogroup" aria-label="Personaje">
             <button type="button" class="avatar-choice" role="radio" aria-checked="true" data-character="penguin"><span class="avatar-thumb" data-color="lava"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="f-a2" d="M9 23Q3 27 2.5 34Q7.5 32.5 10.5 28Z"/><path class="f-a2" d="M31 23Q37 27 37.5 34Q32.5 32.5 29.5 28Z"/><circle class="f-a3" cx="20" cy="23" r="12.5"/><circle class="f-a1" cx="15" cy="28" r="4"/><circle class="f-a4" cx="26" cy="29" r="4.5"/><path d="M9.5 21Q9.5 15 20 15Q30.5 15 30.5 21Q30.5 25.5 26 25Q20 24.4 14 25Q9.5 25.5 9.5 21Z" fill="#07080c"/><path d="M13 22Q15.5 18.4 18 22M22 22Q24.5 18.4 27 22" fill="none" stroke="#3fe0ff" stroke-width="1.9" stroke-linecap="round"/><path d="M17.6 25.2Q20 24.4 22.4 25.2Q21 28.4 20 28.5Q19 28.4 17.6 25.2Z" fill="#ffb02e"/><path d="M7.4 22Q7 7 20 6.8Q33 7 32.6 22" fill="none" stroke="#1b1e26" stroke-width="2.4" stroke-linecap="round"/></svg></span><span>Pingüino</span></button>
             <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="robot"><span class="avatar-thumb" data-color="forest"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 11Q19.6 8 20.2 5.5" fill="none" stroke="#6fd85a" stroke-width="1.4" stroke-linecap="round"/><path d="M20 7Q16.5 3 13.5 5Q15.5 8.5 20 7Z M20.2 6Q23 2 27 3.5Q25 7 20.2 6Z" fill="#9cf06a"/><circle class="f-a3" cx="20" cy="22" r="12.5"/><rect x="10.5" y="16" width="19" height="14" rx="7" fill="#05070a"/><rect x="14.5" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/><rect x="22.1" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/></svg></span><span>Brote</span></button>
+            <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="onyx"><span class="avatar-thumb" data-color="ocean"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9.5 23Q4 27 3.5 33Q8 32 11 28Z M30.5 23Q36 27 36.5 33Q32 32 29 28Z" fill="#1c1f26"/><circle cx="20" cy="22.5" r="12.5" fill="#15171c"/><circle cx="15" cy="27" r="4.6" fill="#050608"/><circle cx="25.5" cy="28.5" r="5" fill="#050608"/><circle class="f-a2" cx="24" cy="31" r="1.4" fill="#33c6ff" opacity=".6"/><circle cx="20" cy="22.5" r="12.3" fill="none" class="st-a2" stroke="#33c6ff" stroke-opacity=".4" stroke-width=".6"/><path d="M10 20.5Q10 15 20 15Q30 15 30 20.5Q30 24.5 25.6 24Q20 23.5 14.4 24Q10 24.5 10 20.5Z" fill="#030405"/><path class="st-a1" d="M13.6 20.6Q15.8 19.4 18 20.6M22 20.6Q24.2 19.4 26.4 20.6" fill="none" stroke="#9ff3ff" stroke-width="1.6" stroke-linecap="round"/><path d="M17.8 24.3Q20 23.4 22.2 24.3Q21 26.8 20 26.9Q19 26.8 17.8 24.3Z" fill="#b9c0ca"/><rect x="30.2" y="18" width="3.4" height="6.4" rx="1.7" fill="#0d0f13" stroke="#3a3f4a" stroke-width=".5"/></svg></span><span>Ónix</span></button>
           </div>
           <p class="avatar-sub">Color · <span id="avatar-color-name">Lava</span></p>
           <div class="avatar-colors" role="radiogroup" aria-label="Color del personaje">
@@ -243,7 +278,7 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.19.0</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <footer><span>LUMACAST <span class="version">/ 0.20.0</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>

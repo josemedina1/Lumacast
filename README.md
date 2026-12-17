@@ -1,8 +1,18 @@
-# LumaCast 0.19.0
+# LumaCast 0.20.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Nuevo avatar Ónix: un pingüino hecho de lava negra de lámpara, sobrio y pensado para empresa, con visor oscuro, ojos serenos, auricular con luz, pico plateado y cuello de camisa con corbata. El color elegido cambia solo el acento (luz, ojos, contorno y corbata). Está en el editor del inicio y en la barra flotante.
+- Nuevo diseño de la barra flotante: a la izquierda la red en vivo (bajada y subida en MB/s, latencia y un punto verde que late), al centro el avatar pequeño en su círculo y a la derecha el clima actual con la comuna. Las burbujas se despliegan desde el avatar.
+- Clima más al día: se actualiza cada 5 minutos (antes 15) y muestra la comuna exacta (por ejemplo, Providencia o Maipú en lugar de «Santiago de Chile»).
+- Avatar del inicio más pequeño (hasta 176 px, antes 236).
+- Barra flotante más pequeña: 320 × 40 px (antes 360 × 44), burbujas, círculo de arrastre (52 px, antes 76) y menú fijado arriba (840 × 48, antes 960 × 60) más compactos.
+- Se puede dejar la barra abajo por completo: al soltarla sobre la barra de tareas queda entera dentro de ella (se usa la posición del cursor, no la del círculo).
+- Fondo adaptativo en tiempo real: cada segundo se mira lo que hay detrás de la barra (ella misma no aparece en esa captura). Sobre un fondo oscuro y parejo queda sin fondo y con letras claras; sobre uno claro, sin fondo y con letras oscuras; sobre un fondo con detalle o intermedio, con un fondo oscuro al 70 % y letras claras. También se adapta el menú fijado arriba y el círculo al arrastrar.
+
+## Cambios de 0.19.0
 
 - Selector de transmisión ordenado: título con una tuerca a la derecha, pestañas con íconos (App o ventana primero y abierta por defecto, luego Pantalla completa y Segunda pantalla) y un botón de refrescar con ícono al costado, vistas previas más grandes y una barra inferior que separa la elección y el audio (izquierda) de los botones (derecha, con «Transmitir selección» al final).
 - La tuerca abre un modal con la configuración de la conexión (rol, IP del receptor, calidad e inicio con Windows). Al guardar sigues en el selector; si cambias el equipo a receptor, pasa a la pantalla del receptor. Se cierra con Cancelar, la X, Escape o un clic fuera.

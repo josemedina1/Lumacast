@@ -1,8 +1,8 @@
-// Avatar de LumaCast: personaje (pingüino o Brote) y color de cada uno. Se guarda en
+// Avatar de LumaCast: personaje (Pingüino, Brote u Ónix) y color de cada uno. Se guarda en
 // localStorage y se sincroniza entre la ventana principal y la barra flotante.
 (function () {
   const KEY = 'lumacast-avatar';
-  const CHARACTERS = { penguin: { name: 'Pingüino', color: 'lava' }, robot: { name: 'Brote', color: 'forest' } };
+  const CHARACTERS = { penguin: { name: 'Pingüino', color: 'lava' }, robot: { name: 'Brote', color: 'forest' }, onyx: { name: 'Ónix', color: 'ocean' } };
   const COLORS = { lava: 'Lava', ocean: 'Océano', forest: 'Bosque', grape: 'Uva', sun: 'Sol', graphite: 'Grafito' };
   const defaults = () => ({ character: 'penguin', colors: Object.fromEntries(Object.entries(CHARACTERS).map(([key, item]) => [key, item.color])) });
   function get() {

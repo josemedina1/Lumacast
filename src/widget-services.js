@@ -51,6 +51,14 @@ function describeWeather(code, isDay = true) {
   return match ? { text: match[1], icon: match[2] } : { text: 'Clima', icon: 'cloud' };
 }
 
+// Nombre del lugar a partir de la geocodificación inversa de BigDataCloud: la comuna (o municipio),
+// que es la división administrativa de nivel 7-8; si no viene, la localidad o la ciudad.
+function placeName(reverse) {
+  const admin = (reverse?.localityInfo?.administrative || []).filter(item => item?.name && Number.isFinite(item.adminLevel) && item.adminLevel >= 7 && item.adminLevel <= 8);
+  admin.sort((a, b) => b.adminLevel - a.adminLevel);
+  return admin[0]?.name || reverse?.locality || reverse?.city || reverse?.principalSubdivision || '';
+}
+
 class WeatherService {
   constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation }) {
     Object.assign(this, { fetch, onUpdate, locate });
@@ -77,16 +85,17 @@ class WeatherService {
   }
   // 1) Ubicación de Windows (GPS/Wi-Fi). 2) Si está desactivada, ubicación aproximada por la red.
   async resolvePlace() {
-    if (this.place && Date.now() - this.placeAt < 60 * 60 * 1000) return this.place;
+    if (this.place && Date.now() - this.placeAt < 20 * 60 * 1000) return this.place;
     let place = await this.locate().catch(() => null);
     let denied = place?.error === 'denied';
     if (!place || place.error) {
       const ip = await this.json('https://ipapi.co/json/').catch(() => null);
       place = ip && Number.isFinite(ip.latitude) ? { lat: ip.latitude, lon: ip.longitude, city: ip.city || '', source: 'network' } : null;
     }
-    if (place && !place.city) {
+    // Comuna exacta desde las coordenadas (también con la ubicación aproximada por red, que solo trae la ciudad).
+    if (place) {
       const reverse = await this.json(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${place.lat}&longitude=${place.lon}&localityLanguage=es`).catch(() => null);
-      place.city = reverse?.city || reverse?.locality || reverse?.principalSubdivision || '';
+      place.city = placeName(reverse) || place.city || '';
     }
     if (place) { place.denied = denied; this.place = place; this.placeAt = Date.now(); }
     return place;
@@ -103,8 +112,8 @@ class WeatherService {
     this.onUpdate(this.last);
     return this.last;
   }
-  start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 15 * 60 * 1000); }
+  start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 5 * 60 * 1000); }
   stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { NetworkMonitor, WeatherService, networkRate, describeWeather };
+module.exports = { NetworkMonitor, WeatherService, networkRate, describeWeather, placeName };

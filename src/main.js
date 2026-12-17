@@ -286,6 +286,8 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
   widget = new FloatingWidget({ getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json') });
+  // Pruebas: acceso a la barra para fijar el fondo adaptativo sin depender del escritorio real.
+  if (testMode) global.lumaTestWidget = widget;
   tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, resetWidget: () => widget.resetPosition(), quit: () => { quitting = true; app.quit(); } });
   win.once('ready-to-show', () => { if (startHidden) win.setSkipTaskbar(true); else showWindow(); });
   // La X no cierra LumaCast: sigue funcionando en la barra flotante. Para salir de verdad:
