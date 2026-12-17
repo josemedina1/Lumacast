@@ -71,11 +71,21 @@ jobs:
         shell: bash
         run: |
           v="${{ steps.version.outputs.version }}"
-          gh release create "v$v" \
-            "dist/LumaCast-$v-Instalador.exe" \
-            "dist/LumaCast-$v-Instalador.exe.sha256" \
-            "dist/latest.json" \
-            --title "LumaCast $v" \
-            --notes-file dist/release-notes.md \
-            --target "${{ github.sha }}" \
-            --latest
+          # Hasta 3 intentos: un fallo pasajero de GitHub no deja la versión sin publicar.
+          # Si un intento deja una Release a medias, se borra (con su etiqueta) antes de reintentar.
+          for intento in 1 2 3; do
+            if gh release create "v$v" \
+              "dist/LumaCast-$v-Instalador.exe" \
+              "dist/LumaCast-$v-Instalador.exe.sha256" \
+              "dist/latest.json" \
+              --title "LumaCast $v" \
+              --notes-file dist/release-notes.md \
+              --target "${{ github.sha }}" \
+              --latest; then
+              exit 0
+            fi
+            echo "Intento $intento falló; reintentando…"
+            gh release delete "v$v" --yes --cleanup-tag > /dev/null 2>&1 || true
+            sleep 30
+          done
+          exit 1
