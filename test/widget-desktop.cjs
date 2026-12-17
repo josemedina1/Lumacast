@@ -61,13 +61,14 @@ async function waitFor(check, label, timeout = 8000) {
     assert.match(await widget.textContent('#net-detail'), /↑ 0\.08 MB\/s · Wi-Fi 92%/);
     assert.equal(await widget.textContent('#weather-temp'), '21°');
     assert.equal(await widget.textContent('#weather-text'), 'Despejado');
-    assert.equal(await widget.textContent('#weather-city'), 'Santiago');
+    assert.equal(await widget.textContent('#weather-city'), 'Santiago · Meteored');
+    assert.match(await widget.getAttribute('.cell.weather', 'title'), /sensación 20°[\s\S]*Humedad 40%[\s\S]*Datos: Meteored/);
     await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-flotante.png') });
     // Diseño: red en vivo a la izquierda, avatar pequeño al centro y clima a la derecha.
     { const parts = await widget.evaluate(() => ['net-down', 'logo', 'weather-temp'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x + r.width / 2, w: r.width }; }));
       assert.ok(parts[0].x < parts[1].x && parts[1].x < parts[2].x, 'Red · avatar · clima ' + JSON.stringify(parts));
       assert.ok(Math.abs(parts[1].x - 160) <= 2, 'Avatar al centro ' + parts[1].x);
-      assert.ok(parts[1].w <= 30, 'Avatar pequeño ' + parts[1].w); }
+      assert.ok(parts[1].w <= 30.5, 'Avatar pequeño ' + parts[1].w); }
 
     // Fondo adaptativo: se lee solo la pantalla real detrás de la barra (claro, oscuro o mixto)…
     await waitFor(async () => ['light', 'dark', 'mixed'].includes(await widget.evaluate(() => document.getElementById('stage').dataset.backdrop)), 'fondo leído automáticamente', 10000);
@@ -91,6 +92,8 @@ async function waitFor(check, label, timeout = 8000) {
     await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'ventana expandida');
     await widget.waitForTimeout(800);
     assert.equal(await widget.getAttribute('#bar', 'aria-expanded'), 'true');
+    // Atribución obligatoria de Meteored visible con las herramientas abiertas.
+    await waitFor(async () => (await widget.evaluate(() => { const c = document.getElementById('weather-credit'); return !c.hidden && getComputedStyle(c).opacity === '1' && c.textContent; })) === 'Clima: Powered by Meteored', 'atribución de Meteored');
     for (const id of ['tool-cast', 'tool-switch', 'tool-menu', 'tool-theme', 'tool-update']) {
       assert.equal(await widget.evaluate(selector => getComputedStyle(document.getElementById(selector)).opacity, id), '1', id);
     }

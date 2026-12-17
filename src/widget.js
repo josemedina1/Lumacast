@@ -28,7 +28,16 @@ function renderWeather(weather) {
   $('weather-icon').dataset.icon = weather.icon || 'cloud';
   $('weather-temp').textContent = weather.ok ? `${weather.temperature}°` : '--°';
   $('weather-text').textContent = weather.text || 'Clima';
-  $('weather-city').textContent = weather.ok ? (weather.city || 'Tu ubicación') + (weather.source === 'network' ? ' · aprox.' : '') : (weather.city || 'Sin datos');
+  const meteored = weather.ok && weather.provider === 'Meteored';
+  $('weather-city').textContent = weather.ok ? (weather.city || 'Tu ubicación') + (meteored ? ' · Meteored' : weather.source === 'network' ? ' · aprox.' : '') : (weather.city || 'Sin datos');
+  // Atribución obligatoria de Meteored: visible en la barra y como enlace al abrir las herramientas.
+  $('weather-credit').hidden = !meteored;
+  const details = weather.ok ? [
+    `${weather.temperature}° ${weather.text}` + (Number.isFinite(weather.feelsLike) ? ` · sensación ${weather.feelsLike}°` : ''),
+    [Number.isFinite(weather.humidity) ? `Humedad ${weather.humidity}%` : '', weather.wind ? `Viento ${weather.wind.speed} km/h ${weather.wind.direction}`.trim() : '', Number.isFinite(weather.rain) ? `Lluvia ${weather.rain}%` : ''].filter(Boolean).join(' · '),
+    weather.provider ? `Datos: ${weather.provider}` + (weather.note ? ` (${weather.note})` : '') : ''
+  ].filter(Boolean).join('\n') : '';
+  $('weather-city').closest('.cell').title = details;
 }
 function renderTheme() {
   const next = LumaTheme.get() === 'light' ? 'dark' : 'light';
@@ -181,6 +190,7 @@ $('tool-cast').onclick = () => { void run(state.sending ? 'stop' : 'transmit'); 
 $('tool-switch').onclick = () => { void run('switch'); };
 $('tool-menu').onclick = () => { void run('menu'); };
 $('tool-update').onclick = () => { void run('updates'); };
+$('weather-credit').onclick = () => { void api.command('weather-source'); };
 $('dock-edit').onclick = () => setEditing(!editing);
 $('dock-more').onclick = () => {
   // Sin acción por ahora: un pequeño gesto confirma el clic.

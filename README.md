@@ -1,8 +1,16 @@
-# LumaCast 0.20.0
+# LumaCast 0.21.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Clima de Meteored en la barra flotante, con su API oficial (plan gratuito). Se activa en **Configuración → Clima** pegando la clave que entrega dashboard.meteored.com (API → API Key). Sin clave, todo sigue funcionando con Open-Meteo.
+- Límite de consultas: el plan gratuito permite 50 al día por clave; LumaCast usa como máximo 45 en cualquier ventana de 24 horas. Una consulta trae el pronóstico hora a hora de todo el día, así que entre consultas la hora actual se toma de lo ya descargado. El pronóstico se renueva cada 45 minutos solo mientras la barra flotante está visible (unas 32 consultas en un día completo), y la comuna se busca una vez y se recuerda 14 días. El conteo se guarda en el equipo y sobrevive a reinicios. Tras un error se espera 15 minutos antes de reintentar (60 si la clave fue rechazada). Si se agotan las consultas, se sigue mostrando el último pronóstico de Meteored mientras cubra la hora actual y, si no, Open-Meteo.
+- La clave nunca está en el código ni en el instalador (los términos de Meteored lo prohíben y el repositorio es público): cada equipo guarda la suya cifrada con Windows (DPAPI) en su carpeta de datos, y la ventana de LumaCast no puede volver a leerla.
+- Atribución de Meteored, que exigen sus términos: la barra muestra «Comuna · Meteored»; al abrir las herramientas aparece «Clima: Powered by Meteored», que abre el pronóstico de la comuna en meteored.cl. La ventana Clima también lleva el enlace.
+- Más detalle del clima: al pasar el mouse sobre el clima de la barra se ven la sensación térmica, la humedad, el viento, la probabilidad de lluvia y la fuente de los datos.
+
+## Cambios de 0.20.0
 
 - Nuevo avatar Ónix: un pingüino hecho de lava negra de lámpara, sobrio y pensado para empresa, con visor oscuro, ojos serenos, auricular con luz, pico plateado y cuello de camisa con corbata. El color elegido cambia solo el acento (luz, ojos, contorno y corbata). Está en el editor del inicio y en la barra flotante.
 - Nuevo diseño de la barra flotante: a la izquierda la red en vivo (bajada y subida en MB/s, latencia y un punto verde que late), al centro el avatar pequeño en su círculo y a la derecha el clima actual con la comuna. Las burbujas se despliegan desde el avatar.

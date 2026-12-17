@@ -710,6 +710,7 @@ $('settings-button').addEventListener('keydown', event => { if (event.key === 'A
 $('theme-toggle').onclick = toggleTheme;
 $('menu-update').onclick = () => { closeMenu(); void openUpdates(); };
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
+$('menu-weather').onclick = () => { closeMenu(); void openWeather(); };
 // Accesos directos del menú principal.
 $('home-connection').onclick = () => { if (!busy) openSettings(); };
 $('home-theme').onclick = () => { renderTheme(LumaTheme.get()); toggleTheme(); };
@@ -743,6 +744,47 @@ $('connection-dialog-close').onclick = closeConnectionDialog;
 connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
 // Clic en el fondo oscuro del modal: se cierra.
 connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
+// Clima (menú Configuración): clave de Meteored y consultas usadas. La clave solo se envía al
+// proceso principal, que la cifra; nunca vuelve a esta ventana.
+const weatherDialog = $('weather-dialog');
+function renderWeatherSettings(info, message = '') {
+  const usage = info?.usage ? `Consultas en las últimas 24 h: ${info.usage.used} de ${info.usage.budget}.` : '';
+  const last = info?.last?.ok ? `Ahora: ${info.last.temperature}° ${info.last.text.toLowerCase()} en ${info.last.city} (${info.last.provider}).` : '';
+  const state = message || (info?.configured
+    ? (info.error ? 'Clave guardada, pero Meteored respondió: ' + info.error : 'Clave guardada en este equipo.')
+    : 'Sin clave: el clima viene de Open-Meteo.');
+  $('weather-state').textContent = [state, last, info?.configured ? usage : ''].filter(Boolean).join(' ');
+  $('weather-state').classList.toggle('is-error', !!(info?.configured && info.error));
+  $('weather-clear').hidden = !info?.configured;
+  $('weather-save').textContent = info?.configured ? 'Reemplazar clave' : 'Guardar clave';
+}
+async function openWeather() {
+  if (weatherDialog.open) return;
+  $('weather-key').value = '';
+  renderWeatherSettings(null, 'Cargando…');
+  weatherDialog.showModal();
+  $('weather-key').focus();
+  try { renderWeatherSettings(await api.weatherSettings()); } catch (error) { renderWeatherSettings(null, error.message); }
+}
+function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear']) $(id).disabled = value; }
+$('weather-form').onsubmit = async event => {
+  event.preventDefault();
+  const key = $('weather-key').value.trim();
+  if (!key) { $('weather-key').focus(); return; }
+  setWeatherBusy(true); renderWeatherSettings(null, 'Probando la clave con Meteored…');
+  try { const info = await api.saveWeatherKey(key); $('weather-key').value = ''; renderWeatherSettings(info); }
+  catch (error) { renderWeatherSettings(null, error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
+  finally { setWeatherBusy(false); }
+};
+$('weather-clear').onclick = async () => {
+  setWeatherBusy(true);
+  try { renderWeatherSettings(await api.clearWeatherKey()); } catch (error) { renderWeatherSettings(null, error.message); }
+  finally { setWeatherBusy(false); }
+};
+$('weather-credit').onclick = () => { void api.openMeteored(); };
+$('weather-dialog-close').onclick = () => weatherDialog.close();
+weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('settings-button').focus(); });
+weatherDialog.addEventListener('click', event => { if (event.target === weatherDialog) weatherDialog.close(); });
 // Ayuda del selector (botón ?): explica cada tipo de contenido, el audio y los botones; resalta
 // el tipo elegido en las pestañas.
 const helpDialog = $('help-dialog');

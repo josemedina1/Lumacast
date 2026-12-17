@@ -49,6 +49,14 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* ---- Burbujas emergentes ---- */
 .bubbles{position:absolute;inset:0 0 40px 0;pointer-events:none}
 .open .bubbles{pointer-events:auto}
+/* Atribución de Meteored: aparece con las herramientas, justo sobre la barra. */
+.weather-credit{position:absolute;right:10px;bottom:4px;padding:2px 8px;border:0;border-radius:999px;background:#0c1118cc;color:#e8eef6;font:500 10px/1.5 "Segoe UI",system-ui,sans-serif;text-decoration:underline;text-underline-offset:2px;cursor:pointer;opacity:0;transition:opacity .2s ease}
+.weather-credit b{color:#5bb2ff}
+.open .weather-credit{opacity:1}
+.flip .weather-credit{bottom:auto;top:4px}
+.docked .weather-credit{display:none}
+:root[data-theme=light] .weather-credit{background:#ffffffe6;color:#1b2a3a}
+:root[data-theme=light] .weather-credit b{color:#0a6fd6}
 .bubble{position:absolute;left:var(--x);bottom:var(--b);width:44px;height:44px;margin-left:-22px;display:block;opacity:0;
   transform:translate(calc(160px - var(--x)),calc(var(--b) - 6px)) scale(.15);
   transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .18s ease;transition-delay:0ms}
