@@ -38,7 +38,9 @@ jobs:
           borrador=$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null || echo "no")
           if [ "$borrador" = "true" ]; then
             echo "v$version quedó como borrador de un intento fallido; se borra para publicarla de nuevo."
-            gh release delete "v$version" --yes --cleanup-tag
+            gh release delete "v$version" --yes
+            # La etiqueta puede no existir (un borrador no la crea): se borra solo si está.
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/v$version" > /dev/null 2>&1 || true
             borrador="no"
           fi
           if [ "$borrador" = "false" ]; then
