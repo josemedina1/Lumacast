@@ -126,7 +126,7 @@ class WeatherService {
       let result = null, note = '';
       if (this.meteored?.configured && place.city) {
         try { result = await this.meteored.weather(place); this.meteoredError = ''; }
-        catch (error) { note = error.code === 'budget' ? 'Meteored: consultas de hoy agotadas' : error.code === 'key' ? 'Meteored rechazó la clave' : 'Meteored no disponible'; this.meteoredError = error.message; }
+        catch (error) { note = error.code === 'budget' ? 'Meteored: consultas de hoy agotadas' : error.code === 'places' ? 'Meteored: lugares del mes agotados' : error.code === 'key' ? 'Meteored rechazó la clave' : 'Meteored no disponible'; this.meteoredError = error.message; }
       }
       if (!result) result = await this.openMeteo(place);
       this.last = { ...result, source: place.source, note };

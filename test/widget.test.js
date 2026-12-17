@@ -4,7 +4,7 @@ const Module = require('node:module');
 // floating-widget.js requiere electron; para probar la posición basta un sustituto mínimo.
 const original = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original.call(this, request, ...rest); };
-const { widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
+const { pixelStep, alignToPixels, DOCK_TOP, widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
 Module._load = original;
 const { networkRate, describeWeather } = require('../src/widget-services');
 
@@ -47,7 +47,7 @@ test('junto al borde superior la barra se fija como menú horizontal', () => {
   assert.equal(nearTop({ x: 500, y: 0 }, display), true);
   assert.equal(nearTop({ x: 500, y: 30 }, display), true);
   assert.equal(nearTop({ x: 500, y: 80 }, display), false);
-  assert.deepEqual(widgetBounds(display, false, { x: 500, y: 0 }, true), { x: 500, y: 2, width: DOCK_WIDTH, height: DOCK_HEIGHT, flip: false, docked: true });
+  assert.deepEqual(widgetBounds(display, false, { x: 500, y: 0 }, true), { x: 500, y: DOCK_TOP, width: DOCK_WIDTH, height: DOCK_HEIGHT, flip: false, docked: true });
   // No se sale por la derecha y no se despliega en burbujas aunque se pida expandir.
   assert.equal(widgetBounds(display, true, { x: 1800, y: 0 }, true).x, 1920 - DOCK_WIDTH);
   assert.equal(widgetBounds(display, true, { x: 1800, y: 0 }, true).height, DOCK_HEIGHT);
@@ -57,7 +57,7 @@ test('junto al borde superior la barra se fija como menú horizontal', () => {
   // Segunda pantalla arriba a la izquierda (coordenadas negativas).
   const second = { bounds: { x: -1280, y: -200, width: 1280, height: 1024 }, workArea: { x: -1280, y: -200, width: 1280, height: 984 } };
   assert.equal(nearTop({ x: -900, y: -190 }, second), true);
-  assert.equal(widgetBounds(second, false, { x: -900, y: -190 }, true).y, -198);
+  assert.equal(widgetBounds(second, false, { x: -900, y: -190 }, true).y, -200 + DOCK_TOP);
 });
 
 test('círculo de arrastre: sigue al cursor y al soltarlo arriba fija el menú centrado ahí', () => {
@@ -98,4 +98,20 @@ test('comuna exacta desde la geocodificación inversa', () => {
   assert.equal(placeName({ city: 'Santiago', locality: 'Ñuñoa' }), 'Ñuñoa');
   assert.equal(placeName({ city: 'Valparaíso' }), 'Valparaíso');
   assert.equal(placeName(null), '');
+});
+
+test('Barra: posiciones finales sobre la rejilla de píxeles del escalado de Windows', () => {
+  assert.equal(pixelStep(1), 1);
+  assert.equal(pixelStep(1.25), 4);
+  assert.equal(pixelStep(1.5), 2);
+  assert.equal(pixelStep(1.75), 4);
+  assert.equal(pixelStep(2), 1);
+  const display = { scaleFactor: 1.25, bounds: { x: 0, y: 0, width: 1536, height: 864 } };
+  assert.deepEqual(alignToPixels({ x: 979, y: 3, width: 320, height: 40 }, display), { x: 980, y: 4, width: 320, height: 40 });
+  // Nunca se sale de la pantalla al ajustar.
+  assert.deepEqual(alignToPixels({ x: 1216, y: 823, width: 320, height: 40 }, display), { x: 1216, y: 824, width: 320, height: 40 });
+  const right = alignToPixels({ x: 1215, y: 0, width: 320, height: 40 }, display);
+  assert.ok(right.x + 320 <= 1536 && right.x % 4 === 0, JSON.stringify(right));
+  // Toda medida * 1,25 da píxeles enteros: la ventana no cambia de tamaño al moverla.
+  for (const size of [320, 40, 232, 840, 500, 48, 52]) assert.equal((size * 1.25) % 1, 0, String(size));
 });

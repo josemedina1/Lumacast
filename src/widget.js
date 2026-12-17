@@ -164,8 +164,10 @@ bar.addEventListener('pointermove', event => {
   if (!press || dragging || event.pointerId !== press.id) return;
   if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
   dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed', 'emerge'); stage.classList.add('dragging');
-  void api.dragStart();
+  void api.dragStart().then(() => requestAnimationFrame(dragFrame));
 });
+// Un pulso por cuadro de la pantalla mientras se arrastra: el círculo se mueve al ritmo del monitor.
+function dragFrame() { if (!dragging) return; api.dragTick(); requestAnimationFrame(dragFrame); }
 async function endPress(event) {
   if (!press || event.pointerId !== press.id) return;
   press = null;

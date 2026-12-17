@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { MeteoredClient, KeyStore, describeSymbol, pickLocation, currentHour, safeUrl, DAILY_BUDGET, DAILY_LIMIT } = require('../src/meteored');
+const { MeteoredClient, KeyStore, describeSymbol, pickLocation, currentHour, safeUrl, plan, DAILY_BUDGET, DAILY_LIMIT, MONTHLY_PLACES } = require('../src/meteored');
 const { WeatherService, compass } = require('../src/widget-services');
 
 const HOUR = 3600 * 1000;
@@ -126,4 +126,36 @@ test('Clima: usa Meteored con clave y Open-Meteo sin ella', async () => {
   assert.equal(fallback.provider, 'Open-Meteo');
   assert.equal(fallback.temperature, 18);
   assert.equal(fallback.wind.direction, 'E');
+});
+
+test('Meteored: con la clave compartida entre equipos el límite se reparte', async () => {
+  assert.deepEqual(plan(1), { machines: 1, budget: 45, refreshMs: 45 * 60 * 1000 });
+  assert.equal(plan(2).budget, 22);
+  assert.ok(plan(3).refreshMs >= 2 * HOUR, 'con 3 equipos se renueva cada 2 h o más');
+  assert.equal(plan(99).machines, 6);
+  for (let n = 1; n <= 6; n++) {
+    const { budget, refreshMs } = plan(n);
+    assert.ok(n * budget <= DAILY_BUDGET, 'el total de todos los equipos queda bajo el límite con ' + n);
+    assert.ok(Math.ceil(24 * HOUR / refreshMs) + 3 <= budget, 'las renovaciones del día caben en la parte de cada equipo con ' + n);
+  }
+  // Simulación: 3 equipos con la misma clave consultando cada 5 minutos durante 24 h.
+  let total = 0;
+  for (let machine = 0; machine < 3; machine++) {
+    const { client, calls, now } = setup();
+    client.setMachines(3);
+    for (let i = 0; i < 24 * 12; i++) { await client.weather(place).catch(() => null); now.t += 5 * 60 * 1000; }
+    assert.ok(calls.length <= 15, 'equipo ' + machine + ': ' + calls.length);
+    total += calls.length;
+  }
+  assert.ok(total <= DAILY_LIMIT, 'total entre los 3 equipos: ' + total);
+});
+
+test('Meteored: no pasa de los lugares distintos del mes', async () => {
+  const { client, now } = setup();
+  for (let i = 0; i < MONTHLY_PLACES; i++) { await client.forecast('lugar-' + i); now.t += 60 * 1000; }
+  await assert.rejects(client.forecast('otro'), error => error.code === 'places');
+  await client.forecast('lugar-0', { force: true }); // uno ya usado sigue disponible
+  now.t += 31 * 24 * HOUR;
+  await client.forecast('otro'); // al mes siguiente se libera
+  assert.equal(client.usage().places, 1); // los de hace más de 30 días ya no cuentan
 });

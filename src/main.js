@@ -197,6 +197,7 @@ app.whenReady().then(() => {
   const weatherStatus = () => ({ configured: !!meteored?.configured, usage: meteored?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, text: weather.last.text, city: weather.last.city, note: weather.last.note } : null, error: weather?.meteoredError || '' });
   handle('weather-settings', () => weatherStatus());
   handle('weather-key-save', async key => { meteored.keyStore.set(key); await weather.reload(); return weatherStatus(); });
+  handle('weather-machines', async count => { meteored.setMachines(count); return weatherStatus(); });
   handle('weather-key-clear', async () => { meteored.keyStore.clear(); await weather.reload(); return weatherStatus(); });
   handle('weather-open', () => shell.openExternal('https://www.meteored.cl/'));
   handle('update-check', async () => { const result = await updater.check(); setLatestUpdate(result.available ? result.latest : null); return result; });

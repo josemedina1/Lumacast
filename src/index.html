@@ -12,7 +12,7 @@
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.21.0</span>
+    <span class="window-title">LumaCast · 0.21.1</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -276,11 +276,13 @@
       <p id="weather-state" class="weather-state" role="status">Cargando…</p>
       <form id="weather-form" class="weather-form" autocomplete="off">
         <label class="field">Clave API de Meteored<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="200" placeholder="Pega aquí tu clave"></label>
+        <label class="field">Equipos que usan esta misma clave<select id="weather-machines"><option value="1">1 · solo este equipo</option><option value="2">2 equipos</option><option value="3">3 equipos</option><option value="4">4 equipos</option><option value="5">5 equipos</option><option value="6">6 equipos</option></select></label>
+        <p id="weather-plan" class="footnote field-help"></p>
         <div class="form-actions"><button id="weather-clear" class="secondary" type="button">Quitar clave</button><button id="weather-save" class="primary" type="submit">Guardar clave</button></div>
       </form>
       <ul class="weather-notes">
         <li>La clave está en <b>dashboard.meteored.com</b> → API → API Key. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet.</li>
-        <li>El plan gratuito permite 50 consultas al día: LumaCast usa como máximo 45 y renueva el pronóstico cada 45 minutos mientras la barra flotante está visible.</li>
+        <li>El plan gratuito permite 50 consultas al día y 10 lugares distintos al mes por clave. LumaCast usa como máximo 45 consultas y 8 lugares, y renueva el pronóstico solo mientras la barra flotante está visible. Si varios equipos comparten la clave, indícalo arriba: el límite se reparte entre ellos.</li>
         <li>Sin clave, o si se agotan las consultas del día, el clima viene de Open-Meteo.</li>
       </ul>
       <button id="weather-credit" class="meteored-credit" type="button" title="Abrir meteored.cl"><span>Powered by</span><b>Meteored</b></button>
@@ -295,7 +297,7 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.21.0</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <footer><span>LUMACAST <span class="version">/ 0.21.1</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>

@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('lumaWidget', {
   command: name => ipcRenderer.invoke('widget-command', name),
   dragStart: offset => ipcRenderer.invoke('widget-drag-start', offset),
   dragEnd: () => ipcRenderer.invoke('widget-drag-end'),
+  dragTick: () => ipcRenderer.send('widget-drag-tick'),
   onData: callback => ipcRenderer.on('widget-data', (_event, data) => callback(data)),
   onClose: callback => ipcRenderer.on('widget-close', () => callback())
 });

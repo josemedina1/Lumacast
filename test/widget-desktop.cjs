@@ -204,7 +204,8 @@ async function waitFor(check, label, timeout = 8000) {
       assert.equal(await stageHas('docked'), false, 'No se fija lejos del borde');
       await waitFor(async () => near((await widgetInfo(app)).bounds.width, 320), 'vuelve a ser la barra al soltar');
       const end = (await widgetInfo(app)).bounds;
-      assert.ok(near(end.x, area.x + 300 - 160) && near(end.y, area.y + 112 - 20), 'La barra queda con el avatar donde se soltó ' + JSON.stringify(end));
+      // Hasta 2 DIP de diferencia: la posición final se ajusta a la rejilla de píxeles (cada 4 DIP a 125 %).
+      assert.ok(Math.abs(end.x - (area.x + 300 - 160)) <= 2 && Math.abs(end.y - (area.y + 112 - 20)) <= 2, 'La barra queda con el avatar donde se soltó ' + JSON.stringify(end));
       const file = JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8'));
       assert.deepEqual(file, { x: end.x, y: end.y, docked: false }, 'Posición recordada');
       await widget.waitForTimeout(500);
@@ -229,10 +230,11 @@ async function waitFor(check, label, timeout = 8000) {
       await waitFor(() => stageHas('docked'), 'menú fijado arriba');
       const dock = await widgetInfo(app);
       const expectedX = Math.max(dock.display.x, Math.min(area.x + 260 - dock.bounds.width / 2, dock.display.x + dock.display.width - dock.bounds.width));
-      assert.ok(near(dock.bounds.x, expectedX), 'Menú centrado donde se soltó ' + dock.bounds.x + ' ~ ' + expectedX);
+      assert.ok(Math.abs(dock.bounds.x - expectedX) <= 2, 'Menú centrado donde se soltó ' + dock.bounds.x + ' ~ ' + expectedX);
       assert.ok(near(dock.bounds.height, 48), 'Alto del menú ' + dock.bounds.height);
       assert.ok(dock.bounds.width === 840 || dock.bounds.width === 500, 'Ancho del menú ' + dock.bounds.width);
-      assert.ok(near(dock.bounds.y, dock.display.y + 2), 'Pegado al borde superior');
+      assert.ok(near(dock.bounds.y, dock.display.y + 4), 'Pegado al borde superior');
+      assert.equal(dock.bounds.height, 48, 'Alto exacto (sin el píxel de más del escalado)');
       assert.deepEqual(JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8')).docked, true, 'Modo fijado recordado');
       await widget.waitForTimeout(700);
       // Herramientas en fila horizontal y visibles sin abrir burbujas; al final, puntos y Editar.
@@ -269,7 +271,7 @@ async function waitFor(check, label, timeout = 8000) {
       for (const [label, targetX, check] of [
         ['extremo derecho', display.x + display.width - 6, b => near(b.x + b.width, display.x + display.width)],
         ['extremo izquierdo', display.x + 6, b => near(b.x, display.x)],
-        ['centro', display.x + Math.round(display.width / 2), b => near(b.x + b.width / 2, display.x + display.width / 2)]
+        ['centro', display.x + Math.round(display.width / 2), b => Math.abs(b.x + b.width / 2 - (display.x + display.width / 2)) <= 2]
       ]) {
         await widget.waitForTimeout(400);
         await pressAndDrag();

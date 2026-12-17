@@ -1,8 +1,14 @@
-# LumaCast 0.21.0
+# LumaCast 0.21.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Arrastre fluido de la barra flotante. La lectura del fondo (para adaptar colores) capturaba la pantalla entera desde el proceso principal y lo detenía cerca de un segundo cada vez: el círculo se trababa y luego saltaba. Ahora la lectura la hace un proceso aparte que copia solo el rectángulo de la barra (5 a 15 ms) y el círculo se mueve una vez por cuadro de la pantalla. Medido en un equipo con escalado de 125 %: de 39 a unos 250-320 movimientos en 2,5 s y sin pausas de más de 40 ms (antes, de casi 1 s).
+- Ubicación arriba corregida: el menú fijado arriba medía 1 px de más con el escalado de Windows y la posición guardada no coincidía con la real en los extremos. Las posiciones finales se ajustan a la rejilla de píxeles (cada 4 DIP a 125 %), el menú queda a 4 px del borde con su alto exacto y se guarda la posición que se ve.
+- Clima de Meteored ajustado a los límites del plan gratuito que muestra el panel: además de 50 consultas al día, 10 lugares distintos al mes por clave (LumaCast usa como máximo 8; un lugar nuevo por encima usa Open-Meteo). En **Configuración → Clima** se indica cuántos equipos usan la misma clave (1 a 6): el límite diario se reparte entre ellos y el pronóstico se renueva con menos frecuencia (por ejemplo, 2 equipos: 22 consultas y cada 76 minutos).
+
+## Cambios de 0.21.0
 
 - Clima de Meteored en la barra flotante, con su API oficial (plan gratuito). Se activa en **Configuración → Clima** pegando la clave que entrega dashboard.meteored.com (API → API Key). Sin clave, todo sigue funcionando con Open-Meteo.
 - Límite de consultas: el plan gratuito permite 50 al día por clave; LumaCast usa como máximo 45 en cualquier ventana de 24 horas. Una consulta trae el pronóstico hora a hora de todo el día, así que entre consultas la hora actual se toma de lo ya descargado. El pronóstico se renueva cada 45 minutos solo mientras la barra flotante está visible (unas 32 consultas en un día completo), y la comuna se busca una vez y se recuerda 14 días. El conteo se guarda en el equipo y sobrevive a reinicios. Tras un error se espera 15 minutos antes de reintentar (60 si la clave fue rechazada). Si se agotan las consultas, se sigue mostrando el último pronóstico de Meteored mientras cubra la hora actual y, si no, Open-Meteo.

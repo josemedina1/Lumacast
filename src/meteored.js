@@ -12,6 +12,18 @@ const path = require('node:path');
 const API = 'https://api.meteored.com';
 const DAILY_LIMIT = 50, DAILY_BUDGET = 45, DAY_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MS = 45 * 60 * 1000, CACHE_MAX_MS = 14 * DAY_MS;
+// El plan gratuito también limita a 10 lugares distintos por mes: se usan como máximo 8 en
+// 30 días (margen para buscar la comuna). Un lugar nuevo por encima del límite usa Open-Meteo.
+const MONTHLY_PLACES = 8, MONTH_MS = 30 * DAY_MS, MAX_MACHINES = 6;
+// Presupuesto de este equipo cuando varios equipos comparten la misma clave (el límite de 50 es
+// por clave): se reparte en partes iguales y el pronóstico se renueva con menos frecuencia.
+function plan(machines = 1) {
+  const count = Math.min(MAX_MACHINES, Math.max(1, Math.round(Number(machines)) || 1));
+  const budget = Math.floor(DAILY_BUDGET / count);
+  // Se reservan 3 consultas para buscar la comuna o reintentar; el resto cubre las 24 horas.
+  const refreshMs = Math.max(REFRESH_MS, Math.ceil(DAY_MS / Math.max(1, budget - 3) / 60000) * 60000);
+  return { machines: count, budget, refreshMs };
+}
 // Tras un fallo no se reintenta enseguida (cada intento cuenta para el límite diario).
 const RETRY_MS = 15 * 60 * 1000, REJECTED_MS = 60 * 60 * 1000;
 
@@ -65,10 +77,15 @@ class KeyStore {
 }
 
 class MeteoredClient {
-  constructor({ fetch, keyStore, stateFile, now = () => Date.now(), budget = DAILY_BUDGET }) {
-    Object.assign(this, { fetch, keyStore, stateFile, now, budget });
+  constructor({ fetch, keyStore, stateFile, now = () => Date.now(), budget = null }) {
+    Object.assign(this, { fetch, keyStore, stateFile, now, fixedBudget: budget });
     this.state = this.load(); this.pausedUntil = 0;
   }
+  get plan() { return plan(this.state.machines); }
+  get budget() { return this.fixedBudget ?? this.plan.budget; }
+  get refreshMs() { return this.plan.refreshMs; }
+  // Cuántos equipos usan la misma clave (1 a 6).
+  setMachines(value) { this.state.machines = plan(value).machines; this.save(); return this.plan; }
   // Clave nueva: se vuelve a intentar de inmediato.
   resume() { this.pausedUntil = 0; }
   get configured() { return this.keyStore.has(); }
@@ -76,8 +93,11 @@ class MeteoredClient {
   load() {
     try {
       const value = JSON.parse(fs.readFileSync(this.stateFile, 'utf8'));
-      return { calls: Array.isArray(value.calls) ? value.calls.filter(Number.isFinite) : [], places: value.places || {}, forecast: value.forecast || null };
-    } catch { return { calls: [], places: {}, forecast: null }; }
+      return {
+        calls: Array.isArray(value.calls) ? value.calls.filter(Number.isFinite) : [], places: value.places || {}, forecast: value.forecast || null,
+        used: value.used && typeof value.used === 'object' ? value.used : {}, machines: plan(value.machines).machines
+      };
+    } catch { return { calls: [], places: {}, forecast: null, used: {}, machines: 1 }; }
   }
   save() {
     try {
@@ -90,8 +110,12 @@ class MeteoredClient {
     this.state.calls = this.state.calls.filter(at => now - at < DAY_MS);
     for (const [key, place] of Object.entries(this.state.places)) if (now - place.at >= CACHE_MAX_MS) delete this.state.places[key];
     if (this.state.forecast && now - this.state.forecast.at >= CACHE_MAX_MS) this.state.forecast = null;
+    for (const [hash, at] of Object.entries(this.state.used)) if (now - at >= MONTH_MS) delete this.state.used[hash];
   }
-  usage() { this.prune(); return { used: this.state.calls.length, budget: this.budget, limit: DAILY_LIMIT }; }
+  usage() {
+    this.prune();
+    return { used: this.state.calls.length, budget: this.budget, limit: DAILY_LIMIT, machines: this.plan.machines, refreshMinutes: Math.round(this.refreshMs / 60000), places: Object.keys(this.state.used).length, placesLimit: MONTHLY_PLACES };
+  }
   canCall() { return this.usage().used < this.budget && this.now() >= this.pausedUntil; }
   // Una consulta a la API (cuenta para el presupuesto aunque falle).
   async call(route) {
@@ -127,11 +151,16 @@ class MeteoredClient {
   // Pronóstico por hora de hoy: se reutiliza el guardado si es reciente y cubre la hora actual.
   async forecast(hash, { force = false } = {}) {
     const now = this.now(), saved = this.state.forecast;
-    const fresh = saved && saved.hash === hash && now - saved.at < REFRESH_MS && currentHour(saved, now);
+    const fresh = saved && saved.hash === hash && now - saved.at < this.refreshMs && currentHour(saved, now);
     if (fresh && !force) return saved;
+    this.prune();
+    if (!(hash in this.state.used) && Object.keys(this.state.used).length >= MONTHLY_PLACES) {
+      throw Object.assign(new Error('Se alcanzó el máximo de lugares distintos del mes.'), { code: 'places' });
+    }
     try {
       const data = await this.call('/api/forecast/v2/hourly/' + encodeURIComponent(hash));
       this.state.forecast = { hash, name: data.name, url: data.url, hours: data.hours || [], at: now };
+      this.state.used[hash] = now;
       this.save();
       return this.state.forecast;
     } catch (error) {
@@ -163,4 +192,4 @@ function safeUrl(value) {
   } catch { return 'https://www.meteored.cl/'; }
 }
 
-module.exports = { MeteoredClient, KeyStore, describeSymbol, pickLocation, currentHour, safeUrl, DAILY_LIMIT, DAILY_BUDGET, REFRESH_MS };
+module.exports = { MeteoredClient, KeyStore, describeSymbol, pickLocation, currentHour, safeUrl, plan, DAILY_LIMIT, DAILY_BUDGET, REFRESH_MS, MONTHLY_PLACES };

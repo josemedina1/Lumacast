@@ -5,6 +5,7 @@
 // junto al borde superior se despliega como menú horizontal centrado donde se soltó (y se puede
 // volver a arrastrar a cualquier punto del borde superior); en otro lugar vuelve a ser la barra.
 const { BrowserWindow, screen, ipcMain, desktopCapturer } = require('electron');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -14,7 +15,7 @@ const { pathToFileURL } = require('node:url');
 const BAR_WIDTH = 320, BAR_HEIGHT = 40, EXPANDED_HEIGHT = 232, AVATAR_X = 160;
 // Menú horizontal fijado arriba: ancho completo con etiquetas o compacto (solo iconos) en
 // pantallas angostas. DOCK_EDGE: distancia al borde superior que activa el modo fijado.
-const DOCK_WIDTH = 840, DOCK_COMPACT_WIDTH = 500, DOCK_HEIGHT = 48, DOCK_EDGE = 30;
+const DOCK_WIDTH = 840, DOCK_COMPACT_WIDTH = 500, DOCK_HEIGHT = 48, DOCK_EDGE = 30, DOCK_TOP = 4;
 // Círculo de arrastre (ventana cuadrada con el avatar al centro). DOCK_ZONE: si el centro del
 // círculo queda a esta distancia del borde superior, al soltarlo se fija el menú arriba.
 const ORB_SIZE = 52, DOCK_ZONE = 56;
@@ -56,7 +57,11 @@ function orbNearTop(point, display) { return point.y <= display.bounds.y + DOCK_
 // sobre la barra de tareas, la barra queda completa dentro de ella; en otro lugar, la barra con
 // el avatar justo donde estaba el círculo.
 function dropAt(point, display) {
-  if (orbNearTop(point, display)) return { docked: true, bar: { x: Math.round(point.x - dockWidth(display) / 2), y: display.bounds.y } };
+  if (orbNearTop(point, display)) {
+    const width = dockWidth(display), { bounds } = display;
+    const x = Math.round(Math.min(Math.max(point.x - width / 2, bounds.x), bounds.x + bounds.width - width));
+    return { docked: true, bar: { x, y: bounds.y } };
+  }
   const bar = clampBar({ x: point.x - AVATAR_X, y: point.y - BAR_HEIGHT / 2 }, display);
   const { workArea } = display, workBottom = workArea.y + workArea.height;
   if (point.y >= workBottom - 4 && display.bounds.y + display.bounds.height - workBottom > 0) bar.y = defaultBar(display).y;
@@ -85,11 +90,23 @@ function backdropMode(stats, current = null) {
   if (stats.mean <= 0.34 + (current === 'dark' ? margin : 0)) return 'dark';
   return 'mixed';
 }
+// Con escalado de Windows (125 %, 150 %…) una posición en DIP puede caer entre dos píxeles y
+// Windows redondea cada borde por separado: la ventana queda 1 px más grande o más chica.
+// Las posiciones finales se ajustan a la rejilla en que DIP y píxeles coinciden (cada 4 DIP a 125 %).
+function pixelStep(scale = 1) {
+  for (let step = 1; step <= 8; step++) if (Math.abs(step * scale - Math.round(step * scale)) < 0.001) return step;
+  return 1;
+}
+function alignToPixels(rect, display) {
+  const step = pixelStep(display.scaleFactor), { bounds } = display;
+  const snap = (value, origin, size, limit) => Math.min(Math.max(origin + Math.round((value - origin) / step) * step, origin), origin + Math.floor((limit - size) / step) * step);
+  return { ...rect, x: snap(rect.x, bounds.x, rect.width, bounds.width), y: snap(rect.y, bounds.y, rect.height, bounds.height) };
+}
 function widgetBounds(display, expanded = false, bar = defaultBar(display), docked = false) {
   if (docked) {
     const width = dockWidth(display), { bounds } = display;
     const x = Math.round(Math.min(Math.max(bar.x, bounds.x), bounds.x + bounds.width - width));
-    return { x, y: bounds.y + 2, width, height: DOCK_HEIGHT, flip: false, docked: true };
+    return { x, y: bounds.y + DOCK_TOP, width, height: DOCK_HEIGHT, flip: false, docked: true };
   }
   const { x, y } = clampBar(bar, display);
   const width = Math.min(BAR_WIDTH, display.bounds.width);
@@ -98,10 +115,50 @@ function widgetBounds(display, expanded = false, bar = defaultBar(display), dock
   return { x, y: flip ? y : y + BAR_HEIGHT - EXPANDED_HEIGHT, width, height: EXPANDED_HEIGHT, flip };
 }
 
+// Proceso aparte que lee el brillo del fondo detrás de la barra (src/native/backdrop-sampler.ps1).
+// Capturar la pantalla desde Electron detenía el proceso principal cerca de un segundo y el
+// arrastre se trababa; así solo se copia el rectángulo de la barra y fuera del proceso principal.
+class BackdropSampler {
+  constructor() { this.child = null; this.ready = false; this.waiting = []; this.buffer = ''; this.failed = 0; }
+  start() {
+    if (this.child || process.platform !== 'win32' || this.failed > 3) return;
+    const file = path.join(__dirname, 'native', 'backdrop-sampler.ps1').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const child = spawn(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', "& ([ScriptBlock]::Create([System.IO.File]::ReadAllText('" + file.replace(/'/g, "''") + "')))"], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    this.child = child; this.ready = false; this.buffer = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      this.buffer += chunk;
+      let end;
+      while ((end = this.buffer.indexOf('\n')) >= 0) {
+        const line = this.buffer.slice(0, end).trim(); this.buffer = this.buffer.slice(end + 1);
+        if (!this.ready) { if (line === 'ready') this.ready = true; continue; }
+        const [mean, spread] = line.split(' ').map(Number);
+        this.waiting.shift()?.(Number.isFinite(mean) && Number.isFinite(spread) ? { mean, spread } : null);
+      }
+    });
+    const gone = () => { if (this.child !== child) return; this.child = null; this.ready = false; this.failed++; for (const done of this.waiting.splice(0)) done(null); };
+    child.on('exit', gone); child.on('error', gone); child.stdin.on('error', () => {});
+  }
+  // Brillo del rectángulo (píxeles físicos) o null si el proceso aún no está listo.
+  sample(rect) {
+    this.start();
+    if (!this.child || !this.ready || this.waiting.length) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { const index = this.waiting.indexOf(done); if (index >= 0) this.waiting.splice(index, 1); resolve(null); }, 1500);
+      const done = value => { clearTimeout(timer); resolve(value); };
+      this.waiting.push(done);
+      this.child.stdin.write([rect.x, rect.y, rect.width, rect.height].map(Math.round).join(' ') + '\n');
+    });
+  }
+  get available() { return !!this.child; }
+  stop() { const child = this.child; this.child = null; this.ready = false; for (const done of this.waiting.splice(0)) done(null); try { child?.stdin.end(); child?.kill(); } catch {} }
+}
+
 class FloatingWidget {
   constructor({ onCommand, getState, positionFile = null, adaptiveBackdrop = true }) {
     Object.assign(this, { onCommand, getState, positionFile, adaptiveBackdrop });
-    this.backdrop = null; this.backdropTimer = null; this.sampling = false; this.pendingMode = null;
+    this.backdrop = null; this.backdropTimer = null; this.sampling = false; this.pendingMode = null; this.sampler = new BackdropSampler();
     this.window = null; this.expanded = false; this.flip = false; this.docked = false; this.keepTop = null; this.dragTimer = null; this.dragging = false; this.data = {};
     const saved = this.loadPosition();
     this.bar = saved && { x: saved.x, y: saved.y }; this.docked = !!saved?.docked;
@@ -117,6 +174,10 @@ class FloatingWidget {
     guard('widget-command', command => this.onCommand(String(command)));
     guard('widget-drag-start', () => this.dragStart());
     guard('widget-drag-end', () => this.dragEnd());
+    // Pulso del arrastre desde la barra en cada cuadro de la pantalla (requestAnimationFrame):
+    // mueve el círculo al ritmo del monitor. El temporizador de dragStart queda de respaldo.
+    this.onDragTick = event => { if (this.alive && event.sender === this.window.webContents && this.dragging) this.dragStep?.(); };
+    ipcMain.on('widget-drag-tick', this.onDragTick);
   }
   get alive() { return !!this.window && !this.window.isDestroyed(); }
   get visible() { return this.alive && this.window.isVisible(); }
@@ -140,7 +201,7 @@ class FloatingWidget {
     const display = this.displayFor(this.bar);
     const { flip, docked, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked);
     this.flip = flip;
-    this.window.setBounds(bounds);
+    this.window.setBounds(alignToPixels(bounds, display));
     this.send('widget-data', { docked: this.docked });
   }
   // Arrastre: mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo con
@@ -158,23 +219,28 @@ class FloatingWidget {
     };
     const first = follow();
     this.window.setBounds(first.orb);
-    let last = first.orb, velocity = { vx: 0, vy: 0 }, sent = { vx: 0, vy: 0, top: null }, lastSend = 0;
-    this.dragTimer = setInterval(() => {
-      if (!this.alive) return clearInterval(this.dragTimer);
+    let last = first.orb, lastAt = performance.now(), velocity = { vx: 0, vy: 0 }, sent = { vx: 0, vy: 0, top: null }, lastSend = 0;
+    this.dragStep = () => {
+      if (!this.alive || !this.dragging) return;
+      const now = performance.now(), elapsed = Math.max(1, now - lastAt);
       const { cursor, display, orb } = follow();
+      const moved = orb.x !== last.x || orb.y !== last.y;
       // setBounds con tamaño fijo: con el escalado de Windows (125 %, 150 %) setPosition agranda
       // la ventana un píxel en cada paso y la barra se «alargaba sola» al moverla.
-      if (orb.x !== last.x || orb.y !== last.y) this.window.setBounds(orb);
-      // Velocidad suavizada (px por tick): el avatar se inclina y el círculo se estira con ella.
-      velocity = { vx: (orb.x - last.x) * 0.5 + velocity.vx * 0.9, vy: (orb.y - last.y) * 0.5 + velocity.vy * 0.9 };
+      if (moved) this.window.setBounds(orb);
+      // Velocidad suavizada en px por cuadro de 16 ms (no depende de cuántas veces se llame):
+      // el avatar se inclina y el círculo se estira con ella.
+      const decay = Math.pow(0.9, elapsed / 16), gain = 16 / elapsed * 0.5;
+      velocity = { vx: (orb.x - last.x) * gain + velocity.vx * decay, vy: (orb.y - last.y) * gain + velocity.vy * decay };
+      last = orb; lastAt = now;
       const vx = Math.round(velocity.vx), vy = Math.round(velocity.vy);
       const top = orbNearTop(cursor, display);
-      last = orb;
-      if (top !== sent.top || (Date.now() - lastSend > 40 && (Math.abs(vx - sent.vx) > 1 || Math.abs(vy - sent.vy) > 1))) {
-        sent = { vx, vy, top }; lastSend = Date.now();
+      if (top !== sent.top || (now - lastSend > 32 && (Math.abs(vx - sent.vx) > 1 || Math.abs(vy - sent.vy) > 1))) {
+        sent = { vx, vy, top }; lastSend = now;
         this.send('widget-data', { drag: { vx, vy, nearTop: top } });
       }
-    }, 10);
+    };
+    this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(); }, 8);
     this.send('widget-data', { drag: { vx: 0, vy: 0, nearTop: orbNearTop(first.cursor, first.display) } });
     return true;
   }
@@ -185,8 +251,12 @@ class FloatingWidget {
     if (wasDragging) {
       // Se usa el cursor (no el centro del círculo) para poder dejarla pegada al borde inferior.
       const point = screen.getCursorScreenPoint();
-      const drop = dropAt(point, screen.getDisplayNearestPoint(point));
-      this.bar = drop.bar; this.docked = drop.docked;
+      const display = screen.getDisplayNearestPoint(point), drop = dropAt(point, display);
+      // Posición final sobre la rejilla de píxeles (ver alignToPixels): lo guardado es lo que se ve.
+      const rect = drop.docked
+        ? alignToPixels({ x: drop.bar.x, y: display.bounds.y + DOCK_TOP, width: dockWidth(display), height: DOCK_HEIGHT }, display)
+        : alignToPixels({ ...drop.bar, width: Math.min(BAR_WIDTH, display.bounds.width), height: BAR_HEIGHT }, display);
+      this.bar = { x: rect.x, y: drop.docked ? drop.bar.y : rect.y }; this.docked = drop.docked;
     }
     this.place(); this.savePosition();
     // Lugar nuevo: se lee el fondo enseguida y se aplica sin esperar la confirmación.
@@ -199,16 +269,26 @@ class FloatingWidget {
   startBackdrop() {
     clearTimeout(this.backdropTimer);
     if (!this.adaptiveBackdrop || !this.visible) return;
-    const next = () => { this.backdropTimer = setTimeout(() => this.startBackdrop(), this.dragging ? 450 : 1000); };
+    const next = () => { this.backdropTimer = setTimeout(() => this.startBackdrop(), this.dragging ? 300 : 1000); };
     this.sampleBackdrop().catch(() => {}).finally(next);
   }
-  stopBackdrop() { clearTimeout(this.backdropTimer); this.backdropTimer = null; }
+  stopBackdrop() { clearTimeout(this.backdropTimer); this.backdropTimer = null; this.sampler.stop(); }
   async sampleBackdrop() {
     if (this.sampling || !this.visible) return;
     this.sampling = true;
     try {
       const bounds = this.window.getBounds();
       const display = screen.getDisplayMatching(bounds), scale = 0.25;
+      // Lectura rápida en el proceso aparte (solo el rectángulo de la barra, en píxeles físicos).
+      if (process.platform === 'win32' && this.sampler.failed <= 3) {
+        const pad = 4, area = { x: bounds.x - pad, y: bounds.y - pad, width: bounds.width + pad * 2, height: bounds.height + pad * 2 };
+        const physical = typeof screen.dipToScreenRect === 'function' ? screen.dipToScreenRect(this.window, area) : area;
+        const stats = await this.sampler.sample(physical);
+        if (stats) { this.applyBackdrop(stats); return; }
+        if (this.sampler.available || this.dragging) return; // aún arrancando: se espera la próxima vuelta
+      }
+      // Respaldo (sin el proceso aparte): captura de Electron, nunca durante el arrastre porque lo frena.
+      if (this.dragging) return;
       const size = { width: Math.max(1, Math.round(display.bounds.width * scale)), height: Math.max(1, Math.round(display.bounds.height * scale)) };
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
       const source = sources.find(item => item.display_id === String(display.id)) || (sources.length === 1 ? sources[0] : null);
@@ -220,14 +300,19 @@ class FloatingWidget {
       const left = Math.max(0, Math.floor((bounds.x - display.bounds.x - pad) * fx)), top = Math.max(0, Math.floor((bounds.y - display.bounds.y - pad) * fy));
       const right = Math.min(real.width, Math.ceil((bounds.x - display.bounds.x + bounds.width + pad) * fx)), bottom = Math.min(real.height, Math.ceil((bounds.y - display.bounds.y + bounds.height + pad) * fy));
       if (right <= left || bottom <= top) return;
-      const stats = backdropStats(image.crop({ x: left, y: top, width: right - left, height: bottom - top }).toBitmap());
+      this.applyBackdrop(backdropStats(image.crop({ x: left, y: top, width: right - left, height: bottom - top }).toBitmap()));
+    } finally { this.sampling = false; }
+  }
+  applyBackdrop(stats) {
+    {
+      if (!this.visible) return;
       const mode = backdropMode(stats, this.backdrop);
       if (mode === this.backdrop) { this.pendingMode = null; return; }
       // Primera lectura (o tras soltar la barra en otro lugar): se aplica de inmediato.
       if (!this.backdrop || this.pendingMode === mode || this.forceNextBackdrop) {
         this.forceNextBackdrop = false; this.pendingMode = null; this.setBackdrop(mode, stats);
       } else this.pendingMode = mode;
-    } finally { this.sampling = false; }
+    }
   }
   // Solo pruebas: fija el modo y detiene la lectura automática.
   forceBackdrop(mode) { this.adaptiveBackdrop = false; this.stopBackdrop(); this.setBackdrop(mode); }
@@ -313,8 +398,9 @@ class FloatingWidget {
     clearInterval(this.keepTop); clearInterval(this.dragTimer);
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.removeListener(event, this.reposition);
     for (const name of ['widget-state', 'widget-expand', 'widget-collapse', 'widget-command', 'widget-drag-start', 'widget-drag-end']) ipcMain.removeHandler(name);
+    ipcMain.removeListener('widget-drag-tick', this.onDragTick);
     if (this.alive) this.window.destroy();
   }
 }
 
-module.exports = { FloatingWidget, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
+module.exports = { FloatingWidget, BackdropSampler, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };

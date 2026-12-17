@@ -756,6 +756,10 @@ function renderWeatherSettings(info, message = '') {
   $('weather-state').textContent = [state, last, info?.configured ? usage : ''].filter(Boolean).join(' ');
   $('weather-state').classList.toggle('is-error', !!(info?.configured && info.error));
   $('weather-clear').hidden = !info?.configured;
+  if (info?.usage) {
+    $('weather-machines').value = String(info.usage.machines || 1);
+    $('weather-plan').textContent = `Este equipo: hasta ${info.usage.budget} consultas al día, pronóstico renovado cada ${info.usage.refreshMinutes} minutos. Lugares este mes: ${info.usage.places} de ${info.usage.placesLimit}.`;
+  }
   $('weather-save').textContent = info?.configured ? 'Reemplazar clave' : 'Guardar clave';
 }
 async function openWeather() {
@@ -766,7 +770,10 @@ async function openWeather() {
   $('weather-key').focus();
   try { renderWeatherSettings(await api.weatherSettings()); } catch (error) { renderWeatherSettings(null, error.message); }
 }
-function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear']) $(id).disabled = value; }
+function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear', 'weather-machines']) $(id).disabled = value; }
+$('weather-machines').onchange = async () => {
+  try { renderWeatherSettings(await api.setWeatherMachines(Number($('weather-machines').value))); } catch (error) { renderWeatherSettings(null, error.message); }
+};
 $('weather-form').onsubmit = async event => {
   event.preventDefault();
   const key = $('weather-key').value.trim();

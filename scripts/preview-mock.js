@@ -1,6 +1,7 @@
 // API simulada de LumaCast para la vista web (solo diseño). Reemplaza a window.tsg de Electron.
 let weatherKey = false;
-const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ? 3 : 0, budget: 45, limit: 50 }, last: { ok: true, provider: weatherKey ? 'Meteored' : 'Open-Meteo', temperature: 21, text: 'Despejado', city: 'Providencia' }, error: '' });
+let weatherMachines = 1;
+const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ? 3 : 0, budget: Math.floor(45 / weatherMachines), limit: 50, machines: weatherMachines, refreshMinutes: Math.max(45, Math.ceil(1440 / Math.max(1, Math.floor(45 / weatherMachines) - 3))), places: weatherKey ? 1 : 0, placesLimit: 8 }, last: { ok: true, provider: weatherKey ? 'Meteored' : 'Open-Meteo', temperature: 21, text: 'Despejado', city: 'Providencia' }, error: '' });
 // Parámetros: ?rol=receptor muestra la pantalla del receptor; ?actualizacion=1 simula una versión nueva.
 (function () {
   if (window.tsg) return;
@@ -58,6 +59,7 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
     weatherSettings: async () => weatherInfo(),
     saveWeatherKey: async key => { if (!/^[\w.-]{16,200}$/.test(key)) throw new Error('La clave de Meteored no tiene un formato válido.'); weatherKey = true; return weatherInfo(); },
     clearWeatherKey: async () => { weatherKey = false; return weatherInfo(); },
+    setWeatherMachines: async count => { weatherMachines = count; return weatherInfo(); },
     openMeteored: async () => {},
     fullscreen: async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); return !!document.fullscreenElement; },
     windowAction: async action => { if (action === 'close') { alert('Vista web: en la app de escritorio esto cierra la ventana.'); return null; } return { expanded: false }; },
