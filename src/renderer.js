@@ -744,23 +744,19 @@ $('connection-dialog-close').onclick = closeConnectionDialog;
 connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
 // Clic en el fondo oscuro del modal: se cierra.
 connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
-// Clima (menú Configuración): clave de Meteored y consultas usadas. La clave solo se envía al
-// proceso principal, que la cifra; nunca vuelve a esta ventana.
+// Clima (menú Configuración): clave de OpenWeather y consultas usadas. La clave solo se envía
+// al proceso principal, que la cifra; nunca vuelve a esta ventana.
 const weatherDialog = $('weather-dialog');
 function renderWeatherSettings(info, message = '') {
-  const usage = info?.usage ? `Consultas en las últimas 24 h: ${info.usage.used} de ${info.usage.budget}.` : '';
-  const last = info?.last?.ok ? `Ahora: ${info.last.temperature}° ${info.last.text.toLowerCase()} en ${info.last.city} (${info.last.provider}).` : '';
+  const last = info?.last?.ok ? `Ahora: ${info.last.temperature}° ${String(info.last.text).toLowerCase()} en ${info.last.city} (${info.last.provider}).` : '';
   const state = message || (info?.configured
-    ? (info.error ? 'Clave guardada, pero Meteored respondió: ' + info.error : 'Clave guardada en este equipo.')
+    ? (info.error ? 'Clave guardada, pero OpenWeather respondió: ' + info.error : 'Clave guardada en este equipo.')
     : 'Sin clave: el clima viene de Open-Meteo.');
-  $('weather-state').textContent = [state, last, info?.configured ? usage : ''].filter(Boolean).join(' ');
+  $('weather-state').textContent = [state, last].filter(Boolean).join(' ');
   $('weather-state').classList.toggle('is-error', !!(info?.configured && info.error));
   $('weather-clear').hidden = !info?.configured;
-  if (info?.usage) {
-    $('weather-machines').value = String(info.usage.machines || 1);
-    $('weather-plan').textContent = `Este equipo: hasta ${info.usage.budget} consultas al día, pronóstico renovado cada ${info.usage.refreshMinutes} minutos. Lugares este mes: ${info.usage.places} de ${info.usage.placesLimit}.`;
-  }
   $('weather-save').textContent = info?.configured ? 'Reemplazar clave' : 'Guardar clave';
+  $('weather-plan').textContent = info?.configured && info.usage ? `Consultas de este equipo en las últimas 24 h: ${info.usage.used} (tope ${info.usage.budget}). El clima se renueva cada ${info.usage.refreshMinutes} minutos.` : '';
 }
 async function openWeather() {
   if (weatherDialog.open) return;
@@ -770,25 +766,23 @@ async function openWeather() {
   $('weather-key').focus();
   try { renderWeatherSettings(await api.weatherSettings()); } catch (error) { renderWeatherSettings(null, error.message); }
 }
-function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear', 'weather-machines']) $(id).disabled = value; }
-$('weather-machines').onchange = async () => {
-  try { renderWeatherSettings(await api.setWeatherMachines(Number($('weather-machines').value))); } catch (error) { renderWeatherSettings(null, error.message); }
-};
+const cleanError = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear']) $(id).disabled = value; }
 $('weather-form').onsubmit = async event => {
   event.preventDefault();
   const key = $('weather-key').value.trim();
   if (!key) { $('weather-key').focus(); return; }
-  setWeatherBusy(true); renderWeatherSettings(null, 'Probando la clave con Meteored…');
+  setWeatherBusy(true); renderWeatherSettings(null, 'Probando la clave con OpenWeather…');
   try { const info = await api.saveWeatherKey(key); $('weather-key').value = ''; renderWeatherSettings(info); }
-  catch (error) { renderWeatherSettings(null, error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
+  catch (error) { renderWeatherSettings(null, cleanError(error)); }
   finally { setWeatherBusy(false); }
 };
 $('weather-clear').onclick = async () => {
   setWeatherBusy(true);
-  try { renderWeatherSettings(await api.clearWeatherKey()); } catch (error) { renderWeatherSettings(null, error.message); }
+  try { renderWeatherSettings(await api.clearWeatherKey()); } catch (error) { renderWeatherSettings(null, cleanError(error)); }
   finally { setWeatherBusy(false); }
 };
-$('weather-credit').onclick = () => { void api.openMeteored(); };
+$('weather-credit').onclick = () => { void api.openWeatherSite(); };
 $('weather-dialog-close').onclick = () => weatherDialog.close();
 weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('settings-button').focus(); });
 weatherDialog.addEventListener('click', event => { if (event.target === weatherDialog) weatherDialog.close(); });

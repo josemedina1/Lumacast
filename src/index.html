@@ -12,7 +12,7 @@
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.21.1</span>
+    <span class="window-title">LumaCast · 0.22.0</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -23,7 +23,7 @@
     <button type="button" role="menuitem" class="menu-item theme-toggle" id="theme-toggle"><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span></button>
     <div class="menu-separator" role="separator"></div>
     <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Conexión</span><small>Rol, IP del receptor y calidad</small></button>
-    <button type="button" role="menuitem" class="menu-item" id="menu-weather"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span>Clima</span><small>Meteored para la barra flotante</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-weather"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span>Clima</span><small>OpenWeather para la barra flotante</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Buscar actualización</span><small id="menu-update-hint">Desde GitHub</small></button>
   </div>
   <header><div class="brand"><span class="logo"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 33V17a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 24a12 12 0 0 1 12 12M12 30a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="36" r="1.8" fill="currentColor"/></svg></span><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><span class="badge">SOLO VISUALIZACIÓN</span></header>
@@ -271,21 +271,20 @@
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
   <dialog id="weather-dialog" class="connection-dialog weather-dialog" aria-labelledby="weather-dialog-title">
-    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima de Meteored</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima de OpenWeather</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div class="weather-body">
       <p id="weather-state" class="weather-state" role="status">Cargando…</p>
       <form id="weather-form" class="weather-form" autocomplete="off">
-        <label class="field">Clave API de Meteored<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="200" placeholder="Pega aquí tu clave"></label>
-        <label class="field">Equipos que usan esta misma clave<select id="weather-machines"><option value="1">1 · solo este equipo</option><option value="2">2 equipos</option><option value="3">3 equipos</option><option value="4">4 equipos</option><option value="5">5 equipos</option><option value="6">6 equipos</option></select></label>
+        <label class="field">Clave API de OpenWeather<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="64" placeholder="Pega aquí tu clave"></label>
         <p id="weather-plan" class="footnote field-help"></p>
         <div class="form-actions"><button id="weather-clear" class="secondary" type="button">Quitar clave</button><button id="weather-save" class="primary" type="submit">Guardar clave</button></div>
       </form>
       <ul class="weather-notes">
-        <li>La clave está en <b>dashboard.meteored.com</b> → API → API Key. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet.</li>
-        <li>El plan gratuito permite 50 consultas al día y 10 lugares distintos al mes por clave. LumaCast usa como máximo 45 consultas y 8 lugares, y renueva el pronóstico solo mientras la barra flotante está visible. Si varios equipos comparten la clave, indícalo arriba: el límite se reparte entre ellos.</li>
-        <li>Sin clave, o si se agotan las consultas del día, el clima viene de Open-Meteo.</li>
+        <li>La clave está en <b>home.openweathermap.org</b> → API keys. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet. Una clave nueva puede tardar hasta 2 horas en activarse.</li>
+        <li>El plan gratuito permite 60 consultas por minuto y 1.000.000 al mes por clave. Cada equipo consulta el clima de su ubicación exacta como máximo cada 10 minutos, y solo mientras la barra flotante está visible: con 50 equipos son unas 216.000 consultas al mes.</li>
+        <li>Sin clave, o si OpenWeather no responde, el clima viene de Open-Meteo.</li>
       </ul>
-      <button id="weather-credit" class="meteored-credit" type="button" title="Abrir meteored.cl"><span>Powered by</span><b>Meteored</b></button>
+      <button id="weather-credit" class="provider-credit" type="button" title="Abrir openweathermap.org">Weather data provided by <b>OpenWeather</b></button>
     </div>
   </dialog>
   <dialog id="update-dialog" aria-labelledby="update-title">
@@ -297,7 +296,7 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.21.1</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <footer><span>LUMACAST <span class="version">/ 0.22.0</span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>

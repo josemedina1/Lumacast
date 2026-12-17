@@ -65,10 +65,11 @@ function placeName(reverse) {
 }
 
 class WeatherService {
-  // meteored: cliente de Meteored (src/meteored.js). Si tiene clave se usa primero; si no hay
-  // clave, se agotó el presupuesto diario o falla, se usa Open-Meteo.
-  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation, meteored = null }) {
-    Object.assign(this, { fetch, onUpdate, locate, meteored });
+  // provider: cliente de OpenWeather (src/openweather.js). Si tiene clave se usa primero; si no
+  // hay clave, se agotó el tope diario o falla, se usa Open-Meteo.
+  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation, provider = null }) {
+    Object.assign(this, { fetch, onUpdate, locate, provider });
+    this.providerError = '';
     this.place = null; this.placeAt = 0; this.timer = null; this.last = null;
   }
   static windowsLocation() {
@@ -124,9 +125,9 @@ class WeatherService {
       const place = await this.resolvePlace();
       if (!place) throw new Error('Sin ubicación');
       let result = null, note = '';
-      if (this.meteored?.configured && place.city) {
-        try { result = await this.meteored.weather(place); this.meteoredError = ''; }
-        catch (error) { note = error.code === 'budget' ? 'Meteored: consultas de hoy agotadas' : error.code === 'places' ? 'Meteored: lugares del mes agotados' : error.code === 'key' ? 'Meteored rechazó la clave' : 'Meteored no disponible'; this.meteoredError = error.message; }
+      if (this.provider?.configured) {
+        try { result = await this.provider.weather(place); this.providerError = ''; }
+        catch (error) { note = error.code === 'budget' ? 'OpenWeather: consultas de hoy agotadas' : error.code === 'key' ? 'OpenWeather rechazó la clave' : 'OpenWeather no disponible'; this.providerError = error.message; }
       }
       if (!result) result = await this.openMeteo(place);
       this.last = { ...result, source: place.source, note };
@@ -134,8 +135,8 @@ class WeatherService {
     this.onUpdate(this.last);
     return this.last;
   }
-  // Clave de Meteored guardada o quitada: se consulta de nuevo enseguida.
-  async reload() { this.meteoredError = ''; this.meteored?.resume(); return this.refresh(); }
+  // Clave guardada o quitada: se consulta de nuevo enseguida.
+  async reload() { this.providerError = ''; this.provider?.resume(); return this.refresh(); }
   start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 5 * 60 * 1000); }
   stop() { clearInterval(this.timer); this.timer = null; }
 }

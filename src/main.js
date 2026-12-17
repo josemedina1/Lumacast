@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Signaling } = require('./signaling');
@@ -14,8 +15,8 @@ const { TransmissionBadge } = require('./transmission-badge');
 let transmissionBadge = null;
 const { FloatingWidget } = require('./floating-widget');
 const { NetworkMonitor, WeatherService } = require('./widget-services');
-const { MeteoredClient, KeyStore, safeUrl: meteoredUrl } = require('./meteored');
-let widget = null, networkMonitor = null, weather = null, meteored = null;
+const { OpenWeatherClient, KeyStore, safeUrl: openWeatherUrl } = require('./openweather');
+let widget = null, networkMonitor = null, weather = null, openWeather = null;
 let sending = false, latestUpdate = null, widgetMode = false;
 let tray = null;
 let quitting = false;
@@ -46,7 +47,7 @@ function showWidget() {
   widget.show();
   if (testMode) {
     // Datos fijos en pruebas: sin PowerShell ni consultas a Internet.
-    widget.update({ network: { kind: 'wifi', signal: 92, ping: 4, down: 1.24, up: 0.08 }, weather: { ok: true, provider: 'Meteored', url: 'https://www.meteored.cl/', temperature: 21, feelsLike: 20, humidity: 40, wind: { speed: 9, direction: 'SO' }, text: 'Despejado', icon: 'sun', city: 'Santiago', source: 'gps' } });
+    widget.update({ network: { kind: 'wifi', signal: 92, ping: 4, down: 1.24, up: 0.08 }, weather: { ok: true, provider: 'OpenWeather', url: 'https://openweathermap.org/city/3875139', temperature: 21, feelsLike: 20, humidity: 40, wind: { speed: 9, direction: 'SO' }, text: 'Despejado', icon: 'sun', city: 'Santiago', source: 'gps' } });
     return;
   }
   const settings = config.getConfiguration();
@@ -75,8 +76,8 @@ function widgetCommand(command) {
   else if (command === 'transmit' || command === 'switch' || command === 'updates') { showWindow(); sendToApp({ type: 'widget-command', command }); }
   else if (command === 'stop') sendToApp({ type: 'widget-command', command });
   else if (command === 'theme') sendToApp({ type: 'widget-command', command });
-  // Atribución del clima (obligatoria en la API de Meteored): abre su sitio en el navegador.
-  else if (command === 'weather-source') void shell.openExternal(weather?.last?.provider === 'Meteored' ? meteoredUrl(weather.last.url) : 'https://open-meteo.com/');
+  // Atribución del clima (obligatoria en el plan gratuito de OpenWeather): abre su sitio en el navegador.
+  else if (command === 'weather-source') void shell.openExternal(weather?.last?.provider === 'OpenWeather' ? openWeatherUrl(weather.last.url) : 'https://open-meteo.com/');
   else throw new Error('Herramienta no válida.');
   return true;
 }
@@ -194,12 +195,11 @@ app.whenReady().then(() => {
   });
   handle('display-settings', () => shell.openExternal('ms-settings:display'));
   // Clima: la clave solo entra (se cifra y guarda); nunca se devuelve a la ventana.
-  const weatherStatus = () => ({ configured: !!meteored?.configured, usage: meteored?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, text: weather.last.text, city: weather.last.city, note: weather.last.note } : null, error: weather?.meteoredError || '' });
+  const weatherStatus = () => ({ configured: !!openWeather?.configured, usage: openWeather?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, text: weather.last.text, city: weather.last.city, note: weather.last.note } : null, error: weather?.providerError || '' });
   handle('weather-settings', () => weatherStatus());
-  handle('weather-key-save', async key => { meteored.keyStore.set(key); await weather.reload(); return weatherStatus(); });
-  handle('weather-machines', async count => { meteored.setMachines(count); return weatherStatus(); });
-  handle('weather-key-clear', async () => { meteored.keyStore.clear(); await weather.reload(); return weatherStatus(); });
-  handle('weather-open', () => shell.openExternal('https://www.meteored.cl/'));
+  handle('weather-key-save', async key => { openWeather.keyStore.set(key); await weather.reload(); return weatherStatus(); });
+  handle('weather-key-clear', async () => { openWeather.keyStore.clear(); await weather.reload(); return weatherStatus(); });
+  handle('weather-open', () => shell.openExternal('https://openweathermap.org/'));
   handle('update-check', async () => { const result = await updater.check(); setLatestUpdate(result.available ? result.latest : null); return result; });
   handle('update-install', async () => {
     if (signaling.role === 'sender' && signaling.socket) throw new Error('Detén la transmisión antes de actualizar.');
@@ -308,13 +308,15 @@ app.whenReady().then(() => {
     minimizeToWidget();
   });
   networkMonitor = new NetworkMonitor(network => widget.update({ network }));
-  // Clave de Meteored cifrada con Windows en la carpeta de datos de este equipo (nunca en el repositorio).
-  meteored = new MeteoredClient({
+  // Clave de OpenWeather cifrada con Windows en la carpeta de datos de este equipo (nunca en el repositorio).
+  openWeather = new OpenWeatherClient({
     fetch: (url, options) => net.fetch(url, options),
-    keyStore: new KeyStore({ file: path.join(app.getPath('userData'), 'meteored.key'), crypto: safeStorage }),
-    stateFile: path.join(app.getPath('userData'), 'meteored-cache.json')
+    keyStore: new KeyStore({ file: path.join(app.getPath('userData'), 'openweather.key'), crypto: safeStorage }),
+    stateFile: path.join(app.getPath('userData'), 'openweather-cache.json')
   });
-  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), meteored, onUpdate: data => widget.update({ weather: data }) });
+  // Restos de la versión con Meteored (0.21.x): su clave y su caché ya no se usan.
+  for (const name of ['meteored.key', 'meteored-cache.json']) fs.rm(path.join(app.getPath('userData'), name), { force: true }, () => {});
+  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), provider: openWeather, onUpdate: data => widget.update({ weather: data }) });
   // Al minimizar, LumaCast se convierte en la barra flotante sobre la barra de tareas.
   win.on('minimize', minimizeToWidget);
   win.on('restore', hideWidget);

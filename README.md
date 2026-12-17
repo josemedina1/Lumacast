@@ -1,8 +1,17 @@
-# LumaCast 0.21.1
+# LumaCast 0.22.0
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- El clima de la barra flotante ahora viene de OpenWeather (API «Current weather», plan gratuito) en lugar de Meteored. El plan gratuito de Meteored permite solo 50 consultas al día y 10 lugares al mes por clave, lo que no alcanza para muchos equipos; OpenWeather permite 60 por minuto y 1.000.000 al mes por clave.
+- Consulta directa con la latitud y longitud de cada equipo (sin buscar la comuna por nombre), en grados Celsius y con la descripción en español. La comuna sigue viniendo de la geocodificación inversa.
+- Cada equipo renueva el clima como máximo cada 10 minutos y solo mientras la barra flotante está visible, con un tope de 300 consultas al día por equipo para que una falla no gaste el cupo de la clave. Con 50 equipos todo el día son unas 216.000 consultas al mes. Tras un error espera 5 minutos (30 si la clave fue rechazada: una clave nueva puede tardar hasta 2 horas en activarse) y mientras tanto muestra el último dato de menos de 1 hora.
+- La clave se pega en **Configuración → Clima** (home.openweathermap.org → API keys). Se guarda cifrada con Windows en cada equipo y nunca está en el código ni en el instalador. Sin clave se usa Open-Meteo.
+- Atribución del plan gratuito: «Weather data provided by OpenWeather» al abrir las herramientas de la barra y en la ventana Clima, con enlace a la ciudad en openweathermap.org. La barra muestra «Comuna · OpenWeather».
+- Al actualizar se borran la clave y la caché de Meteored que hubiera guardado la versión anterior.
+
+## Cambios de 0.21.1
 
 - Arrastre fluido de la barra flotante. La lectura del fondo (para adaptar colores) capturaba la pantalla entera desde el proceso principal y lo detenía cerca de un segundo cada vez: el círculo se trababa y luego saltaba. Ahora la lectura la hace un proceso aparte que copia solo el rectángulo de la barra (5 a 15 ms) y el círculo se mueve una vez por cuadro de la pantalla. Medido en un equipo con escalado de 125 %: de 39 a unos 250-320 movimientos en 2,5 s y sin pausas de más de 40 ms (antes, de casi 1 s).
 - Ubicación arriba corregida: el menú fijado arriba medía 1 px de más con el escalado de Windows y la posición guardada no coincidía con la real en los extremos. Las posiciones finales se ajustan a la rejilla de píxeles (cada 4 DIP a 125 %), el menú queda a 4 px del borde con su alto exacto y se guarda la posición que se ve.

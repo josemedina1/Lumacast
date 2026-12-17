@@ -354,12 +354,12 @@ body.on-home #status:not(.error){display:none}
 .weather-form{display:flex;flex-direction:column;gap:10px}
 .weather-form .form-actions{margin:0}
 .weather-notes{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5;opacity:.78;display:flex;flex-direction:column;gap:4px}
-.meteored-credit{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.meteored-credit b{color:#3aa0ff}
-.meteored-credit:hover{background:#ffffff0d}
+.provider-credit{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.provider-credit b{color:#3aa0ff}
+.provider-credit:hover{background:#ffffff0d}
 :root[data-theme=light] .weather-state{background:#fff;border-color:#d3dce7}
 :root[data-theme=light] .weather-state.is-error{color:#b42318;border-color:#f0b4ad}
-:root[data-theme=light] .meteored-credit b{color:#0a6fd6}
+:root[data-theme=light] .provider-credit b{color:#0a6fd6}
 .help-body{display:flex;flex-direction:column;gap:10px;padding:10px 20px 20px}
 .help-item{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#ffffff06}
 .help-item h3{margin:0 0 4px;font-size:14px;font-weight:600}

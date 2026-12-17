@@ -49,7 +49,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* ---- Burbujas emergentes ---- */
 .bubbles{position:absolute;inset:0 0 40px 0;pointer-events:none}
 .open .bubbles{pointer-events:auto}
-/* Atribución de Meteored: aparece con las herramientas, justo sobre la barra. */
+/* Atribución de OpenWeather: aparece con las herramientas, justo sobre la barra. */
 .weather-credit{position:absolute;right:10px;bottom:4px;padding:2px 8px;border:0;border-radius:999px;background:#0c1118cc;color:#e8eef6;font:500 10px/1.5 "Segoe UI",system-ui,sans-serif;text-decoration:underline;text-underline-offset:2px;cursor:pointer;opacity:0;transition:opacity .2s ease}
 .weather-credit b{color:#5bb2ff}
 .open .weather-credit{opacity:1}

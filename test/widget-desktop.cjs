@@ -61,8 +61,8 @@ async function waitFor(check, label, timeout = 8000) {
     assert.match(await widget.textContent('#net-detail'), /↑ 0\.08 MB\/s · Wi-Fi 92%/);
     assert.equal(await widget.textContent('#weather-temp'), '21°');
     assert.equal(await widget.textContent('#weather-text'), 'Despejado');
-    assert.equal(await widget.textContent('#weather-city'), 'Santiago · Meteored');
-    assert.match(await widget.getAttribute('.cell.weather', 'title'), /sensación 20°[\s\S]*Humedad 40%[\s\S]*Datos: Meteored/);
+    assert.equal(await widget.textContent('#weather-city'), 'Santiago · OpenWeather');
+    assert.match(await widget.getAttribute('.cell.weather', 'title'), /sensación 20°[\s\S]*Humedad 40%[\s\S]*Datos: OpenWeather/);
     await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-flotante.png') });
     // Diseño: red en vivo a la izquierda, avatar pequeño al centro y clima a la derecha.
     { const parts = await widget.evaluate(() => ['net-down', 'logo', 'weather-temp'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x + r.width / 2, w: r.width }; }));
@@ -92,8 +92,8 @@ async function waitFor(check, label, timeout = 8000) {
     await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'ventana expandida');
     await widget.waitForTimeout(800);
     assert.equal(await widget.getAttribute('#bar', 'aria-expanded'), 'true');
-    // Atribución obligatoria de Meteored visible con las herramientas abiertas.
-    await waitFor(async () => (await widget.evaluate(() => { const c = document.getElementById('weather-credit'); return !c.hidden && getComputedStyle(c).opacity === '1' && c.textContent; })) === 'Clima: Powered by Meteored', 'atribución de Meteored');
+    // Atribución obligatoria de OpenWeather visible con las herramientas abiertas.
+    await waitFor(async () => (await widget.evaluate(() => { const c = document.getElementById('weather-credit'); return !c.hidden && getComputedStyle(c).opacity === '1' && c.textContent; })) === 'Weather data provided by OpenWeather', 'atribución de OpenWeather');
     for (const id of ['tool-cast', 'tool-switch', 'tool-menu', 'tool-theme', 'tool-update']) {
       assert.equal(await widget.evaluate(selector => getComputedStyle(document.getElementById(selector)).opacity, id), '1', id);
     }

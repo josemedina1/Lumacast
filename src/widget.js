@@ -28,10 +28,10 @@ function renderWeather(weather) {
   $('weather-icon').dataset.icon = weather.icon || 'cloud';
   $('weather-temp').textContent = weather.ok ? `${weather.temperature}°` : '--°';
   $('weather-text').textContent = weather.text || 'Clima';
-  const meteored = weather.ok && weather.provider === 'Meteored';
-  $('weather-city').textContent = weather.ok ? (weather.city || 'Tu ubicación') + (meteored ? ' · Meteored' : weather.source === 'network' ? ' · aprox.' : '') : (weather.city || 'Sin datos');
-  // Atribución obligatoria de Meteored: visible en la barra y como enlace al abrir las herramientas.
-  $('weather-credit').hidden = !meteored;
+  const credited = weather.ok && weather.provider === 'OpenWeather';
+  $('weather-city').textContent = weather.ok ? (weather.city || 'Tu ubicación') + (credited ? ' · OpenWeather' : weather.source === 'network' ? ' · aprox.' : '') : (weather.city || 'Sin datos');
+  // Atribución obligatoria del plan gratuito de OpenWeather: en la barra y como enlace al abrir las herramientas.
+  $('weather-credit').hidden = !credited;
   const details = weather.ok ? [
     `${weather.temperature}° ${weather.text}` + (Number.isFinite(weather.feelsLike) ? ` · sensación ${weather.feelsLike}°` : ''),
     [Number.isFinite(weather.humidity) ? `Humedad ${weather.humidity}%` : '', weather.wind ? `Viento ${weather.wind.speed} km/h ${weather.wind.direction}`.trim() : '', Number.isFinite(weather.rain) ? `Lluvia ${weather.rain}%` : ''].filter(Boolean).join(' · '),
