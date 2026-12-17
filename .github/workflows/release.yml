@@ -33,7 +33,15 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" > /dev/null 2>&1; then
+          # Un borrador (queda si una publicación anterior falló a medias) no cuenta como
+          # publicada: se borra con su etiqueta y la versión se publica de nuevo.
+          borrador=$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null || echo "no")
+          if [ "$borrador" = "true" ]; then
+            echo "v$version quedó como borrador de un intento fallido; se borra para publicarla de nuevo."
+            gh release delete "v$version" --yes --cleanup-tag
+            borrador="no"
+          fi
+          if [ "$borrador" = "false" ]; then
             echo "existe=true" >> "$GITHUB_OUTPUT"
             echo "La versión v$version ya está publicada; no se hace nada."
           else
