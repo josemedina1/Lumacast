@@ -13,12 +13,15 @@ const { pathToFileURL } = require('node:url');
 // Barra: red en vivo a la izquierda, avatar pequeño al centro y clima a la derecha.
 // AVATAR_X: centro del avatar dentro de la barra (para dejarla donde estaba el círculo).
 const BAR_WIDTH = 320, BAR_HEIGHT = 40, EXPANDED_HEIGHT = 232, AVATAR_X = 160;
+// Avatar flotante con el menú abierto: margen bajo (o sobre) el avatar para que su resplandor y su
+// sombra no queden cortados por el borde de la ventana. Múltiplo de 4 (rejilla de píxeles a 125 %).
+const FLOAT_PAD = 12;
 // Menú horizontal fijado arriba: ancho completo con etiquetas o compacto (solo iconos) en
 // pantallas angostas. DOCK_EDGE: distancia al borde superior que activa el modo fijado.
 const DOCK_WIDTH = 840, DOCK_COMPACT_WIDTH = 500, DOCK_HEIGHT = 48, DOCK_EDGE = 30, DOCK_TOP = 4;
 // Círculo de arrastre (ventana cuadrada con el avatar al centro). DOCK_ZONE: si el centro del
 // círculo queda a esta distancia del borde superior, al soltarlo se fija el menú arriba.
-const ORB_SIZE = 52, DOCK_ZONE = 56;
+const ORB_SIZE = 60, DOCK_ZONE = 56;
 const widgetEntry = pathToFileURL(path.join(__dirname, 'widget.html')).href;
 
 // Posición predeterminada de la barra (esquina superior izquierda de la barra, en DIP): dentro
@@ -56,16 +59,29 @@ function orbNearTop(point, display) { return point.y <= display.bounds.y + DOCK_
 // Dónde queda al soltar el círculo en `point` (el cursor): menú arriba, centrado en ese punto;
 // sobre la barra de tareas, la barra queda completa dentro de ella; en otro lugar, la barra con
 // el avatar justo donde estaba el círculo.
+// ¿La barra está sobre la barra de tareas (abajo)? Ahí se muestra completa, con red y clima;
+// en cualquier otro lugar de la pantalla queda solo el avatar en su círculo (modo flotante).
+function onTaskbar(bar, display) {
+  // Con la barra de tareas oculta, su lugar es el borde inferior del área de trabajo.
+  return bar.y >= defaultBar(display).y - 4;
+}
 function dropAt(point, display) {
   if (orbNearTop(point, display)) {
     const width = dockWidth(display), { bounds } = display;
     const x = Math.round(Math.min(Math.max(point.x - width / 2, bounds.x), bounds.x + bounds.width - width));
     return { docked: true, bar: { x, y: bounds.y } };
   }
-  const bar = clampBar({ x: point.x - AVATAR_X, y: point.y - BAR_HEIGHT / 2 }, display);
   const { workArea } = display, workBottom = workArea.y + workArea.height;
-  if (point.y >= workBottom - 4 && display.bounds.y + display.bounds.height - workBottom > 0) bar.y = defaultBar(display).y;
-  return { docked: false, bar };
+  // Sobre la barra de tareas: la barra completa queda entera dentro de ella.
+  const taskbar = display.bounds.y + display.bounds.height - workBottom > 0;
+  if (taskbar ? point.y >= workBottom - 4 : point.y >= workBottom - BAR_HEIGHT / 2 - 8) {
+    const bar = clampBar({ x: point.x - AVATAR_X, y: point.y - BAR_HEIGHT / 2 }, display);
+    bar.y = defaultBar(display).y;
+    return { docked: false, bar };
+  }
+  // En otro lugar: solo el avatar, justo donde se soltó (la barra se guarda sin recortar para que
+  // el círculo pueda quedar pegado a cualquier borde).
+  return { docked: false, bar: { x: Math.round(point.x - AVATAR_X), y: Math.round(point.y - BAR_HEIGHT / 2) } };
 }
 // ---- Fondo adaptativo ----
 // Brillo del fondo detrás de la barra a partir de píxeles BGRA: promedio y dispersión (0 a 1).
@@ -108,11 +124,15 @@ function widgetBounds(display, expanded = false, bar = defaultBar(display), dock
     const x = Math.round(Math.min(Math.max(bar.x, bounds.x), bounds.x + bounds.width - width));
     return { x, y: bounds.y + DOCK_TOP, width, height: DOCK_HEIGHT, flip: false, docked: true };
   }
+  const floating = !onTaskbar(bar, display);
+  // Flotante y cerrada: solo el círculo con el avatar, centrado donde estaba el avatar.
+  if (floating && !expanded) return { ...orbBounds({ x: bar.x + AVATAR_X, y: bar.y + BAR_HEIGHT / 2 }, display), flip: false, floating: true };
   const { x, y } = clampBar(bar, display);
   const width = Math.min(BAR_WIDTH, display.bounds.width);
   if (!expanded) return { x, y, width, height: BAR_HEIGHT, flip: false };
-  const flip = y + BAR_HEIGHT - EXPANDED_HEIGHT < display.bounds.y;
-  return { x, y: flip ? y : y + BAR_HEIGHT - EXPANDED_HEIGHT, width, height: EXPANDED_HEIGHT, flip };
+  const pad = floating ? FLOAT_PAD : 0;
+  const flip = y + BAR_HEIGHT + pad - EXPANDED_HEIGHT < display.bounds.y;
+  return { x, y: flip ? Math.max(display.bounds.y, y - pad) : y + BAR_HEIGHT + pad - EXPANDED_HEIGHT, width, height: EXPANDED_HEIGHT, flip, ...(floating ? { floating: true } : {}) };
 }
 
 // Proceso aparte que lee el brillo del fondo detrás de la barra (src/native/backdrop-sampler.ps1).
@@ -176,7 +196,7 @@ class FloatingWidget {
     guard('widget-drag-end', () => this.dragEnd());
     // Pulso del arrastre desde la barra en cada cuadro de la pantalla (requestAnimationFrame):
     // mueve el círculo al ritmo del monitor. El temporizador de dragStart queda de respaldo.
-    this.onDragTick = event => { if (this.alive && event.sender === this.window.webContents && this.dragging) this.dragStep?.(); };
+    this.onDragTick = event => { if (this.alive && event.sender === this.window.webContents && this.dragging) this.dragStep?.(true); };
     ipcMain.on('widget-drag-tick', this.onDragTick);
   }
   get alive() { return !!this.window && !this.window.isDestroyed(); }
@@ -199,18 +219,21 @@ class FloatingWidget {
   place() {
     if (this.dragging) return;
     const display = this.displayFor(this.bar);
-    const { flip, docked, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked);
-    this.flip = flip;
+    const { flip, docked, floating = false, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked);
+    this.flip = flip; this.floating = floating;
+    // Todo en reposo va a la rejilla de píxeles del escalado (barra, menú y círculo flotante).
     this.window.setBounds(alignToPixels(bounds, display));
-    this.send('widget-data', { docked: this.docked });
+    this.send('widget-data', { docked: this.docked, floating });
   }
   // Arrastre: mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo con
   // el avatar que sigue al cursor; la posición se lee en el proceso principal, así no se pierde
   // aunque el puntero salga de la ventana. Se envía la velocidad (para que el avatar se incline
   // y el círculo se estire) y si está en la zona superior (para avisar que se fijará el menú).
   dragStart() {
-    if (!this.alive || this.expanded) return false;
+    if (!this.alive) return false;
     clearInterval(this.dragTimer);
+    // Con el menú de burbujas abierto también se puede arrastrar: se cierra y se vuelve círculo.
+    this.expanded = false;
     this.dragging = true;
     if (this.docked) { this.docked = false; this.send('widget-data', { docked: false }); }
     const follow = () => {
@@ -220,9 +243,14 @@ class FloatingWidget {
     const first = follow();
     this.window.setBounds(first.orb);
     let last = first.orb, lastAt = performance.now(), velocity = { vx: 0, vy: 0 }, sent = { vx: 0, vy: 0, top: null }, lastSend = 0;
-    this.dragStep = () => {
+    let lastTick = 0;
+    this.dragStep = (fromFrame = false) => {
       if (!this.alive || !this.dragging) return;
-      const now = performance.now(), elapsed = Math.max(1, now - lastAt);
+      const now = performance.now();
+      // Pulso principal: un cuadro de la pantalla de la barra (requestAnimationFrame). El
+      // temporizador solo actúa si los cuadros se detienen, así no se mueve dos veces por cuadro.
+      if (fromFrame) lastTick = now; else if (now - lastTick < 40) return;
+      const elapsed = Math.max(1, now - lastAt);
       const { cursor, display, orb } = follow();
       const moved = orb.x !== last.x || orb.y !== last.y;
       // setBounds con tamaño fijo: con el escalado de Windows (125 %, 150 %) setPosition agranda
@@ -240,7 +268,7 @@ class FloatingWidget {
         this.send('widget-data', { drag: { vx, vy, nearTop: top } });
       }
     };
-    this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(); }, 8);
+    this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(false); }, 16);
     this.send('widget-data', { drag: { vx: 0, vy: 0, nearTop: orbNearTop(first.cursor, first.display) } });
     return true;
   }
@@ -255,7 +283,7 @@ class FloatingWidget {
       // Posición final sobre la rejilla de píxeles (ver alignToPixels): lo guardado es lo que se ve.
       const rect = drop.docked
         ? alignToPixels({ x: drop.bar.x, y: display.bounds.y + DOCK_TOP, width: dockWidth(display), height: DOCK_HEIGHT }, display)
-        : alignToPixels({ ...drop.bar, width: Math.min(BAR_WIDTH, display.bounds.width), height: BAR_HEIGHT }, display);
+        : onTaskbar(drop.bar, display) ? alignToPixels({ ...drop.bar, width: Math.min(BAR_WIDTH, display.bounds.width), height: BAR_HEIGHT }, display) : { ...drop.bar };
       this.bar = { x: rect.x, y: drop.docked ? drop.bar.y : rect.y }; this.docked = drop.docked;
     }
     this.place(); this.savePosition();
@@ -272,6 +300,21 @@ class FloatingWidget {
     const next = () => { this.backdropTimer = setTimeout(() => this.startBackdrop(), this.dragging ? 300 : 1000); };
     this.sampleBackdrop().catch(() => {}).finally(next);
   }
+  // Mirada del avatar: ~20 veces por segundo se envía dónde está el cursor respecto de la
+  // ventana (solo si cambió) para que los ojos lo sigan. Mientras se arrastra no hace falta.
+  startLook() {
+    clearInterval(this.lookTimer);
+    let last = '';
+    this.lookTimer = setInterval(() => {
+      if (!this.visible || this.dragging) return;
+      const cursor = screen.getCursorScreenPoint(), bounds = this.window.getBounds();
+      const key = (cursor.x - bounds.x) + ',' + (cursor.y - bounds.y);
+      if (key === last) return;
+      last = key;
+      this.send('widget-data', { look: { x: cursor.x - bounds.x, y: cursor.y - bounds.y } });
+    }, 50);
+  }
+  stopLook() { clearInterval(this.lookTimer); this.lookTimer = null; }
   stopBackdrop() { clearTimeout(this.backdropTimer); this.backdropTimer = null; this.sampler.stop(); }
   async sampleBackdrop() {
     if (this.sampling || !this.visible) return;
@@ -360,7 +403,7 @@ class FloatingWidget {
       if (!this.alive || this.window !== window) return;
       window.setAlwaysOnTop(true, 'screen-saver');
       window.showInactive(); window.moveTop(); this.pushState();
-      this.forceNextBackdrop = true; this.startBackdrop();
+      this.forceNextBackdrop = true; this.startBackdrop(); this.startLook();
       // Entrada animada: la barra emerge desde el avatar para que se note al minimizar.
       this.send('widget-data', { emerge: true });
       window.webContents.invalidate();
@@ -378,7 +421,7 @@ class FloatingWidget {
     if (window.webContents.isLoading()) window.webContents.once('did-finish-load', reveal); else reveal();
   }
   hide() {
-    this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop();
+    this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false;
     if (!this.alive) return;
     this.expanded = false; this.window.hide(); this.place();
@@ -392,9 +435,11 @@ class FloatingWidget {
   }
   send(channel, payload) { if (this.alive) this.window.webContents.send(channel, payload); }
   update(part) { Object.assign(this.data, part); this.send('widget-data', part); }
-  pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
+  // Estado completo (también al cargar la vista): incluye si es el círculo flotante, para que no se
+  // vea la barra completa apretada dentro del círculo.
+  pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, floating: !!this.floating && !this.docked, ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
   dispose() {
-    this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop();
+    this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer);
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.removeListener(event, this.reposition);
     for (const name of ['widget-state', 'widget-expand', 'widget-collapse', 'widget-command', 'widget-drag-start', 'widget-drag-end']) ipcMain.removeHandler(name);
@@ -403,4 +448,4 @@ class FloatingWidget {
   }
 }
 
-module.exports = { FloatingWidget, BackdropSampler, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
+module.exports = { FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };

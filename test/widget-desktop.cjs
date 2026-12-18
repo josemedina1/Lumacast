@@ -61,8 +61,8 @@ async function waitFor(check, label, timeout = 8000) {
     assert.match(await widget.textContent('#net-detail'), /↑ 0\.08 MB\/s · Wi-Fi 92%/);
     assert.equal(await widget.textContent('#weather-temp'), '21°');
     assert.equal(await widget.textContent('#weather-text'), 'Despejado');
-    assert.equal(await widget.textContent('#weather-city'), 'Santiago · Meteored');
-    assert.match(await widget.getAttribute('.cell.weather', 'title'), /sensación 20°[\s\S]*Humedad 40%[\s\S]*Datos: Meteored/);
+    assert.equal(await widget.textContent('#weather-city'), 'Santiago · OpenWeather');
+    assert.match(await widget.getAttribute('.cell.weather', 'title'), /sensación 20°[\s\S]*Humedad 40%[\s\S]*Datos: OpenWeather/);
     await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-flotante.png') });
     // Diseño: red en vivo a la izquierda, avatar pequeño al centro y clima a la derecha.
     { const parts = await widget.evaluate(() => ['net-down', 'logo', 'weather-temp'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x + r.width / 2, w: r.width }; }));
@@ -92,13 +92,15 @@ async function waitFor(check, label, timeout = 8000) {
     await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'ventana expandida');
     await widget.waitForTimeout(800);
     assert.equal(await widget.getAttribute('#bar', 'aria-expanded'), 'true');
-    // Atribución obligatoria de Meteored visible con las herramientas abiertas.
-    await waitFor(async () => (await widget.evaluate(() => { const c = document.getElementById('weather-credit'); return !c.hidden && getComputedStyle(c).opacity === '1' && c.textContent; })) === 'Clima: Powered by Meteored', 'atribución de Meteored');
-    for (const id of ['tool-cast', 'tool-switch', 'tool-menu', 'tool-theme', 'tool-update']) {
+    // Atribución obligatoria de OpenWeather visible con las herramientas abiertas.
+    await waitFor(async () => (await widget.evaluate(() => { const c = document.getElementById('weather-credit'); return !c.hidden && getComputedStyle(c).opacity === '1' && c.textContent; })) === 'Weather data provided by OpenWeather', 'atribución de OpenWeather');
+    for (const id of ['tool-cast', 'tool-vpn', 'tool-menu', 'tool-theme', 'tool-update']) {
       assert.equal(await widget.evaluate(selector => getComputedStyle(document.getElementById(selector)).opacity, id), '1', id);
     }
     assert.equal(await widget.textContent('#tool-cast-label'), 'Transmitir');
-    assert.equal(await widget.isDisabled('#tool-switch'), true, 'Cambiar ventana solo durante una transmisión');
+    // «VPN», o «Desconectar VPN» (en verde) si este equipo tiene la VPN conectada durante la prueba.
+    const vpnOn = await widget.evaluate(() => document.getElementById('tool-vpn').classList.contains('is-on'));
+    assert.equal((await widget.textContent('#tool-vpn .bubble-label')).trim(), vpnOn ? 'Desconectar VPN' : 'Conectar VPN', 'La burbuja «Ventana» ahora es VPN');
     assert.equal(await widget.textContent('#tool-theme-label'), 'Tema claro');
     await widget.screenshot({ path: path.join(artifacts, 'burbujas-oscuro.png') });
 
@@ -173,7 +175,7 @@ async function waitFor(check, label, timeout = 8000) {
       await pressAndDrag();
       await waitFor(() => stageHas('dragging'), 'arrastre iniciado');
       // Al arrastrar se vuelve un círculo con el avatar: sin red ni clima, ventana cuadrada pequeña.
-      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 52) && near((await widgetInfo(app)).bounds.height, 52), 'círculo de arrastre');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 60) && near((await widgetInfo(app)).bounds.height, 60), 'círculo de arrastre');
       assert.equal(await widget.evaluate(() => getComputedStyle(document.getElementById('bar')).borderRadius), '50%', 'Círculo');
       assert.equal(await widget.isVisible('#net-ping'), false, 'Solo el avatar en el círculo');
       // Pingüino animado al moverlo: ojos emocionados, aletas en movimiento e inclinación según la dirección.
@@ -189,34 +191,52 @@ async function waitFor(check, label, timeout = 8000) {
       assert.ok(maxTilt >= 4, 'Se inclina al moverlo: ' + maxTilt);
       // Con escalado de Windows (125 %, 150 %) mover la ventana no debe agrandarla.
       const after = (await widgetInfo(app)).bounds;
-      assert.ok(near(after.width, 52) && near(after.height, 52), 'El círculo no crece al moverlo ' + JSON.stringify(after));
+      assert.ok(near(after.width, 60) && near(after.height, 60), 'El círculo no crece al moverlo ' + JSON.stringify(after));
       assert.ok(parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--stretch'))) > 1, 'El círculo se estira con el movimiento');
       await widget.screenshot({ path: path.join(artifacts, 'pinguino-arrastre.png') });
       cursor(Math.round(area.x + area.width / 2), Math.round(area.y + area.height / 2));
       await widget.waitForTimeout(250);
       const moved = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/widget.html')); const p = screen.getCursorScreenPoint(); const [x, y] = w.getPosition(); return { x, y, cx: p.x, cy: p.y }; });
-      assert.ok(Math.abs(moved.x - (moved.cx - 26)) <= 2 && Math.abs(moved.y - (moved.cy - 26)) <= 2, 'El círculo sigue al cursor, centrado ' + JSON.stringify(moved));
+      assert.ok(Math.abs(moved.x - (moved.cx - 30)) <= 2 && Math.abs(moved.y - (moved.cy - 30)) <= 2, 'El círculo sigue al cursor, centrado ' + JSON.stringify(moved));
       // Cerca del borde superior (sin tocarlo): queda en pantalla y las burbujas se abren hacia abajo.
       cursor(area.x + 300, area.y + 22 + 90);
       await widget.waitForTimeout(250);
       await release();
       await waitFor(async () => !(await stageHas('dragging')), 'arrastre terminado');
       assert.equal(await stageHas('docked'), false, 'No se fija lejos del borde');
-      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 320), 'vuelve a ser la barra al soltar');
-      const end = (await widgetInfo(app)).bounds;
-      // Hasta 2 DIP de diferencia: la posición final se ajusta a la rejilla de píxeles (cada 4 DIP a 125 %).
-      assert.ok(Math.abs(end.x - (area.x + 300 - 160)) <= 2 && Math.abs(end.y - (area.y + 112 - 20)) <= 2, 'La barra queda con el avatar donde se soltó ' + JSON.stringify(end));
+      // Fuera de la barra de tareas queda solo el avatar en su círculo, donde se soltó.
+      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 60) && await stageHas('floating'), 'solo el avatar al soltar lejos de la barra de tareas');
+      const orbEnd = (await widgetInfo(app)).bounds;
+      assert.ok(Math.abs(orbEnd.x + 30 - (area.x + 300)) <= 2 && Math.abs(orbEnd.y + 30 - (area.y + 112)) <= 2, 'El avatar queda donde se soltó ' + JSON.stringify(orbEnd));
+      assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.bar .weather')).display), 'none', 'Sin clima ni red a los costados');
+      const end = { x: area.x + 300 - 160, y: area.y + 112 - 20 };
       const file = JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8'));
       assert.deepEqual(file, { x: end.x, y: end.y, docked: false }, 'Posición recordada');
+      // La mirada sigue al mouse: cursor a la derecha del avatar → ojos hacia la derecha.
+      cursor(orbEnd.x + 30 + 200, orbEnd.y + 30);
+      await waitFor(async () => parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--look-x'))) > 0.5, 'ojos hacia la derecha');
+      cursor(orbEnd.x + 30 - 200, orbEnd.y + 30);
+      await waitFor(async () => parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--look-x'))) < -0.5, 'ojos hacia la izquierda');
       await widget.waitForTimeout(500);
       await widget.click('#bar');
-      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'expandida bajo la barra');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'expandida bajo el avatar');
       assert.equal(await stageHas('flip'), true);
-      assert.ok(near((await widgetInfo(app)).bounds.y, end.y), 'La barra no se mueve al abrir hacia abajo');
+      assert.ok(near((await widgetInfo(app)).bounds.y, end.y - 12), 'El avatar no se mueve al abrir hacia abajo (12 px de margen para el resplandor)');
       await widget.waitForTimeout(700);
       await widget.screenshot({ path: path.join(artifacts, 'burbujas-abajo.png') });
-      await widget.keyboard.press('Escape');
-      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 40), 'contraída');
+      // Con el menú de burbujas abierto también se puede arrastrar: se cierra y vuelve a ser círculo.
+      {
+        const logo = await widget.evaluate(() => { const r = document.getElementById('logo').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await widget.mouse.move(logo.x, logo.y); await widget.mouse.down(); await widget.mouse.move(logo.x + 14, logo.y + 4, { steps: 3 });
+        await waitFor(() => stageHas('dragging'), 'arrastre con el menú abierto');
+        assert.equal(await stageHas('open'), false, 'Las burbujas se cierran al arrastrar');
+        await waitFor(async () => near((await widgetInfo(app)).bounds.height, 60), 'círculo al arrastrar con el menú abierto');
+        const now = (await widgetInfo(app)).bounds;
+        cursor(now.x + 30, now.y + 30);
+        await widget.waitForTimeout(250);
+        await release();
+        await waitFor(async () => !(await stageHas('dragging')) && near((await widgetInfo(app)).bounds.height, 60), 'contraída (círculo)');
+      }
 
       // Al borde superior: aviso mientras se arrastra y, al soltar, menú horizontal fijado arriba.
       await pressAndDrag();
@@ -238,7 +258,7 @@ async function waitFor(check, label, timeout = 8000) {
       assert.deepEqual(JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8')).docked, true, 'Modo fijado recordado');
       await widget.waitForTimeout(700);
       // Herramientas en fila horizontal y visibles sin abrir burbujas; al final, puntos y Editar.
-      const row = await widget.evaluate(() => ['tool-cast', 'tool-switch', 'tool-menu', 'tool-theme', 'tool-update', 'dock-more', 'dock-edit'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x, y: r.y + r.height / 2, w: r.width, right: r.right }; }));
+      const row = await widget.evaluate(() => ['tool-cast', 'tool-vpn', 'tool-menu', 'tool-theme', 'tool-update', 'dock-more', 'dock-edit'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x, y: r.y + r.height / 2, w: r.width, right: r.right }; }));
       for (let i = 1; i < row.length; i++) {
         assert.ok(row[i].x >= row[i - 1].right - 1, 'Orden horizontal ' + row[i].id);
         assert.ok(Math.abs(row[i].y - row[0].y) <= 2, 'Misma fila ' + row[i].id);
@@ -275,7 +295,7 @@ async function waitFor(check, label, timeout = 8000) {
       ]) {
         await widget.waitForTimeout(400);
         await pressAndDrag();
-        await waitFor(async () => near((await widgetInfo(app)).bounds.width, 52), 'círculo desde el menú fijado');
+        await waitFor(async () => near((await widgetInfo(app)).bounds.width, 60), 'círculo desde el menú fijado');
         cursor(targetX, display.y + 20);
         await widget.waitForTimeout(250);
         await release();
@@ -286,16 +306,16 @@ async function waitFor(check, label, timeout = 8000) {
       // Arrastrar desde el menú fijado hacia abajo: vuelve a ser la barra compacta.
       await widget.waitForTimeout(400);
       await pressAndDrag();
-      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 52), 'círculo al despegarla');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 60), 'círculo al despegarla');
       cursor(area.x + 400, area.y + area.height - 200);
       await widget.waitForTimeout(250);
       await release();
       await waitFor(async () => !(await stageHas('docked')) && !(await stageHas('dragging')), 'despegada');
-      assert.ok(near((await widgetInfo(app)).bounds.width, 320));
+      assert.ok(near((await widgetInfo(app)).bounds.width, 60), 'Lejos de la barra de tareas: solo el avatar');
       // Soltarla en el borde inferior: queda completa dentro de la barra de tareas.
       await widget.waitForTimeout(400);
       await pressAndDrag();
-      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 52), 'círculo hacia abajo');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.width, 60), 'círculo hacia abajo');
       const screenBottom = (await widgetInfo(app)).display;
       cursor(area.x + 500, screenBottom.y + screenBottom.height - 2);
       await widget.waitForTimeout(250);

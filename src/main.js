@@ -1,4 +1,6 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage } = require('electron');
+const fs = require('node:fs');
+const vpn = require('./vpn');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Signaling } = require('./signaling');
@@ -14,8 +16,8 @@ const { TransmissionBadge } = require('./transmission-badge');
 let transmissionBadge = null;
 const { FloatingWidget } = require('./floating-widget');
 const { NetworkMonitor, WeatherService } = require('./widget-services');
-const { MeteoredClient, KeyStore, safeUrl: meteoredUrl } = require('./meteored');
-let widget = null, networkMonitor = null, weather = null, meteored = null;
+const { OpenWeatherClient, KeyStore, safeUrl: openWeatherUrl } = require('./openweather');
+let widget = null, networkMonitor = null, weather = null, openWeather = null;
 let sending = false, latestUpdate = null, widgetMode = false;
 let tray = null;
 let quitting = false;
@@ -37,7 +39,7 @@ function hideWindow() {
 }
 
 // ---- Barra flotante (al minimizar) ----
-function widgetState() { return { role: config.getConfiguration().isReceiver ? 'receiver' : 'sender', sending, update: latestUpdate }; }
+function widgetState() { return { role: config.getConfiguration().isReceiver ? 'receiver' : 'sender', sending, update: latestUpdate, vpn: !!vpnConnection().connected, vpnBusy: vpnBusy?.kind || '' }; }
 function pushWidgetState() { widget?.update(widgetState()); }
 function setSending(value) { if (sending !== value) { sending = value; pushWidgetState(); } }
 function showWidget() {
@@ -46,7 +48,7 @@ function showWidget() {
   widget.show();
   if (testMode) {
     // Datos fijos en pruebas: sin PowerShell ni consultas a Internet.
-    widget.update({ network: { kind: 'wifi', signal: 92, ping: 4, down: 1.24, up: 0.08 }, weather: { ok: true, provider: 'Meteored', url: 'https://www.meteored.cl/', temperature: 21, feelsLike: 20, humidity: 40, wind: { speed: 9, direction: 'SO' }, text: 'Despejado', icon: 'sun', city: 'Santiago', source: 'gps' } });
+    widget.update({ network: { kind: 'wifi', signal: 92, ping: 4, down: 1.24, up: 0.08 }, weather: { ok: true, provider: 'OpenWeather', url: 'https://openweathermap.org/city/3875139', temperature: 21, feelsLike: 20, humidity: 40, wind: { speed: 9, direction: 'SO' }, text: 'Despejado', icon: 'sun', city: 'Santiago', source: 'gps' } });
     return;
   }
   const settings = config.getConfiguration();
@@ -69,14 +71,244 @@ function setLatestUpdate(latest) {
   pushWidgetState();
   sendToApp(latestUpdate ? { type: 'update-available', latest: latestUpdate } : { type: 'update-none' });
 }
+// ---- Herramienta VPN con FortiClient VPN (ver src/vpn.js) ----
+const powershellExe = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+// FortiClient VPN instalado: versión, nombres de las conexiones (sin usuarios ni claves) y el nombre
+// de su adaptador de red, para saber si está conectado.
+function fortiClientStatus() {
+  if (process.platform !== 'win32') return Promise.resolve({ installed: false, profiles: [], adapter: '' });
+  const script = "$ErrorActionPreference='SilentlyContinue';" +
+    "$app=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object { $_.DisplayName -like 'FortiClient*' } | Select-Object -First 1;" +
+    "$tunnels=@(Get-ChildItem 'HKLM:\\SOFTWARE\\Fortinet\\FortiClient\\Sslvpn\\Tunnels' | ForEach-Object { [pscustomobject]@{ name=$_.PSChildName; server=[string](Get-ItemProperty -LiteralPath $_.PSPath).Server } });" +
+    "$adapter=Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceDescription -like 'Fortinet SSL VPN*' } | Select-Object -First 1;" +
+    "[pscustomobject]@{ name=$app.DisplayName; version=$app.DisplayVersion; folder=$app.InstallLocation; profiles=$tunnels; adapter=$adapter.Name } | ConvertTo-Json -Compress";
+  return new Promise(resolve => {
+    require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20000 }, (error, stdout) => {
+      let data = {}; try { data = JSON.parse(String(stdout || '{}')); } catch {}
+      const folder = data.folder || 'C:\\Program Files\\Fortinet\\FortiClient\\';
+      const executable = path.join(folder, 'FortiClient.exe');
+      const installed = !!data.name && fs.existsSync(executable);
+      // Conexiones ya creadas en FortiClient (nombre y servidor): sirven para proponer los datos en la tuerca.
+      const tunnels = (Array.isArray(data.profiles) ? data.profiles : data.profiles ? [data.profiles] : []).filter(item => typeof item?.name === 'string').slice(0, 20).map(item => ({ name: item.name, server: typeof item.server === 'string' ? item.server : '' }));
+      const cliExe = path.join(folder, 'FortiVPN.exe');
+      const version = data.version || '';
+      resolve({ installed, name: data.name || '', version, executable: installed ? executable : '', profiles: tunnels.map(item => item.name), tunnels, adapter: typeof data.adapter === 'string' ? data.adapter : '', cli: installed && vpn.cliSupported(version) && fs.existsSync(cliExe), cliExe });
+    });
+  });
+}
+// Script compartido con el instalador (src/native/forticlient-setup.ps1). Instalar o actualizar
+// abre la confirmación de administrador de Windows; puede tardar varios minutos (descarga).
+function fortiClientSetup(mode) {
+  const script = path.join(__dirname, 'native', 'forticlient-setup.ps1').replace('app.asar', 'app.asar.unpacked');
+  return new Promise(resolve => {
+    require('node:child_process').execFile(powershellExe(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Mode', mode], { windowsHide: true, timeout: 25 * 60 * 1000 }, (error, stdout) => {
+      const line = String(stdout || '').trim().split(/\r?\n/).filter(item => item.startsWith('{')).pop();
+      try { resolve(JSON.parse(line)); } catch { resolve({ ok: false, error: error?.killed ? 'La instalación de FortiClient tardó demasiado.' : 'FortiClient no respondió.' }); }
+    });
+  });
+}
+// Tres formas de conectar, para probar cuál funciona mejor en la empresa (todas desde LumaCast):
+//   'cli'         Opción 1: servicio de FortiClient con su comando oficial (FortiClient 7.4.6+).
+//   'auto'        Opción 2: LumaCast maneja FortiClient en segundo plano (src/native/forticlient-auto.ps1).
+//   'openconnect' Opción 3: OpenConnect con el servicio de Windows «LumaCast VPN».
+const VPN_METHODS = ['cli', 'auto', 'openconnect'];
+let vpnConfigStore, vpnCredentialStore, vpnClient = null, fortiCache = null, serviceCache = null, vpnSince = 0, vpnLastKey = '', vpnTimer = 0;
+let vpnBusy = null; // { method, step } mientras se conecta o desconecta
+let vpnMethod = ''; // con qué opción se conectó (para desconectar con la misma)
+const vpnStore = () => (vpnConfigStore ||= new vpn.VpnConfigStore(path.join(app.getPath('userData'), 'vpn.json')));
+const vpnCredentials = () => (vpnCredentialStore ||= new vpn.CredentialStore({ file: path.join(app.getPath('userData'), 'vpn-credentials.bin'), crypto: safeStorage }));
+const unpacked = file => file.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+// Archivos del servicio LumaCast VPN: en el instalador van en resources/vpn; en desarrollo, en vendor/.
+function vpnFiles() {
+  const base = app.isPackaged ? path.join(process.resourcesPath, 'vpn') : path.join(__dirname, '..', 'vendor');
+  return {
+    script: unpacked(path.join(__dirname, 'native', 'vpn-service-setup.ps1')),
+    serviceExe: app.isPackaged ? path.join(base, 'LumaCastVpnService.exe') : path.join(base, 'vpn-service', 'LumaCastVpnService.exe'),
+    openConnectDir: path.join(base, 'openconnect')
+  };
+}
+function vpnConnection() {
+  const status = vpnClient?.status;
+  if (status?.state === 'connected') return { connected: true, ip: status.ip || '', since: status.since || '', via: 'openconnect' };
+  const state = vpn.adapterState(require('node:os').networkInterfaces(), fortiCache?.adapter);
+  if (state.connected && !vpnSince) vpnSince = Date.now();
+  if (!state.connected) vpnSince = 0;
+  return { ...state, since: vpnSince ? new Date(vpnSince).toISOString() : '', via: state.connected ? 'forticlient' : '' };
+}
+// Estado para el panel VPN: FortiClient, el servicio LumaCast VPN, la conexión y si está conectada.
+async function vpnState(refresh = false) {
+  if (refresh || !fortiCache) fortiCache = await fortiClientStatus();
+  if (refresh || !serviceCache) serviceCache = process.platform === 'win32' ? await vpn.runServiceSetup('status', { script: vpnFiles().script }) : { installed: false };
+  const config = vpnStore().get(), connection = vpnConnection();
+  if (!connection.connected && !vpnBusy) vpnMethod = '';
+  return {
+    forti: fortiCache, config, applied: config.configured && fortiCache.profiles.includes(config.name), connection,
+    service: { installed: !!serviceCache?.installed, running: !!serviceCache?.running, version: serviceCache?.version || '', outdated: serviceOutdated(), available: !!vpnClient?.available, configured: !!vpnClient?.status?.configured, state: vpnClient?.status?.state || '' },
+    savedUser: vpnCredentials().username(), busy: vpnBusy, method: vpnMethod || (connection.via === 'openconnect' ? 'openconnect' : '')
+  };
+}
+// El servicio instalado es más antiguo que el que trae esta versión de LumaCast (se actualiza solo).
+const serviceOutdated = () => !!serviceCache?.installed && vpn.compareVersions(String(serviceCache.version || '0').split('.').slice(0, 3).join('.'), vpn.SERVICE_VERSION) < 0;
+const pushVpn = async () => { trackVpnProgress(); pushWidgetState(); sendToApp({ type: 'vpn-state', state: await vpnState() }); };
+// Porcentaje de la conexión (o desconexión), uno solo para el panel VPN y la burbuja de la barra
+// flotante: sube con los pasos reales (hitos) y avanza suave entre uno y otro sin llegar solo a 100.
+const VPN_MILESTONES = {
+  connect: [[/certificado del firewall/i, 8], [/Preparando/i, 14], [/Abriendo FortiClient/i, 24], [/Reiniciando/i, 30], [/bienvenida/i, 38], [/credenciales/i, 52], [/Conectando con FortiClient/i, 68], [/Aceptando el certificado/i, 84]],
+  disconnect: [[/Cerrando/i, 12], [/Desconectando/i, 40]]
+};
+const vpnProgress = { kind: '', shown: 0, target: 0, last: -1, timer: null };
+function trackVpnProgress() {
+  const kind = vpnBusy?.kind || '';
+  if (kind !== vpnProgress.kind) {
+    clearInterval(vpnProgress.timer);
+    Object.assign(vpnProgress, { kind, shown: 0, target: kind ? 4 : 0, last: -1, timer: kind ? setInterval(tickVpnProgress, 150) : null });
+    if (!kind) widget?.update({ vpnProgress: 0 });
+  }
+  if (kind) for (const [pattern, value] of VPN_MILESTONES[kind]) if (pattern.test(vpnBusy.step || '')) vpnProgress.target = Math.max(vpnProgress.target, value);
+}
+function tickVpnProgress() {
+  const p = vpnProgress, cap = Math.min(p.target + 12, 96);
+  p.shown += p.shown < p.target ? (p.target - p.shown) * 0.22 : Math.max(0, cap - p.shown) * 0.02;
+  const value = Math.round(p.shown);
+  if (value === p.last) return;
+  p.last = value;
+  widget?.update({ vpnProgress: value });
+  sendToApp({ type: 'vpn-progress', kind: p.kind, value });
+}
+// Cada 2 s se mira el adaptador de FortiClient (sin procesos extra) y se avisa al panel si cambia.
+function startVpn() {
+  if (process.platform !== 'win32') return;
+  vpnClient = new vpn.ServiceClient().start();
+  vpnClient.on('status', () => { void pushVpn(); });
+  vpnClient.on('available', () => { void pushVpn(); });
+  vpnTimer = setInterval(async () => {
+    const connection = vpnConnection(), key = connection.connected + connection.ip;
+    if (key === vpnLastKey) return;
+    vpnLastKey = key;
+    await pushVpn();
+  }, 2000);
+  void vpnState(true).catch(() => {});
+}
+// kind: 'connect' o 'disconnect' (la pantalla de carga y la burbuja VPN muestran cuál de las dos).
+function vpnStep(method, step, kind = vpnBusy?.kind || 'connect') { vpnBusy = { method, step, kind }; void pushVpn(); }
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Opción 1: comando oficial de FortiClient (FortiVPN.exe --cli), sin abrir su ventana.
+async function connectWithCli(config, credentials) {
+  if (!fortiCache?.cli) throw new Error('La opción 1 necesita FortiClient ' + vpn.CLI_MIN_VERSION + ' o superior; este equipo tiene ' + (fortiCache?.version || 'otra versión') + '. Prueba la opción 2 o la 3.');
+  vpnStep('cli', 'Conectando con el servicio de FortiClient…');
+  const run = await vpn.runCli(fortiCache.cliExe, vpn.cliArgs('connect', config.name, credentials), { timeout: 120000 });
+  for (let i = 0; i < 30 && !vpnConnection().connected; i++) await wait(1000);
+  if (vpnConnection().connected) return { ok: true };
+  if (vpn.looksLikeAuthError(run.output)) return { ok: false, code: 'auth', error: 'Usuario o contraseña incorrectos.' };
+  return { ok: false, error: run.timedOut ? 'FortiClient tardó demasiado en conectar.' : 'FortiClient no pudo conectar la VPN' + (run.output ? ': ' + run.output.split(/\r?\n/).filter(Boolean).pop().slice(0, 160) : '.') };
+}
+// Opción 2: FortiClient manejado en segundo plano; cada paso se muestra en el panel.
+async function connectWithAuto(config, credentials) {
+  if (!fortiCache?.installed) throw new Error('FortiClient VPN no está instalado en este equipo.');
+  if (!fortiCache.profiles.includes(config.name)) throw new Error('La conexión «' + config.name + '» no está en FortiClient. Soporte TI: tuerca → Guardar y aplicar.');
+  vpnStep('auto', 'Preparando FortiClient…');
+  return vpn.runFortiAuto('connect', { script: unpacked(path.join(__dirname, 'native', 'forticlient-auto.ps1')), exe: fortiCache.executable, tunnel: config.name, credentials, onStep: step => vpnStep('auto', step) });
+}
+// Opción 3: OpenConnect con el servicio LumaCast VPN; el servicio informa cada cambio de estado.
+// Instala, actualiza o configura el servicio LumaCast VPN si hace falta (Windows pide permiso una vez).
+async function ensureVpnService(config) {
+  serviceCache = await vpn.runServiceSetup('status', { script: vpnFiles().script });
+  const ready = () => vpnClient?.available && vpnClient.status?.configured && vpnClient.status.target === config.server + ':' + config.port && vpnClient.status.pin === config.pin;
+  if (!serviceCache?.installed || serviceOutdated() || (vpnClient?.available && !ready())) {
+    vpnStep('openconnect', serviceCache?.installed ? 'Actualizando el servicio LumaCast VPN… acepta el permiso de Windows.' : 'Instalando el servicio LumaCast VPN… acepta el permiso de Windows.');
+    const result = await vpn.runServiceSetup('configure', { ...vpnFiles(), config });
+    if (!result.ok) throw new Error(result.cancelled ? 'Se necesita el permiso de Windows para instalar el servicio LumaCast VPN.' : result.error || 'No se pudo instalar el servicio LumaCast VPN.');
+    serviceCache = await vpn.runServiceSetup('status', { script: vpnFiles().script });
+  }
+  vpnClient?.reconnectNow();
+  for (let i = 0; i < 40 && !(vpnClient?.available && vpnClient.status); i++) { await wait(250); vpnClient?.reconnectNow(); }
+  if (!vpnClient?.available) throw new Error('El servicio LumaCast VPN no responde. Prueba «Reinstalar servicio» en la tuerca.');
+  if (!vpnClient.status?.configured) throw new Error('El servicio LumaCast VPN no recibió la conexión. Soporte TI: tuerca → Guardar y aplicar.');
+}
+async function connectWithOpenConnect(config, credentials) {
+  await ensureVpnService(config);
+  vpnStep('openconnect', 'Conectando con OpenConnect…');
+  vpnClient.connect(credentials);
+  const result = await new Promise(resolve => {
+    const timer = setTimeout(() => finish({ ok: false, error: 'OpenConnect tardó demasiado en conectar.', code: 'timeout' }), 90000);
+    const finish = value => { clearTimeout(timer); vpnClient.off('status', onStatus); vpnClient.off('message', onMessage); resolve(value); };
+    const onStatus = status => {
+      if (status.state === 'connected') finish({ ok: true });
+      else if (status.state === 'error') finish({ ok: false, code: status.code, error: status.message });
+      else if (status.message) vpnStep('openconnect', status.message);
+    };
+    const onMessage = message => { if (message.type === 'error') finish({ ok: false, error: message.message }); };
+    vpnClient.on('status', onStatus); vpnClient.on('message', onMessage);
+  });
+  return result;
+}
+// Conecta la VPN (panel VPN o burbuja de la barra flotante). input: credenciales del formulario o
+// null para usar las guardadas; sin credenciales devuelve needsCredentials.
+async function connectVpn(method, input) {
+  if (!VPN_METHODS.includes(method)) throw new Error('Opción de conexión no válida.');
+  if (vpnBusy) throw new Error('Ya se está conectando.');
+  const config = vpnStore().get();
+  await vpnState(true);
+  if (!config.configured) throw new Error('Soporte TI aún no configura la conexión VPN (tuerca).');
+  const credentials = input ? vpn.normalizeCredentials(input) : vpnCredentials().get();
+  if (!credentials) return { needsCredentials: true, method, message: '', ...(await vpnState()) };
+  try {
+    vpnStep(method, 'Revisando el certificado del firewall…');
+    await vpn.verifyServer(config);
+    const result = method === 'cli' ? await connectWithCli(config, credentials) : method === 'auto' ? await connectWithAuto(config, credentials) : await connectWithOpenConnect(config, credentials);
+    if (result.ok) {
+      vpnMethod = method;
+      if (input && input.remember !== false) vpnCredentials().save(credentials);
+      for (let i = 0; i < 10 && !vpnConnection().connected; i++) await wait(500);
+      return vpnState();
+    }
+    if (result.code === 'auth') return { needsCredentials: true, method, message: result.error || 'Usuario o contraseña incorrectos.', ...(await vpnState()) };
+    throw new Error(result.error || 'No se pudo conectar la VPN.');
+  } finally { vpnBusy = null; void pushVpn(); }
+}
+// Cierra la conexión VPN con la misma vía con que se conectó (panel VPN o burbuja de la barra flotante).
+async function disconnectVpn() {
+  if (vpnBusy) throw new Error('La VPN ya está ocupada; espera un momento.');
+  vpnStep('auto', 'Cerrando la conexión VPN…', 'disconnect');
+  if (!fortiCache) await vpnState(true);
+  const config = vpnStore().get(), connection = vpnConnection();
+  try {
+    if (connection.via === 'openconnect') { vpnStep('openconnect', 'Desconectando…'); vpnClient.disconnect(); }
+    else if (fortiCache?.cli) { vpnStep('cli', 'Desconectando…'); await vpn.runCli(fortiCache.cliExe, vpn.cliArgs('disconnect', config.name), { timeout: 30000 }); }
+    else {
+      vpnStep('auto', 'Desconectando…');
+      const result = await vpn.runFortiAuto('disconnect', { script: unpacked(path.join(__dirname, 'native', 'forticlient-auto.ps1')), exe: fortiCache.executable, onStep: step => vpnStep('auto', step) });
+      if (!result.ok) throw new Error(result.error || 'No se pudo desconectar.');
+    }
+    for (let i = 0; i < 20 && vpnConnection().connected; i++) await wait(500);
+  } finally { vpnBusy = null; void pushVpn(); }
+  return vpnState();
+}
+async function openFortiClient() {
+  const status = fortiCache?.installed ? fortiCache : await fortiClientStatus();
+  if (!status.installed) throw new Error('FortiClient VPN no está instalado en este equipo.');
+  const error = await shell.openPath(status.executable);
+  if (error) throw new Error('No se pudo abrir FortiClient VPN: ' + error);
+}
 function sendToApp(message) { if (win && !win.isDestroyed()) win.webContents.send('session-event', message); }
 function widgetCommand(command) {
   if (command === 'menu') showWindow();
-  else if (command === 'transmit' || command === 'switch' || command === 'updates') { showWindow(); sendToApp({ type: 'widget-command', command }); }
+  else if (command === 'transmit' || command === 'vpn' || command === 'updates') { showWindow(); sendToApp({ type: 'widget-command', command }); }
   else if (command === 'stop') sendToApp({ type: 'widget-command', command });
+  // Burbuja VPN sin conectar: con usuario guardado conecta en segundo plano (la burbuja muestra la
+  // carga); si faltan datos o hay un error, abre el panel VPN para pedirlos o mostrarlo.
+  else if (command === 'vpn-connect') {
+    const config = vpnStore().get();
+    if (!config.configured || !vpnCredentials().get()) { showWindow(); sendToApp({ type: 'widget-command', command: 'vpn-connect' }); return; }
+    void connectVpn('auto', null).then(info => {
+      if (info.needsCredentials) { showWindow(); sendToApp({ type: 'widget-command', command: 'vpn-login', message: info.message }); }
+    }).catch(error => { showWindow(); sendToApp({ type: 'widget-command', command: 'vpn' }); sendToApp({ type: 'vpn-state-error', message: error.message }); });
+  }
+  // Burbuja VPN en verde (conectada): desconecta sin abrir LumaCast.
+  else if (command === 'vpn-disconnect') void disconnectVpn().then(pushVpn).catch(error => { pushWidgetState(); sendToApp({ type: 'vpn-state-error', message: error.message }); });
   else if (command === 'theme') sendToApp({ type: 'widget-command', command });
-  // Atribución del clima (obligatoria en la API de Meteored): abre su sitio en el navegador.
-  else if (command === 'weather-source') void shell.openExternal(weather?.last?.provider === 'Meteored' ? meteoredUrl(weather.last.url) : 'https://open-meteo.com/');
+  // Atribución del clima (obligatoria en el plan gratuito de OpenWeather): abre su sitio en el navegador.
+  else if (command === 'weather-source') void shell.openExternal(weather?.last?.provider === 'OpenWeather' ? openWeatherUrl(weather.last.url) : 'https://open-meteo.com/');
   else throw new Error('Herramienta no válida.');
   return true;
 }
@@ -118,6 +350,7 @@ function handle(name, handler) {
 app.whenReady().then(() => {
   if (!ownsInstance) return;
   config.configureStore(path.join(app.getPath('userData'), 'settings.json'));
+  startVpn();
   Menu.setApplicationMenu(null);
   transmissionBadge = new TransmissionBadge();
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -194,12 +427,48 @@ app.whenReady().then(() => {
   });
   handle('display-settings', () => shell.openExternal('ms-settings:display'));
   // Clima: la clave solo entra (se cifra y guarda); nunca se devuelve a la ventana.
-  const weatherStatus = () => ({ configured: !!meteored?.configured, usage: meteored?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, text: weather.last.text, city: weather.last.city, note: weather.last.note } : null, error: weather?.meteoredError || '' });
+  const weatherStatus = () => ({ configured: !!openWeather?.configured, usage: openWeather?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, text: weather.last.text, city: weather.last.city, note: weather.last.note } : null, error: weather?.providerError || '' });
   handle('weather-settings', () => weatherStatus());
-  handle('weather-key-save', async key => { meteored.keyStore.set(key); await weather.reload(); return weatherStatus(); });
-  handle('weather-machines', async count => { meteored.setMachines(count); return weatherStatus(); });
-  handle('weather-key-clear', async () => { meteored.keyStore.clear(); await weather.reload(); return weatherStatus(); });
-  handle('weather-open', () => shell.openExternal('https://www.meteored.cl/'));
+  handle('weather-key-save', async key => { openWeather.keyStore.set(key); await weather.reload(); return weatherStatus(); });
+  handle('weather-key-clear', async () => { openWeather.keyStore.clear(); await weather.reload(); return weatherStatus(); });
+  handle('weather-open', () => shell.openExternal('https://openweathermap.org/'));
+  // VPN con FortiClient: la conexión la define Soporte TI (tuerca) y la aplica en FortiClient.
+  handle('vpn-status', () => vpnState(true));
+  handle('vpn-read-certificate', input => vpn.fetchPin(input));
+  handle('vpn-config-save', async input => {
+    const config = vpnStore().save(input), status = await fortiClientStatus();
+    if (status.installed) await vpn.runElevated(vpn.tunnelScript(config, { fcconfig: path.join(path.dirname(status.executable), 'FCConfig.exe') }));
+    // El servicio LumaCast VPN (opción 3) guarda la misma conexión en su carpeta protegida.
+    if ((await vpn.runServiceSetup('status', { script: vpnFiles().script })).installed) {
+      const result = await vpn.runServiceSetup('configure', { ...vpnFiles(), config });
+      if (!result.ok) throw new Error(result.error || 'No se pudo aplicar la conexión en el servicio LumaCast VPN.');
+      vpnClient?.reconnectNow();
+    }
+    return vpnState(true);
+  });
+  // Conectar con una de las tres opciones. Revisa antes el certificado del firewall. Si faltan las
+  // credenciales (o son incorrectas) devuelve { needsCredentials } para que el panel las pida.
+  handle('vpn-connect', (method, input) => connectVpn(method, input));
+  handle('vpn-disconnect', () => disconnectVpn());
+  // Instala (o actualiza) el servicio LumaCast VPN; Windows pide permiso de administrador.
+  handle('vpn-service-install', async () => {
+    const config = vpnStore().get();
+    const result = await vpn.runServiceSetup(config.configured ? 'configure' : 'install', { ...vpnFiles(), ...(config.configured ? { config } : {}) });
+    if (!result.ok) throw new Error(result.error || 'No se pudo instalar el servicio LumaCast VPN.');
+    vpnClient?.reconnectNow();
+    await wait(1500);
+    return vpnState(true);
+  });
+  handle('vpn-traffic', () => { const connection = vpnConnection(); return connection.connected ? vpn.adapterTraffic(connection.via, { ip: connection.ip }) : null; });
+  handle('vpn-forget', () => { vpnCredentials().clear(); return vpnState(); });
+  handle('vpn-open-forticlient', async () => { await openFortiClient(); return true; });
+  // FortiClient VPN: instalar si falta, buscar la última versión oficial y actualizar.
+  handle('vpn-forticlient', async mode => {
+    if (!['install', 'latest', 'update'].includes(mode)) throw new Error('Acción no válida');
+    const result = await fortiClientSetup(mode);
+    if (!result.ok) throw new Error(result.error || 'FortiClient no respondió.');
+    return { result, ...(await vpnState(true)) };
+  });
   handle('update-check', async () => { const result = await updater.check(); setLatestUpdate(result.available ? result.latest : null); return result; });
   handle('update-install', async () => {
     if (signaling.role === 'sender' && signaling.socket) throw new Error('Detén la transmisión antes de actualizar.');
@@ -308,13 +577,15 @@ app.whenReady().then(() => {
     minimizeToWidget();
   });
   networkMonitor = new NetworkMonitor(network => widget.update({ network }));
-  // Clave de Meteored cifrada con Windows en la carpeta de datos de este equipo (nunca en el repositorio).
-  meteored = new MeteoredClient({
+  // Clave de OpenWeather cifrada con Windows en la carpeta de datos de este equipo (nunca en el repositorio).
+  openWeather = new OpenWeatherClient({
     fetch: (url, options) => net.fetch(url, options),
-    keyStore: new KeyStore({ file: path.join(app.getPath('userData'), 'meteored.key'), crypto: safeStorage }),
-    stateFile: path.join(app.getPath('userData'), 'meteored-cache.json')
+    keyStore: new KeyStore({ file: path.join(app.getPath('userData'), 'openweather.key'), crypto: safeStorage }),
+    stateFile: path.join(app.getPath('userData'), 'openweather-cache.json')
   });
-  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), meteored, onUpdate: data => widget.update({ weather: data }) });
+  // Restos de la versión con Meteored (0.21.x): su clave y su caché ya no se usan.
+  for (const name of ['meteored.key', 'meteored-cache.json']) fs.rm(path.join(app.getPath('userData'), name), { force: true }, () => {});
+  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), provider: openWeather, onUpdate: data => widget.update({ weather: data }) });
   // Al minimizar, LumaCast se convierte en la barra flotante sobre la barra de tareas.
   win.on('minimize', minimizeToWidget);
   win.on('restore', hideWidget);
@@ -343,4 +614,4 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting = true; widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });

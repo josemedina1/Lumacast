@@ -12,7 +12,7 @@
 </head>
 <body>
   <div class="window-bar">
-    <span class="window-title">LumaCast · 0.21.1</span>
+    <span class="window-title"><span id="title-avatar" class="title-avatar" aria-hidden="true"></span>LumaCast</span>
     <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
@@ -23,10 +23,21 @@
     <button type="button" role="menuitem" class="menu-item theme-toggle" id="theme-toggle"><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span></button>
     <div class="menu-separator" role="separator"></div>
     <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Conexión</span><small>Rol, IP del receptor y calidad</small></button>
-    <button type="button" role="menuitem" class="menu-item" id="menu-weather"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span>Clima</span><small>Meteored para la barra flotante</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-weather"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span>Clima</span><small>OpenWeather para la barra flotante</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Buscar actualización</span><small id="menu-update-hint">Desde GitHub</small></button>
   </div>
-  <header><div class="brand"><span class="logo"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 33V17a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H22" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 24a12 12 0 0 1 12 12M12 30a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="36" r="1.8" fill="currentColor"/></svg></span><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><span class="badge">SOLO VISUALIZACIÓN</span></header>
+  <header><div class="brand"><button id="nav-toggle" class="icon-button nav-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-drawer" aria-label="Abrir el menú de herramientas" title="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><label class="app-search" title="Buscador (próximamente)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="app-search" type="search" placeholder="Buscar en LumaCast…" aria-label="Buscar en LumaCast (próximamente)" autocomplete="off"></label><div class="head-tools"><button id="page-help" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Ayuda de esta sección" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 3.9"/><path d="M12 17.2h.01"/></svg></button><button id="page-settings" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Configuración de esta sección" title="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
+  <div id="nav-backdrop" class="nav-backdrop" hidden></div>
+  <nav id="nav-drawer" class="nav-drawer" aria-label="Herramientas de LumaCast" hidden>
+    <p class="eyebrow">HERRAMIENTAS</p>
+    <button type="button" class="nav-item" data-go="home"><span>Inicio</span><small>Todas las herramientas</small></button>
+    <button type="button" class="nav-item" data-go="choose-send"><span>Transmitir pantalla</span><small>Comparte una pantalla o una ventana</small></button>
+    <button type="button" class="nav-item" data-go="home-connection"><span>Conexión</span><small>Rol, IP del receptor y calidad</small></button>
+    <button type="button" class="nav-item" data-go="home-vpn"><span>VPN</span><small>Conéctate a la red de la empresa</small></button>
+    <button type="button" class="nav-item" data-go="home-theme"><span id="nav-theme-label">Tema</span><small>Cambia la apariencia de LumaCast</small></button>
+    <button type="button" class="nav-item" data-go="home-update"><span>Buscar actualización</span><small>Desde GitHub</small></button>
+    <button type="button" class="nav-item" data-go="home-widget"><span>Barra flotante</span><small>Red, clima y herramientas</small></button>
+  </nav>
   <main>
     <section id="home">
       <div class="home-hero">
@@ -127,6 +138,35 @@
               </g>
             </g>
           </svg>
+          <svg class="avatar-nexo is-nexo" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="n-core" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#1d1609"/><stop offset=".55" stop-color="#0a0806"/><stop offset="1" stop-color="#020203"/></radialGradient>
+              <radialGradient id="n-halo" cx="50%" cy="50%" r="50%"><stop class="s-a2" offset=".62" stop-color="#ffc21a" stop-opacity="0"/><stop class="s-a2" offset=".8" stop-color="#ffc21a" stop-opacity=".26"/><stop class="s-a2" offset="1" stop-color="#ffc21a" stop-opacity="0"/></radialGradient>
+              <radialGradient id="n-heart" cx="50%" cy="50%" r="50%"><stop class="s-a1" offset="0" stop-color="#fff27a" stop-opacity=".9"/><stop class="s-a2" offset=".45" stop-color="#ffc21a" stop-opacity=".3"/><stop class="s-a2" offset="1" stop-color="#ffc21a" stop-opacity="0"/></radialGradient>
+              <linearGradient id="n-visor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1d24"/><stop offset=".5" stop-color="#040506"/><stop offset="1" stop-color="#000"/></linearGradient>
+              <clipPath id="n-clip"><circle cx="100" cy="100" r="70"/></clipPath>
+              <filter id="n-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <g class="nexo-float">
+              <circle class="n-halo" cx="100" cy="100" r="97" fill="url(#n-halo)"/>
+              <circle cx="100" cy="100" r="70" fill="url(#n-core)"/>
+              <g clip-path="url(#n-clip)">
+                <circle class="n-heart" cx="100" cy="100" r="62" fill="url(#n-heart)"/>
+                <g class="n-globe st-a2" fill="none" stroke="#ffc21a" stroke-width="1" stroke-opacity=".42"><ellipse cx="100" cy="100" rx="70" ry="24"/><ellipse cx="100" cy="100" rx="70" ry="48"/><ellipse cx="100" cy="100" rx="24" ry="70"/><ellipse cx="100" cy="100" rx="48" ry="70"/><path d="M30 100H170M100 30V170"/></g>
+                <g class="n-circuit st-a1" fill="none" stroke="#fff27a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".7"><path d="M58 152V140L70 130H84"/><path d="M142 152V138L130 128H116"/><path d="M100 170V154"/><path d="M76 162L86 152"/><path d="M124 162L114 152"/><path d="M52 70H66L74 62"/><path d="M148 70H134L126 62"/></g>
+                <g class="n-dots f-a1" filter="url(#n-glow)"><circle cx="58" cy="152" r="3"/><circle cx="142" cy="152" r="3"/><circle cx="100" cy="170" r="3"/><circle cx="84" cy="130" r="2.2"/><circle cx="116" cy="128" r="2.2"/><circle cx="52" cy="70" r="2.4"/><circle cx="148" cy="70" r="2.4"/></g>
+              </g>
+              <circle class="st-a1" cx="100" cy="100" r="69.5" fill="none" stroke="#fff27a" stroke-opacity=".65" stroke-width="1.6"/>
+              <g class="n-orbit n-orbit-a st-a2" fill="none" stroke="#ffc21a" stroke-width="1.3" stroke-opacity=".8"><ellipse cx="100" cy="100" rx="92" ry="26"/><circle class="f-a1" cx="192" cy="100" r="3.6" stroke="none" filter="url(#n-glow)"/></g>
+              <g class="n-orbit n-orbit-b st-a2" fill="none" stroke="#ffc21a" stroke-width="1.1" stroke-opacity=".55"><ellipse cx="100" cy="100" rx="88" ry="30" transform="rotate(58 100 100)"/></g>
+              <g class="n-orbit n-orbit-c st-a2" fill="none" stroke="#ffc21a" stroke-width="1.1" stroke-opacity=".55"><ellipse cx="100" cy="100" rx="88" ry="30" transform="rotate(-58 100 100)"/></g>
+              <g class="n-sparks f-a1" filter="url(#n-glow)"><circle cx="28" cy="58" r="2"/><circle cx="174" cy="62" r="1.6"/><circle cx="162" cy="162" r="2.2"/><circle cx="38" cy="150" r="1.6"/><circle cx="100" cy="12" r="1.8"/></g>
+              <rect class="st-a2" x="52" y="76" width="96" height="44" rx="22" fill="url(#n-visor)" stroke="#ffc21a" stroke-opacity=".45" stroke-width="1.4"/>
+              <path d="M64 84Q82 79 100 79" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="3" stroke-linecap="round"/>
+              <g class="n-look"><g class="n-eyes f-a1" filter="url(#n-glow)"><rect class="n-eye" x="72" y="86" width="16" height="23" rx="8"/><rect class="n-eye" x="112" y="86" width="16" height="23" rx="8"/></g></g>
+              <g class="n-voice st-a1" stroke="#fff27a" stroke-width="3" stroke-linecap="round" filter="url(#n-glow)"><path class="v v1" d="M86 137V141"/><path class="v v2" d="M93 134V144"/><path class="v v3" d="M100 131V147"/><path class="v v4" d="M107 134V144"/><path class="v v5" d="M114 137V141"/></g>
+            </g>
+          </svg>
           <button type="button" id="avatar-edit" class="avatar-edit" aria-haspopup="dialog" aria-expanded="false" aria-controls="avatar-editor" aria-label="Cambiar avatar" title="Cambiar avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </div>
         <div id="avatar-editor" class="avatar-editor" role="dialog" aria-label="Editor de avatar" hidden>
@@ -136,6 +176,7 @@
             <button type="button" class="avatar-choice" role="radio" aria-checked="true" data-character="penguin"><span class="avatar-thumb" data-color="lava"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="f-a2" d="M9 23Q3 27 2.5 34Q7.5 32.5 10.5 28Z"/><path class="f-a2" d="M31 23Q37 27 37.5 34Q32.5 32.5 29.5 28Z"/><circle class="f-a3" cx="20" cy="23" r="12.5"/><circle class="f-a1" cx="15" cy="28" r="4"/><circle class="f-a4" cx="26" cy="29" r="4.5"/><path d="M9.5 21Q9.5 15 20 15Q30.5 15 30.5 21Q30.5 25.5 26 25Q20 24.4 14 25Q9.5 25.5 9.5 21Z" fill="#07080c"/><path d="M13 22Q15.5 18.4 18 22M22 22Q24.5 18.4 27 22" fill="none" stroke="#3fe0ff" stroke-width="1.9" stroke-linecap="round"/><path d="M17.6 25.2Q20 24.4 22.4 25.2Q21 28.4 20 28.5Q19 28.4 17.6 25.2Z" fill="#ffb02e"/><path d="M7.4 22Q7 7 20 6.8Q33 7 32.6 22" fill="none" stroke="#1b1e26" stroke-width="2.4" stroke-linecap="round"/></svg></span><span>Pingüino</span></button>
             <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="robot"><span class="avatar-thumb" data-color="forest"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 11Q19.6 8 20.2 5.5" fill="none" stroke="#6fd85a" stroke-width="1.4" stroke-linecap="round"/><path d="M20 7Q16.5 3 13.5 5Q15.5 8.5 20 7Z M20.2 6Q23 2 27 3.5Q25 7 20.2 6Z" fill="#9cf06a"/><circle class="f-a3" cx="20" cy="22" r="12.5"/><rect x="10.5" y="16" width="19" height="14" rx="7" fill="#05070a"/><rect x="14.5" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/><rect x="22.1" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/></svg></span><span>Brote</span></button>
             <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="onyx"><span class="avatar-thumb" data-color="ocean"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9.5 23Q4 27 3.5 33Q8 32 11 28Z M30.5 23Q36 27 36.5 33Q32 32 29 28Z" fill="#1c1f26"/><circle cx="20" cy="22.5" r="12.5" fill="#15171c"/><circle cx="15" cy="27" r="4.6" fill="#050608"/><circle cx="25.5" cy="28.5" r="5" fill="#050608"/><circle class="f-a2" cx="24" cy="31" r="1.4" fill="#33c6ff" opacity=".6"/><circle cx="20" cy="22.5" r="12.3" fill="none" class="st-a2" stroke="#33c6ff" stroke-opacity=".4" stroke-width=".6"/><path d="M10 20.5Q10 15 20 15Q30 15 30 20.5Q30 24.5 25.6 24Q20 23.5 14.4 24Q10 24.5 10 20.5Z" fill="#030405"/><path class="st-a1" d="M13.6 20.6Q15.8 19.4 18 20.6M22 20.6Q24.2 19.4 26.4 20.6" fill="none" stroke="#9ff3ff" stroke-width="1.6" stroke-linecap="round"/><path d="M17.8 24.3Q20 23.4 22.2 24.3Q21 26.8 20 26.9Q19 26.8 17.8 24.3Z" fill="#b9c0ca"/><rect x="30.2" y="18" width="3.4" height="6.4" rx="1.7" fill="#0d0f13" stroke="#3a3f4a" stroke-width=".5"/></svg></span><span>Ónix</span></button>
+            <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="nexo"><span class="avatar-thumb" data-color="sun"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="13" fill="#0a0806"/><g class="st-a2" fill="none" stroke="#ffc21a" stroke-width=".8" stroke-opacity=".8"><ellipse cx="20" cy="20" rx="17" ry="5"/><ellipse cx="20" cy="20" rx="16" ry="5.5" transform="rotate(58 20 20)"/><ellipse cx="20" cy="20" rx="16" ry="5.5" transform="rotate(-58 20 20)"/></g><circle class="st-a1" cx="20" cy="20" r="12.8" fill="none" stroke="#fff27a" stroke-width=".8"/><rect x="11" y="15.5" width="18" height="9" rx="4.5" fill="#030304"/><g class="f-a1"><rect x="14.3" y="17.4" width="3.6" height="5" rx="1.8"/><rect x="22.1" y="17.4" width="3.6" height="5" rx="1.8"/></g></svg></span><span>Nexo</span></button>
           </div>
           <p class="avatar-sub">Color · <span id="avatar-color-name">Lava</span></p>
           <div class="avatar-colors" role="radiogroup" aria-label="Color del personaje">
@@ -156,10 +197,60 @@
       <div class="tools" role="group" aria-label="Herramientas de LumaCast">
         <button id="choose-send" class="tool tool-primary" disabled><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg></span><span class="tool-text"><h2>Transmitir pantalla</h2><p>Comparte una pantalla o una ventana con el receptor configurado.</p></span><span class="action">Transmitir ahora →</span></button>
         <button id="home-connection" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span class="tool-text"><h2>Conexión</h2><p>Rol, IP del receptor y calidad</p></span></button>
+        <button id="home-vpn" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v5.6c0 4.6-3.1 8.6-7.5 9.8-4.4-1.2-7.5-5.2-7.5-9.8V5.8z"/><rect x="9" y="11" width="6" height="5" rx="1.2"/><path d="M10.3 11V9.6a1.7 1.7 0 0 1 3.4 0V11"/></svg></span><span class="tool-text"><h2>VPN</h2><p>Conéctate a la red de la empresa</p></span></button>
         <button id="home-theme" class="tool" type="button"><span class="tool-icon theme-icon"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/></svg></span><span class="tool-text"><h2 id="home-theme-label">Tema claro</h2><p>Cambia la apariencia de LumaCast</p></span></button>
         <button id="home-update" class="tool" type="button"><span class="tool-icon update-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span class="tool-text"><h2 id="home-update-label">Buscar actualización</h2><p id="home-update-hint">Desde GitHub</p></span></button>
         <button id="home-widget" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="15" width="19" height="5.5" rx="2"/><path d="M6 17.8h.01M9 17.8h6"/><circle cx="7" cy="7.5" r="2.4"/><circle cx="12" cy="5.5" r="2.4"/><circle cx="17" cy="7.5" r="2.4"/></svg></span><span class="tool-text"><h2>Barra flotante</h2><p>Red, clima y herramientas en la barra de tareas</p></span></button>
       </div>
+    </section>
+    <section id="vpn" class="vpn-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="vpn-back-top" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · VPN</p><h1>Conexión VPN</h1></div><button id="vpn-settings" class="icon-button vpn-gear" hidden type="button" aria-haspopup="dialog" aria-controls="vpn-dialog" aria-label="Configurar la VPN (Soporte TI)" title="Configurar la VPN (Soporte TI)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+      <div id="vpn-loader" class="vpn-loader" data-kind="connect" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="vpn-loader-title" hidden>
+        <div class="vl-stage">
+          <svg class="vl-rings" viewBox="0 0 240 240" aria-hidden="true">
+            <circle class="vl-track" cx="120" cy="120" r="108"/>
+            <circle id="vpn-loader-arc" class="vl-progress" cx="120" cy="120" r="108" pathLength="100"/>
+            <g class="vl-arcs"><circle cx="120" cy="120" r="108" pathLength="100"/></g>
+            <circle class="vl-dash" cx="120" cy="120" r="92" pathLength="100"/>
+            <circle class="vl-dash2" cx="120" cy="120" r="80" pathLength="100"/>
+            <g class="vl-packet"><circle cx="120" cy="12" r="5"/></g>
+          </svg>
+          <span class="vl-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <p class="vl-percent"><span id="vpn-loader-pct">0</span><small>%</small></p>
+          <div class="vl-avatar-path"><div class="vl-worker"><div id="vpn-loader-avatar" class="vl-avatar"></div><span class="vl-tool" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0 5 5l-8.6 8.6a2.1 2.1 0 0 1-3-3l8.6-8.6"/><path d="M14.7 6.3l2.3-2.3a4 4 0 0 1 3 3l-2.3 2.3"/></svg><i></i><i></i><i></i></span></div></div>
+        </div>
+        <p id="vpn-loader-title" class="vl-title">Conectando a la VPN…</p>
+        <p id="vpn-loader-step" class="vl-step" aria-live="polite"></p>
+      </div>
+      <div id="vpn-hero" class="vpn-hero">
+      <svg class="vpn-halo" viewBox="0 0 240 240" aria-hidden="true"><circle class="vh-track" cx="120" cy="120" r="108"/><g class="vh-arcs"><circle cx="120" cy="120" r="108" pathLength="100"/></g><circle class="vh-dash" cx="120" cy="120" r="92" pathLength="100"/></svg>
+      <div id="vpn-card" class="vpn-card" data-state="checking">
+        <span class="vpn-icon"><span class="vpn-ring" aria-hidden="true"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v5.6c0 4.6-3.1 8.6-7.5 9.8-4.4-1.2-7.5-5.2-7.5-9.8V5.8z"/><rect x="9" y="11" width="6" height="5" rx="1.2"/><path d="M10.3 11V9.6a1.7 1.7 0 0 1 3.4 0V11"/></svg></span>
+        <div class="vpn-info">
+          <p id="vpn-state" class="vpn-state" role="status" aria-live="polite">Revisando la VPN…</p>
+          <p id="vpn-detail" class="footnote"></p>
+        </div>
+        <button id="vpn-open-forti" class="primary vpn-connect" type="button" hidden>Instalar FortiClient</button>
+      </div>
+      </div>
+      <dl id="vpn-facts" class="vpn-facts" hidden>
+        <div><dt>Nombre de VPN</dt><dd id="vpn-name-shown">—</dd></div>
+        <div><dt>Dirección IP</dt><dd id="vpn-ip">—</dd></div>
+        <div><dt>Nombre de usuario</dt><dd id="vpn-user-shown">—</dd></div>
+        <div><dt>Duración</dt><dd id="vpn-time">—</dd></div>
+        <div><dt>Bytes recibidos</dt><dd id="vpn-received">—</dd></div>
+        <div><dt>Bytes enviados</dt><dd id="vpn-sent">—</dd></div>
+        <div class="vpn-facts-wide"><dt>Servidor</dt><dd id="vpn-target">—</dd></div>
+      </dl>
+      <div class="vpn-actions"><button id="vpn-connect" class="primary vpn-connect is-danger" type="button" hidden><span class="vpn-spinner" aria-hidden="true"></span><span id="vpn-connect-label">Desconectar VPN</span></button></div>
+      <div id="vpn-methods" class="vpn-methods" role="group" aria-label="Conectar la VPN">
+        <button class="vpn-method vpn-main" type="button" data-method="auto" disabled aria-describedby="vpn-main-help"><span class="vpn-round"><svg class="tsg-logo" viewBox="0 0 122 54" role="img" aria-label="TSG environmental"><g class="tsg-squares"><rect x="0" y="0" width="34" height="34" rx="5"/><text x="17" y="25" text-anchor="middle">T</text><rect x="44" y="0" width="34" height="34" rx="5"/><text x="61" y="25" text-anchor="middle">S</text><rect x="88" y="0" width="34" height="34" rx="5"/><text x="105" y="25" text-anchor="middle">G</text></g><text class="tsg-word" x="61" y="51" text-anchor="middle">environmental</text></svg><span class="vpn-round-label">Conectar VPN</span></span><span class="vpn-method-title" id="vpn-main-title">Conexión VPN TSG Quilicura</span></button>
+        <p class="vpn-main-lead">Conecta tu VPN en un solo clic</p>
+        <p id="vpn-main-help" class="vpn-main-detail"></p>
+        <p class="vpn-method-status vpn-main-status" data-status></p>
+      </div>
+      <div class="form-actions" hidden><button id="vpn-back" class="secondary" type="button">Volver</button></div>
+      <p id="vpn-note" class="footnote vpn-soon"></p>
     </section>
     <section id="settings" hidden>
       <div class="page-head"><p class="eyebrow">CONFIGURACIÓN · CONEXIÓN REMOTA</p><h1 id="settings-title" hidden>Comencemos.</h1></div>
@@ -271,21 +362,52 @@
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
   <dialog id="weather-dialog" class="connection-dialog weather-dialog" aria-labelledby="weather-dialog-title">
-    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima de Meteored</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima de OpenWeather</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div class="weather-body">
       <p id="weather-state" class="weather-state" role="status">Cargando…</p>
       <form id="weather-form" class="weather-form" autocomplete="off">
-        <label class="field">Clave API de Meteored<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="200" placeholder="Pega aquí tu clave"></label>
-        <label class="field">Equipos que usan esta misma clave<select id="weather-machines"><option value="1">1 · solo este equipo</option><option value="2">2 equipos</option><option value="3">3 equipos</option><option value="4">4 equipos</option><option value="5">5 equipos</option><option value="6">6 equipos</option></select></label>
+        <label class="field">Clave API de OpenWeather<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="64" placeholder="Pega aquí tu clave"></label>
         <p id="weather-plan" class="footnote field-help"></p>
         <div class="form-actions"><button id="weather-clear" class="secondary" type="button">Quitar clave</button><button id="weather-save" class="primary" type="submit">Guardar clave</button></div>
       </form>
       <ul class="weather-notes">
-        <li>La clave está en <b>dashboard.meteored.com</b> → API → API Key. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet.</li>
-        <li>El plan gratuito permite 50 consultas al día y 10 lugares distintos al mes por clave. LumaCast usa como máximo 45 consultas y 8 lugares, y renueva el pronóstico solo mientras la barra flotante está visible. Si varios equipos comparten la clave, indícalo arriba: el límite se reparte entre ellos.</li>
-        <li>Sin clave, o si se agotan las consultas del día, el clima viene de Open-Meteo.</li>
+        <li>La clave está en <b>home.openweathermap.org</b> → API keys. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet. Una clave nueva puede tardar hasta 2 horas en activarse.</li>
+        <li>El plan gratuito permite 60 consultas por minuto y 1.000.000 al mes por clave. Cada equipo consulta el clima de su ubicación exacta como máximo cada 10 minutos, y solo mientras la barra flotante está visible: con 50 equipos son unas 216.000 consultas al mes.</li>
+        <li>Sin clave, o si OpenWeather no responde, el clima viene de Open-Meteo.</li>
       </ul>
-      <button id="weather-credit" class="meteored-credit" type="button" title="Abrir meteored.cl"><span>Powered by</span><b>Meteored</b></button>
+      <button id="weather-credit" class="provider-credit" type="button" title="Abrir openweathermap.org">Weather data provided by <b>OpenWeather</b></button>
+    </div>
+  </dialog>
+  <dialog id="vpn-login" class="connection-dialog weather-dialog vpn-login" aria-labelledby="vpn-login-title">
+    <div class="dialog-head"><div><p class="eyebrow">VPN DE LA EMPRESA</p><h2 id="vpn-login-title">Inicia sesión en la VPN</h2></div><button id="vpn-login-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <form id="vpn-login-form" class="weather-body weather-form" autocomplete="off">
+      <p id="vpn-login-method" class="eyebrow vpn-login-method"></p>
+      <p id="vpn-login-state" class="weather-state" role="status">Tu usuario y contraseña de la VPN (los mismos de FortiClient).</p>
+      <label class="field">Usuario<input id="vpn-user" type="text" maxlength="128" spellcheck="false" autocomplete="username" required></label>
+      <label class="field">Contraseña<input id="vpn-pass" type="password" maxlength="256" autocomplete="current-password" required></label>
+      <label class="check"><input id="vpn-remember" type="checkbox" checked> Recordar en este equipo (cifrado) para conectar con un clic</label>
+      <div class="form-actions"><button id="vpn-login-cancel" class="secondary" type="button">Cancelar</button><button id="vpn-login-submit" class="primary" type="submit">Conectar VPN</button></div>
+    </form>
+  </dialog>
+  <dialog id="vpn-dialog" class="connection-dialog weather-dialog" aria-labelledby="vpn-dialog-title">
+    <div class="dialog-head"><div><p class="eyebrow">VPN · SOPORTE TI</p><h2 id="vpn-dialog-title">Conexión VPN de este equipo</h2></div><button id="vpn-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="weather-body">
+      <p id="vpn-config-state" class="weather-state" role="status"></p>
+      <form id="vpn-form" class="weather-form vpn-form" autocomplete="off">
+        <label class="field">Nombre de la conexión en FortiClient<input id="vpn-name" type="text" maxlength="40" spellcheck="false" placeholder="Empresa"></label>
+        <div class="vpn-row"><label class="field">Servidor (IP o nombre)<input id="vpn-server" type="text" maxlength="253" spellcheck="false" placeholder="vpn.empresa.cl" required></label><label class="field vpn-port">Puerto<input id="vpn-port" type="text" inputmode="numeric" maxlength="5" placeholder="443"></label></div>
+        <div class="vpn-cert"><div><p class="vpn-cert-title">Certificado del servidor</p><p id="vpn-cert" class="vpn-cert-text">Sin leer.</p></div><button id="vpn-read-cert" class="secondary" type="button">Leer certificado</button></div>
+        <div class="form-actions"><button id="vpn-save" class="primary" type="submit">Guardar y aplicar en FortiClient</button></div>
+      </form>
+      <div class="vpn-service"><p id="vpn-forti-version" class="vpn-service-version">FortiClient VPN</p><button id="vpn-forti-update" class="secondary" type="button">Buscar actualización</button></div>
+      <div class="vpn-service" hidden><p id="vpn-service-version" class="vpn-service-version">Servicio LumaCast VPN (opción 3)</p><button id="vpn-service-install" class="secondary" type="button">Instalar servicio</button></div>
+      <div class="vpn-service"><p id="vpn-saved-user" class="vpn-service-version">Sin usuario guardado en este equipo.</p><button id="vpn-forget" class="secondary" type="button" hidden>Olvidar usuario</button></div>
+      <ul class="weather-notes">
+        <li>Los datos se guardan solo en este equipo; nunca van en el código de LumaCast. Aplicarlos en FortiClient pide permiso de administrador de Windows.</li>
+        <li>«Leer certificado» consulta el firewall y muestra su huella: compruébala. FortiClient queda sin advertencia de certificado y LumaCast revisa esa huella antes de cada conexión; si cambia, no conecta.</li>
+        <li>Con FortiClient 7.4.6 o superior (licencia EMS), LumaCast conecta sin abrir FortiClient: pide el usuario y la contraseña la primera vez y los guarda cifrados solo en este equipo (Windows DPAPI). La versión gratuita 7.4.3 no lo permite.</li>
+        <li>FortiClient VPN se descarga solo del enlace oficial de Fortinet y se instala únicamente si está firmado por Fortinet, Inc.</li>
+      </ul>
     </div>
   </dialog>
   <dialog id="update-dialog" aria-labelledby="update-title">
@@ -297,7 +419,11 @@
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
   </dialog>
-  <footer><span>LUMACAST <span class="version">/ 0.21.1</span></span><span>Red local · Una conexión a la vez</span></footer>
+  <dialog id="page-help-dialog" class="connection-dialog help-dialog" aria-labelledby="page-help-title">
+    <div class="dialog-head"><div><p id="page-help-eyebrow" class="eyebrow">AYUDA</p><h2 id="page-help-title">LumaCast</h2></div><button id="page-help-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div id="page-help-body" class="help-body"></div>
+  </dialog>
+  <footer><span>LUMACAST <span class="version" hidden></span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
   <script src="live-video.js"></script>

@@ -1,8 +1,32 @@
-# LumaCast 0.21.1
+# LumaCast 0.23.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+- Barra flotante: se puede arrastrar también con el menú de burbujas abierto; al empezar a moverla las burbujas se cierran y queda el círculo con el avatar.
+- Arrastre más continuo: cada movimiento va sincronizado con los cuadros de la pantalla (requestAnimationFrame) y el temporizador de respaldo solo actúa si los cuadros se detienen, así la ventana no se mueve dos veces en el mismo cuadro.
+- Modo flotante: fuera de la barra de tareas la barra muestra solo el avatar en su círculo (sin red ni clima a los costados). Con un clic se despliegan las burbujas a su alrededor; sobre la barra de tareas vuelve a verse completa.
+- El avatar sigue al mouse con la mirada y parpadea de vez en cuando (a veces doble), en la barra flotante y en el menú principal.
+- Nuevo avatar **Nexo**: una inteligencia artificial para empresas, esfera de luz dorada con órbitas que giran, malla de globo, circuitos y un visor con ojos que miran al mouse y una onda de voz. Admite los 6 colores.
+- Nueva herramienta **VPN** con **FortiClient VPN** (la VPN obligatoria de la empresa, versión gratuita). Al pulsar el avatar flotante, el menú se abre sin saltos y las burbujas brotan en abanico una tras otra; el avatar tiene un resplandor tenue para encontrarlo en la pantalla. La burbuja «Ventana» de la barra flotante ahora es «VPN», y el menú principal tiene el acceso.
+  - **Tres formas de conectar (para probar cuál funciona mejor):** la primera vez LumaCast pide usuario y contraseña y los guarda cifrados en el equipo (DPAPI); antes de conectar revisa que la huella del certificado del firewall sea la que confirmó Soporte TI.
+    1. **Servicio de FortiClient:** el comando oficial `FortiVPN.exe --cli` (FortiClient 7.4.6 o superior), sin abrir FortiClient.
+    2. **FortiClient automático:** LumaCast abre FortiClient en segundo plano y fuera de la pantalla, escribe el usuario y la contraseña (por la entrada estándar del script, nunca en la línea de comandos), pulsa «Conectar» y acepta la advertencia de certificado (`src/native/forticlient-auto.ps1`).
+    3. **OpenConnect:** el servicio de Windows «LumaCast VPN» (OpenConnect 9.21 incluido) crea el túnel con el certificado fijado. Se instala con el instalador de LumaCast o desde la tuerca.
+  - **Tuerca (Soporte TI):** nombre, servidor y puerto, y «Leer certificado», que muestra la huella (`pin-sha256`) del certificado del firewall para confirmarla. «Guardar y aplicar en FortiClient» crea o actualiza la conexión en FortiClient (registro de Windows, permiso de administrador una vez) sin advertencia de certificado (`ServerCert=0`), para que no pregunte a los usuarios. A cambio, LumaCast comprueba esa huella antes de cada conexión y no abre FortiClient si el certificado cambió. Los datos se guardan solo en el equipo (`vpn.json`), nunca en el código. Si FortiClient ya tiene una conexión, la tuerca propone su nombre y servidor. «Olvidar usuario» borra las credenciales guardadas.
+  - **FortiClient junto con LumaCast:** si falta, el instalador de LumaCast lo descarga del enlace oficial de Fortinet (`links.fortinet.com/forticlient/win/vpnagent`), comprueba que esté firmado por Fortinet, Inc. y lo instala sin ventanas. Windows pide permiso de administrador una vez. Si no se pudo, el panel VPN ofrece «Instalar FortiClient VPN». En la tuerca, «Buscar actualización» compara con la versión oficial y «Actualizar» reinstala la nueva conservando las conexiones. Script compartido: `src/native/forticlient-setup.ps1` (modos `status`, `latest`, `install` y `update`).
+
+## Cambios de 0.22.0
+
+- El clima de la barra flotante ahora viene de OpenWeather (API «Current weather», plan gratuito) en lugar de Meteored. El plan gratuito de Meteored permite solo 50 consultas al día y 10 lugares al mes por clave, lo que no alcanza para muchos equipos; OpenWeather permite 60 por minuto y 1.000.000 al mes por clave.
+- Consulta directa con la latitud y longitud de cada equipo (sin buscar la comuna por nombre), en grados Celsius y con la descripción en español. La comuna sigue viniendo de la geocodificación inversa.
+- Cada equipo renueva el clima como máximo cada 10 minutos y solo mientras la barra flotante está visible, con un tope de 300 consultas al día por equipo para que una falla no gaste el cupo de la clave. Con 50 equipos todo el día son unas 216.000 consultas al mes. Tras un error espera 5 minutos (30 si la clave fue rechazada: una clave nueva puede tardar hasta 2 horas en activarse) y mientras tanto muestra el último dato de menos de 1 hora.
+- La clave se pega en **Configuración → Clima** (home.openweathermap.org → API keys). Se guarda cifrada con Windows en cada equipo y nunca está en el código ni en el instalador. Sin clave se usa Open-Meteo.
+- Atribución del plan gratuito: «Weather data provided by OpenWeather» al abrir las herramientas de la barra y en la ventana Clima, con enlace a la ciudad en openweathermap.org. La barra muestra «Comuna · OpenWeather».
+- Al actualizar se borran la clave y la caché de Meteored que hubiera guardado la versión anterior.
+
+## Cambios de 0.21.1
 
 - Arrastre fluido de la barra flotante. La lectura del fondo (para adaptar colores) capturaba la pantalla entera desde el proceso principal y lo detenía cerca de un segundo cada vez: el círculo se trababa y luego saltaba. Ahora la lectura la hace un proceso aparte que copia solo el rectángulo de la barra (5 a 15 ms) y el círculo se mueve una vez por cuadro de la pantalla. Medido en un equipo con escalado de 125 %: de 39 a unos 250-320 movimientos en 2,5 s y sin pausas de más de 40 ms (antes, de casi 1 s).
 - Ubicación arriba corregida: el menú fijado arriba medía 1 px de más con el escalado de Windows y la posición guardada no coincidía con la real en los extremos. Las posiciones finales se ajustan a la rejilla de píxeles (cada 4 DIP a 125 %), el menú queda a 4 px del borde con su alto exacto y se guarda la posición que se ve.
