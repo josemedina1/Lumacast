@@ -1,0 +1,66 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const ai = require('../src/ai');
+
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lumacast-ai-'));
+const safe = { isEncryptionAvailable: () => true, encryptString: text => Buffer.from('x' + text), decryptString: buffer => buffer.toString().slice(1) };
+const reply = (body, status = 200, headers = {}) => ({ ok: status < 400, status, headers: new Map(Object.entries(headers)), json: async () => body });
+
+test('claves por proveedor: formato, cifrado y quitar', () => {
+  const keys = new ai.AiKeys({ folder: temp(), crypto: safe });
+  assert.throws(() => keys.set('groq', 'abc'), /gsk_/);
+  assert.throws(() => keys.set('otro', 'x'), /desconocido/);
+  keys.set('groq', 'gsk_' + 'a'.repeat(52));
+  assert.equal(keys.has('groq'), true); assert.equal(keys.get('groq'), 'gsk_' + 'a'.repeat(52));
+  assert.notEqual(fs.readFileSync(keys.file('groq'), 'utf8'), keys.get('groq'), 'no se guarda en texto plano');
+  assert.deepEqual(keys.connected(), ['groq']);
+  keys.clear('groq'); assert.equal(keys.has('groq'), false);
+});
+
+test('modelos: solo chat de Gemini, sin audio en Groq y solo gratis en OpenRouter', () => {
+  assert.deepEqual(ai.filterModels('gemini', { data: [{ id: 'models/gemini-2.5-flash' }, { id: 'models/text-embedding-004' }, { id: 'models/gemini-2.5-flash-preview-tts' }] }).map(m => m.id), ['gemini-2.5-flash']);
+  assert.deepEqual(ai.filterModels('groq', { data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'whisper-large-v3' }] }).map(m => m.id), ['llama-3.3-70b-versatile']);
+  const or = ai.filterModels('openrouter', { data: [{ id: 'a/b:free', name: 'B (free)', pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] }, { id: 'a/c', pricing: { prompt: '0.001', completion: '0.002' } }] });
+  assert.deepEqual(or, [{ id: 'a/b:free', name: 'B', tools: true, context: undefined }]);
+  assert.equal(ai.sortModels('groq', [{ id: 'z', name: 'z', tools: true }, { id: 'llama-3.3-70b-versatile', name: 'l', tools: true }])[0].id, 'llama-3.3-70b-versatile');
+});
+
+test('agente: usa una herramienta, mide tokens y registra cada acción (sin guardar texto)', async () => {
+  let now = Date.parse('2026-12-18T15:00:00');
+  const usage = new ai.UsageLog({ file: path.join(temp(), 'u.json'), now: () => now });
+  const bodies = [];
+  const fetch = async (url, options) => {
+    const body = JSON.parse(options.body); bodies.push(body);
+    if (bodies.length === 1) return reply({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 't1', type: 'function', function: { name: 'ver_estado_equipo', arguments: '{}' } }] } }], usage: { prompt_tokens: 900, completion_tokens: 20 } }, 200, { 'x-ratelimit-limit-requests': '14400', 'x-ratelimit-remaining-requests': '14399' });
+    return reply({ choices: [{ message: { role: 'assistant', content: 'Tu disco está casi lleno.' } }], usage: { prompt_tokens: 1200, completion_tokens: 40 } });
+  };
+  const tools = [];
+  const result = await ai.runAgent({ provider: 'groq', key: 'k', model: 'llama-3.3-70b-versatile', history: [{ role: 'user', content: 'mi pc anda lento' }], fetch, usage, runTool: async name => { tools.push(name); return { data: { disco: 'lleno' } }; } });
+  assert.equal(result.text, 'Tu disco está casi lleno.'); assert.deepEqual(tools, ['ver_estado_equipo']);
+  assert.equal(bodies[0].messages[0].role, 'system'); assert.ok(bodies[0].tools.length >= 5);
+  assert.equal(bodies[1].messages.at(-1).role, 'tool');
+  const summary = usage.summary();
+  assert.equal(summary.today.requests, 2); assert.equal(summary.today.input, 2100); assert.equal(summary.today.output, 60);
+  assert.deepEqual(Object.keys(summary.actions).sort(), ['chat', 'chat (tras herramienta)', 'herramienta: ver_estado_equipo']);
+  assert.equal(summary.providers.groq.limits.requestsRemaining, 14399);
+  assert.ok(!JSON.stringify(usage.state).includes('lento'), 'el registro no guarda lo que se escribe');
+  now += 2 * 86400000; assert.equal(usage.summary().today.requests, 0); assert.equal(usage.summary().week.requests, 2);
+});
+
+test('errores: límite gratis agotado, clave rechazada y modelo sin herramientas', async () => {
+  const usage = new ai.UsageLog({ file: path.join(temp(), 'u.json') });
+  await assert.rejects(ai.complete({ provider: 'gemini', key: 'k', model: 'm', messages: [], fetch: async () => reply({ error: { message: 'quota' } }, 429), usage }), /uso gratis/);
+  await assert.rejects(ai.complete({ provider: 'openrouter', key: 'k', model: 'm', messages: [], fetch: async () => reply({}, 401), usage }), /rechazó la clave/);
+  let calls = 0;
+  const fetch = async (url, options) => { calls++; const body = JSON.parse(options.body); return body.tools ? reply({ error: { message: 'No endpoints found that support tool use' } }, 404) : reply({ choices: [{ message: { content: 'Hola' } }] }); };
+  const result = await ai.runAgent({ provider: 'openrouter', key: 'k', model: 'x:free', history: [{ role: 'user', content: 'hola' }], fetch, usage, runTool: async () => ({}) });
+  assert.equal(result.text, 'Hola'); assert.equal(result.tools, false); assert.equal(calls, 2);
+  assert.equal(usage.summary().today.errors, 3);
+});
+
+test('OpenRouter: PKCE S256', () => {
+  const { verifier, challenge } = ai.pkce();
+  assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(challenge, require('node:crypto').createHash('sha256').update(verifier).digest('base64url'));
+});

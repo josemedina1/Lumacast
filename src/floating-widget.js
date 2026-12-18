@@ -199,44 +199,19 @@ function widgetBounds(display, expanded = false, bar = defaultBar(display), dock
   return { x, y: flip ? Math.max(display.bounds.y, y - pad) : y + BAR_HEIGHT + pad - EXPANDED_HEIGHT, width, height: EXPANDED_HEIGHT, flip, ...(floating ? { floating: true } : {}) };
 }
 
-// Proceso aparte que lee el brillo del fondo detrás de la barra (src/native/backdrop-sampler.ps1).
+// Proceso aparte que lee el brillo del fondo detrás de la barra (src/native/widget-helper.ps1,
+// compartido con el monitor de red).
 // Capturar la pantalla desde Electron detenía el proceso principal cerca de un segundo y el
 // arrastre se trababa; así solo se copia el rectángulo de la barra y fuera del proceso principal.
+const RELEASE_AFTER = 3 * 60 * 1000;
 class BackdropSampler {
-  constructor() { this.child = null; this.ready = false; this.waiting = []; this.buffer = ''; this.failed = 0; }
-  start() {
-    if (this.child || process.platform !== 'win32' || this.failed > 3) return;
-    const file = path.join(__dirname, 'native', 'backdrop-sampler.ps1').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
-    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = spawn(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', "& ([ScriptBlock]::Create([System.IO.File]::ReadAllText('" + file.replace(/'/g, "''") + "')))"], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    this.child = child; this.ready = false; this.buffer = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', chunk => {
-      this.buffer += chunk;
-      let end;
-      while ((end = this.buffer.indexOf('\n')) >= 0) {
-        const line = this.buffer.slice(0, end).trim(); this.buffer = this.buffer.slice(end + 1);
-        if (!this.ready) { if (line === 'ready') this.ready = true; continue; }
-        const [mean, spread] = line.split(' ').map(Number);
-        this.waiting.shift()?.(Number.isFinite(mean) && Number.isFinite(spread) ? { mean, spread } : null);
-      }
-    });
-    const gone = () => { if (this.child !== child) return; this.child = null; this.ready = false; this.failed++; for (const done of this.waiting.splice(0)) done(null); };
-    child.on('exit', gone); child.on('error', gone); child.stdin.on('error', () => {});
-  }
+  constructor(host = require('./helper-host').shared) { this.host = host; }
+  start() { this.host.useBackdrop(); }
   // Brillo del rectángulo (píxeles físicos) o null si el proceso aún no está listo.
-  sample(rect) {
-    this.start();
-    if (!this.child || !this.ready || this.waiting.length) return Promise.resolve(null);
-    return new Promise(resolve => {
-      const timer = setTimeout(() => { const index = this.waiting.indexOf(done); if (index >= 0) this.waiting.splice(index, 1); resolve(null); }, 1500);
-      const done = value => { clearTimeout(timer); resolve(value); };
-      this.waiting.push(done);
-      this.child.stdin.write([rect.x, rect.y, rect.width, rect.height].map(Math.round).join(' ') + '\n');
-    });
-  }
-  get available() { return !!this.child; }
-  stop() { const child = this.child; this.child = null; this.ready = false; for (const done of this.waiting.splice(0)) done(null); try { child?.stdin.end(); child?.kill(); } catch {} }
+  sample(rect) { return this.host.sample(rect); }
+  get available() { return this.host.available; }
+  get failed() { return this.host.failed; }
+  stop() { this.host.releaseBackdrop(); }
 }
 
 class FloatingWidget {
@@ -524,7 +499,7 @@ class FloatingWidget {
   startBackdrop() {
     clearTimeout(this.backdropTimer);
     if (!this.adaptiveBackdrop || !this.visible) return;
-    const next = () => { this.backdropTimer = setTimeout(() => this.startBackdrop(), this.dragging ? 300 : 1000); };
+    const next = () => { this.backdropTimer = setTimeout(() => this.startBackdrop(), this.dragging ? 300 : 2000); };
     this.sampleBackdrop().catch(() => {}).finally(next);
   }
   // Mirada del avatar: ~20 veces por segundo se envía dónde está el cursor respecto de la
@@ -619,11 +594,12 @@ class FloatingWidget {
     window.webContents.on('render-process-gone', rebuild);
     window.on('unresponsive', rebuild);
     void window.loadFile(path.join(__dirname, 'widget.html'));
-    // Globo de las sacudidas, listo de antemano (oculto).
-    setTimeout(() => { if (this.window === window && !window.isDestroyed()) this.ensureShout(); }, 4000);
+    // El globo (sacudidas y ayuda al pasar el mouse) ya no se crea de antemano: ~100 MB menos.
+    // Se crea al primer uso (arrastre o mouse encima de la barra).
     return window;
   }
   show() {
+    clearTimeout(this.releaseTimer);
     if (this.alive && this.window.webContents.isCrashed()) this.window.destroy();
     const window = this.create();
     clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false;
@@ -654,6 +630,18 @@ class FloatingWidget {
     clearInterval(this.keepTop); clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false;
     if (!this.alive) return;
     this.expanded = false; this.window.hide(); this.place();
+    // Si la barra sigue oculta un rato (LumaCast abierto), se liberan sus ventanas (~200 MB) y se
+    // vuelven a crear al minimizar de nuevo.
+    clearTimeout(this.releaseTimer);
+    this.releaseTimer = setTimeout(() => this.release(), RELEASE_AFTER);
+    this.releaseTimer.unref?.();
+  }
+  release() {
+    if (this.shouldShow) return;
+    this.hideShout();
+    if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.destroy();
+    this.shoutWindow = null; this.shoutReady = null;
+    if (this.alive && !this.window.isVisible()) this.window.destroy();
   }
   setExpanded(value) {
     if (!this.alive) return { expanded: false, flip: false };

@@ -1,11 +1,16 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage, Notification, clipboard } = require('electron');
+const osUpdates = require('./os-updates');
+const repairs = require('./repairs');
+const drivers = require('./drivers');
+const diagnostics = require('./diagnostics');
+const ai = require('./ai');
 const fs = require('node:fs');
 const vpn = require('./vpn');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Signaling } = require('./signaling');
 const config = require('./config');
-const { configureReceiverStartup } = require('./startup');
+const { configureReceiverStartup, configureAppStartup } = require('./startup');
 const { WindowsCatalog, windowHandle, sameWindow } = require('./windows-catalog');
 const windowsCatalog = new WindowsCatalog();
 let listedWindows = new Map();
@@ -44,7 +49,11 @@ function hideWindow() {
 // ---- Barra flotante (al minimizar) ----
 function widgetState() { return { role: config.getConfiguration().isReceiver ? 'receiver' : 'sender', sending, update: latestUpdate, vpn: !!vpnConnection().connected, vpnBusy: vpnBusy?.kind || '' }; }
 function pushWidgetState() { widget?.update(widgetState()); }
-function setSending(value) { if (sending !== value) { sending = value; pushWidgetState(); } }
+function setSending(value) {
+  if (sending === value) return;
+  sending = value; pushWidgetState();
+  if (value && win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(false);
+}
 function showWidget() {
   updateWatcher?.poke('barra');
   if (!widget) return;
@@ -186,6 +195,171 @@ function tickVpnProgress() {
   p.last = value;
   widget?.update({ vpnProgress: value });
   sendToApp({ type: 'vpn-progress', kind: p.kind, value });
+}
+// ---- Actualizaciones S.O (servicio «LumaCast Actualizaciones») ----
+let updatesClient = null, updatesSetup = null, updatesPhase = '';
+// «Arregla todo» y TPM: el mismo servicio ejecuta las reparaciones y avisa su avance.
+let repairStatus = null, tpmStatus = null, repairWasBusy = false;
+// Controladores y diagnóstico (mismo servicio).
+let driverStatus = null, diagStatus = null, devicesList = null, driverWasBusy = false, diagWasBusy = false;
+const windows11 = () => Number(require('node:os').release().split('.')[2] || 0) >= 22000;
+function driversState() { return { job: driverStatus, devices: devicesList && drivers.groupDevices(devicesList.devices), os: devicesList?.os || '' }; }
+function diagState() { return { ...(diagStatus || {}), diagnosis: diagStatus?.report ? diagnostics.diagnose(diagStatus.report) : null, report: undefined }; }
+// Esperas del agente de IA: diagnóstico pedido por la IA.
+const diagWaiters = [];
+// ---- Asistente de IA ----
+let aiKeys = null, aiUsage = null, aiModels = {};
+function aiSetup() {
+  if (aiKeys) return;
+  aiKeys = new ai.AiKeys({ folder: app.getPath('userData'), crypto: safeStorage });
+  aiUsage = new ai.UsageLog({ file: path.join(app.getPath('userData'), 'ai-usage.json') });
+  // Pruebas: los proveedores apuntan a un servidor local de prueba (sin llamar a internet).
+  const mock = process.env.LUMACAST_AI_MOCK || '';
+  if (testMode && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(mock)) for (const info of Object.values(ai.PROVIDERS)) { info.base = mock; delete info.modelsUrl; delete info.chatPath; }
+}
+// Clave de empresa: una sola clave (p. ej. Gemini) para todos los usuarios de Windows del equipo,
+// cifrada con DPAPI de equipo en ProgramData. Así cada usuario usa la IA sin tener cuenta propia.
+const aiCompanyFile = () => (testMode ? path.join(app.getPath('userData'), 'ia-empresa.dat') : path.join(process.env.ProgramData || 'C:\\ProgramData', 'LumaCast', 'ia-empresa.dat'));
+let aiCompany = null;
+function aiDpapi(mode, input) {
+  const script = "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;$s=[Console]::In.ReadToEnd().Trim();$scope=[Security.Cryptography.DataProtectionScope]::LocalMachine;" +
+    (mode === 'protect' ? "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($s),$null,$scope))" : "[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($s),$null,$scope))");
+  return new Promise((resolve, reject) => {
+    const child = require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20000 }, (error, stdout) => (error ? reject(new Error('Windows no pudo cifrar la clave de empresa.')) : resolve(String(stdout).trim())));
+    child.stdin.end(input);
+  });
+}
+async function aiCompanyLoad() {
+  if (aiCompany) return aiCompany;
+  aiCompany = {};
+  try { const data = fs.readFileSync(aiCompanyFile(), 'utf8').trim(); if (data) aiCompany = JSON.parse(await aiDpapi('unprotect', data)) || {}; } catch { aiCompany = {}; }
+  return aiCompany;
+}
+async function aiCompanySave(next) {
+  const file = aiCompanyFile();
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!Object.keys(next).length) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, await aiDpapi('protect', JSON.stringify(next)));
+  } catch (error) { throw new Error(/EPERM|EACCES/.test(error.code || '') ? 'La clave de empresa la guardó otro usuario de este equipo: solo esa persona o un administrador puede cambiarla.' : error.message); }
+  aiCompany = next;
+}
+const aiKey = id => aiKeys.get(id) || aiCompany?.[id] || null;
+const aiConnected = id => !!ai.PROVIDERS[id]?.keyless ? (id !== 'local' || aiLocal.running) : aiKeys.has(id) || !!aiCompany?.[id];
+// IA local (Ollama): se detecta si está instalada y funcionando, y qué modelos tiene.
+const aiLocal = { running: false, installed: false, models: [], pull: null };
+async function aiLocalCheck() {
+  const exe = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama app.exe');
+  aiLocal.installed = fs.existsSync(exe) || fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe'));
+  try {
+    const response = await net.fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(1500) });
+    const data = await response.json(); aiLocal.running = true; aiLocal.installed = true;
+    aiLocal.models = (data.models || []).map(model => ({ id: model.name, size: model.size }));
+  } catch { aiLocal.running = false; aiLocal.models = []; }
+  return aiLocal;
+}
+const aiLocalModel = () => (require('node:os').totalmem() >= 12 * 1024 ** 3 ? { id: 'qwen3:4b', size: '2,5 GB' } : { id: 'qwen3:1.7b', size: '1,4 GB' });
+const aiPrefsFile = () => path.join(app.getPath('userData'), 'ai.json');
+function aiPrefsSelect(provider, model) { fs.writeFileSync(aiPrefsFile(), JSON.stringify({ ...aiPrefs(), selected: { provider, model } })); }
+function aiPrefs() { try { return JSON.parse(fs.readFileSync(aiPrefsFile(), 'utf8')) || {}; } catch { return {}; } }
+async function aiState() {
+  aiSetup(); await aiCompanyLoad(); await aiLocalCheck();
+  const prefs = aiPrefs();
+  return { providers: Object.entries(ai.PROVIDERS).map(([id, info]) => ({ id, name: info.name, connected: aiConnected(id), company: !!aiCompany[id] && !aiKeys.has(id), companyCapable: !!info.company, keyless: !!info.keyless, privacy: info.privacy, oauth: !!info.oauth, keyHint: info.keyHint })),
+    local: { installed: aiLocal.installed, running: aiLocal.running, models: aiLocal.models, pull: aiLocal.pull, recommended: aiLocalModel(), ramGb: Math.round(require('node:os').totalmem() / 1024 ** 3) },
+    selected: prefs.selected || null, usage: aiUsage.summary() };
+}
+async function aiListModels(id, refresh = false) {
+  aiSetup();
+  const cached = aiModels[id];
+  if (!refresh && cached && Date.now() - cached.at < 24 * 3600 * 1000) return cached.models;
+  await aiCompanyLoad();
+  const info = ai.PROVIDERS[id]; if (!info) throw new Error('Proveedor de IA desconocido.');
+  const key = info.keyless ? null : aiKey(id); if (!info.keyless && !key) throw new Error('Conecta ' + info.name + ' primero.');
+  if (id === 'local') { await aiLocalCheck(); if (!aiLocal.running) throw new Error('La IA local no está funcionando.'); }
+  const started = Date.now();
+  const response = await net.fetch(info.modelsUrl || info.base + 'models', { headers: key ? { Authorization: 'Bearer ' + key } : {} });
+  aiUsage.add({ provider: id, model: '—', action: 'lista de modelos', ok: response.ok, ms: Date.now() - started, input: 0, output: 0, status: response.status });
+  if (response.status === 401 || response.status === 403) throw new Error(ai.PROVIDERS[id].name + ' rechazó la clave.');
+  if (!response.ok) throw new Error('No se pudo leer la lista de modelos de ' + ai.PROVIDERS[id].name + '.');
+  const models = ai.sortModels(id, ai.filterModels(id, await response.json()));
+  aiModels[id] = { at: Date.now(), models };
+  return models;
+}
+function diagSummary(report) {
+  const result = report && diagnostics.diagnose(report);
+  if (!result) return { sin_diagnostico: true, sugerencia: 'Usa hacer_diagnostico.' };
+  return { resumen: result.title, fecha: diagStatus?.lastRun || '', areas: result.categories.map(cat => ({ area: cat.title, estado: cat.status, datos: Object.fromEntries(cat.facts.slice(0, 5)), hallazgos: cat.findings.filter(f => f.level !== 'ok').map(f => f.text) })) };
+}
+async function aiTool(name, args) {
+  if (name === 'ver_estado_equipo') return { data: diagSummary(diagStatus?.report) };
+  if (name === 'hacer_diagnostico') {
+    if (!updatesClient?.available) return { data: { error: 'El servicio de LumaCast no está activo; el usuario debe activarlo en Diagnóstico del PC.' } };
+    const done = new Promise(resolve => { const timer = setTimeout(() => resolve(null), 200000); diagWaiters.push(report => { clearTimeout(timer); resolve(report); }); });
+    updatesClient.send({ cmd: 'diag-run', full: false });
+    sendToApp({ type: 'ai-note', text: 'Haciendo el diagnóstico rápido del PC (cerca de 1 minuto)…' });
+    return { data: diagSummary(await done) };
+  }
+  if (name === 'ver_tpm') return { data: tpmStatus?.report ? (({ status, title, summary, problems }) => ({ status, title, summary, problemas: problems.map(p => p.title + ': ' + p.detail) }))(repairs.diagnoseTpm(tpmStatus.report)) : { sin_datos: true, sugerencia: 'Abre la herramienta TPM para revisarlo.' } };
+  if (name === 'abrir_herramienta') {
+    const page = String(args?.herramienta || '');
+    if (!ai.TOOL_PAGES[page]) return { data: { error: 'Herramienta desconocida.' } };
+    sendToApp({ type: 'ai-open', page });
+    return { data: { abierta: ai.TOOL_PAGES[page] } };
+  }
+  if (name === 'proponer_reparacion') {
+    const ids = repairs.validRepairs(args?.reparaciones);
+    if (!ids.length) return { data: { error: 'Reparaciones no válidas.' } };
+    return { data: { mostrado: true, nota: 'El usuario verá un botón para confirmar; no se ejecutó nada todavía.' }, ui: { type: 'repair', ids, titles: ids.map(id => repairs.REPAIRS.find(item => item.id === id)?.title || id), reason: String(args?.motivo || '').slice(0, 300) } };
+  }
+  return { data: { error: 'Herramienta desconocida.' } };
+}
+function notifyHidden(title, body) { if (!win?.isVisible() && Notification.isSupported()) new Notification({ title, body }).show(); }
+function repairsState() { return { catalog: repairs.REPAIRS, repair: repairStatus, tpm: tpmStatus && { ...tpmStatus, diagnosis: tpmStatus.report ? repairs.diagnoseTpm(tpmStatus.report) : null } }; }
+function updatesFiles() {
+  return {
+    script: unpacked(path.join(__dirname, 'native', 'updates-service-setup.ps1')),
+    serviceExe: app.isPackaged ? path.join(process.resourcesPath, 'updates', 'LumaCastUpdatesService.exe') : path.join(__dirname, '..', 'vendor', 'updates-service', 'LumaCastUpdatesService.exe')
+  };
+}
+async function updatesState(refresh = false) {
+  if (process.platform !== 'win32') return { supported: false };
+  // Pruebas: el servicio corre en modo consola en otra tubería (sin instalar nada en el equipo).
+  if (testMode && process.env.LUMACAST_UPDATES_PIPE) updatesSetup = { ok: true, installed: true, running: true, version: osUpdates.SERVICE_VERSION };
+  else if (refresh || !updatesSetup) updatesSetup = await osUpdates.runSetup('status', { script: updatesFiles().script });
+  return { supported: true, service: { ...updatesSetup, outdated: osUpdates.outdated(updatesSetup) }, available: !!updatesClient?.available, status: updatesClient?.status || null };
+}
+function startOsUpdates() {
+  if (process.platform !== 'win32') return;
+  const pipe = testMode && /^[A-Za-z0-9]{1,40}$/.test(process.env.LUMACAST_UPDATES_PIPE || '') ? '\\\\.\\pipe\\' + process.env.LUMACAST_UPDATES_PIPE : osUpdates.PIPE;
+  updatesClient = new vpn.ServiceClient({ pipe, retry: testMode ? 1000 : 5000 }).start();
+  updatesClient.on('available', async () => { updatesClient.send({ cmd: 'repair-status' }); updatesClient.send({ cmd: 'drivers-status' }); sendToApp({ type: 'os-updates', state: await updatesState(true) }); });
+  updatesClient.on('message', message => {
+    if (message.type === 'repair') {
+      if (repairWasBusy && !message.busy && !win?.isVisible() && Notification.isSupported()) new Notification({ title: 'LumaCast · Arregla todo', body: String(message.message || 'Reparación terminada.') }).show();
+      repairWasBusy = !!message.busy; repairStatus = message; sendToApp({ type: 'repairs', state: repairsState() });
+    } else if (message.type === 'tpm') { tpmStatus = message; sendToApp({ type: 'repairs', state: repairsState() }); }
+    else if (message.type === 'driver') {
+      if (driverWasBusy && !message.busy) notifyHidden('LumaCast · Controladores', String(message.message || 'Instalación terminada.'));
+      driverWasBusy = !!message.busy; driverStatus = message; sendToApp({ type: 'drivers', state: driversState() });
+    } else if (message.type === 'devices') {
+      if (message.report) devicesList = { devices: Array.isArray(message.report.devices) ? message.report.devices : [message.report.devices].filter(Boolean), os: message.report.os };
+      sendToApp({ type: 'drivers', state: driversState() });
+    } else if (message.type === 'diag') {
+      if (diagWasBusy && !message.busy && message.report) notifyHidden('LumaCast · Diagnóstico', diagnostics.diagnose(message.report)?.title || 'Diagnóstico terminado.');
+      diagWasBusy = !!message.busy; diagStatus = message; sendToApp({ type: 'diag', state: diagState() });
+      if (!message.busy && message.report) for (const waiter of diagWaiters.splice(0)) waiter(message.report);
+    } else if (message.type === 'memory-test') sendToApp({ type: 'diag-memory', ok: !!message.ok, message: String(message.message || '') });
+    else if (message.type === 'error') sendToApp({ type: 'os-updates-error', message: String(message.message || '') });
+  });
+  updatesClient.on('status', async status => {
+    // Al terminar una instalación con la app cerrada o minimizada, un aviso de Windows.
+    if (status.phase === 'done' && updatesPhase && updatesPhase !== 'done' && !win?.isVisible() && Notification.isSupported()) {
+      new Notification({ title: 'LumaCast · Actualizaciones de Windows', body: status.rebootRequired ? 'Se instalaron las actualizaciones. Reinicia el equipo cuando puedas para terminar.' : 'Windows quedó actualizado.' }).show();
+    }
+    updatesPhase = status.phase;
+    sendToApp({ type: 'os-updates', state: await updatesState() });
+  });
 }
 // Cada 2 s se mira el adaptador de FortiClient (sin procesos extra) y se avisa al panel si cambia.
 function startVpn() {
@@ -336,6 +510,9 @@ const signaling = new Signaling(message => {
 });
 const testMode = app.commandLine.hasSwitch('tsg-test');
 app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
+// Equipos de gama baja (≤ 8 GB de memoria o ≤ 4 núcleos): JavaScript prioriza usar poca memoria.
+const lowEndPc = require('node:os').totalmem() <= 8.5 * 1024 ** 3 || require('node:os').cpus().length <= 4;
+if (lowEndPc) app.commandLine.appendSwitch('js-flags', '--optimize-for-size');
 const ownsInstance = testMode || app.requestSingleInstanceLock();
 if (!ownsInstance) app.quit();
 app.on('second-instance', (_event, args = []) => {
@@ -362,7 +539,7 @@ function handle(name, handler) {
 app.whenReady().then(() => {
   if (!ownsInstance) return;
   config.configureStore(path.join(app.getPath('userData'), 'settings.json'));
-  startVpn();
+  startVpn(); startOsUpdates();
   Menu.setApplicationMenu(null);
   transmissionBadge = new TransmissionBadge();
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -475,6 +652,144 @@ app.whenReady().then(() => {
     else { stability.stop(); speedTest.cancel(); if (!widget?.visible) networkMonitor?.stop(); }
     return stability.snapshot();
   });
+  // Actualizaciones S.O.
+  handle('os-updates-state', () => updatesState(true));
+  handle('os-updates-activate', async () => {
+    const result = await osUpdates.runSetup('install', updatesFiles());
+    if (!result.ok) throw new Error(result.error || 'No se pudo activar el servicio de actualizaciones.');
+    updatesSetup = null; updatesClient?.reconnectNow();
+    return updatesState(true);
+  });
+  handle('os-updates-search', () => { updatesClient.send({ cmd: 'search' }); });
+  handle('os-updates-install', ids => {
+    const list = Array.isArray(ids) ? ids.filter(id => /^[0-9a-f-]{36}$/i.test(String(id))).slice(0, 200) : [];
+    updatesClient.send({ cmd: 'install', ids: list });
+  });
+  // Reinicio pedido por el usuario en LumaCast (en 30 s, con aviso de Windows).
+  handle('os-updates-restart', () => new Promise((resolve, reject) => {
+    require('node:child_process').execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'shutdown.exe'), ['/r', '/t', '30', '/c', 'LumaCast: reinicio para terminar las actualizaciones de Windows.'], { windowsHide: true }, error => (error ? reject(new Error('No se pudo reiniciar el equipo.')) : resolve()));
+  }));
+  const needService = () => { if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo.'); };
+  const findDevice = id => { const device = devicesList?.devices.find(item => item.id === id); if (!device) throw new Error('No se encontró el dispositivo; actualiza la lista.'); return device; };
+  handle('drivers-state', () => driversState());
+  handle('drivers-list', () => { needService(); updatesClient.send({ cmd: 'drivers-list' }); });
+  handle('drivers-search', async id => drivers.searchDevice(findDevice(String(id)), { fetch: net.fetch.bind(net), osName: windows11() ? 'Windows 11' : 'Windows 10' }));
+  handle('driver-install', async input => {
+    needService();
+    const device = findDevice(String(input?.device || '')), info = await drivers.downloadInfo(String(input?.update || ''), { fetch: net.fetch.bind(net) });
+    updatesClient.send({ cmd: 'driver-install', url: info.url, digest: info.digest, title: String(input?.title || device.name).slice(0, 200), version: String(input?.version || '').slice(0, 40), device: device.id });
+  });
+  handle('gpu-check', async id => {
+    const device = findDevice(String(id));
+    if (!/nvidia/i.test(device.name)) return null;
+    const latest = await drivers.nvidiaLatest(device.name, { fetch: net.fetch.bind(net), windows11: windows11() });
+    const installed = drivers.nvidiaVersion(device.version);
+    return latest && { ...latest, installed, newer: drivers.compareVersions(latest.version, installed) > 0 };
+  });
+  handle('gpu-install', async id => {
+    needService();
+    const device = findDevice(String(id));
+    const latest = await drivers.nvidiaLatest(device.name, { fetch: net.fetch.bind(net), windows11: windows11() });
+    if (!latest) throw new Error('NVIDIA no entregó un controlador para esta tarjeta.');
+    updatesClient.send({ cmd: 'gpu-install', url: latest.url, version: latest.version, title: 'NVIDIA ' + latest.name + ' ' + latest.version, device: device.id });
+  });
+  handle('diag-state', () => { updatesClient?.send({ cmd: 'drivers-status' }); return diagState(); });
+  handle('diag-run', full => { needService(); updatesClient.send({ cmd: 'diag-run', full: !!full }); });
+  handle('diag-memory-test', () => { needService(); updatesClient.send({ cmd: 'memory-test' }); });
+  handle('ai-state', () => aiState());
+  handle('ai-models', input => aiListModels(String(input?.provider || ''), !!input?.refresh));
+  handle('ai-open-key-page', id => shell.openExternal(ai.PROVIDERS[String(id)]?.keyUrl || 'https://aistudio.google.com/apikey'));
+  handle('ai-clipboard-key', id => { const text = clipboard.readText().trim(); return ai.PROVIDERS[String(id)]?.keyPattern.test(text) ? text : ''; });
+  handle('ai-set-key', async input => {
+    aiSetup(); await aiCompanyLoad(); const id = String(input?.provider || '');
+    aiKeys.set(id, input?.key);
+    try { await aiListModels(id, true); } catch (error) { aiKeys.clear(id); throw error; }
+    // Clave de empresa: queda para todos los usuarios de este equipo (sin cuenta propia).
+    if (input?.company && ai.PROVIDERS[id]?.company) { const key = aiKeys.get(id); aiKeys.clear(id); await aiCompanySave({ ...aiCompany, [id]: key }); }
+    return aiState();
+  });
+  handle('ai-local-open', () => shell.openExternal('https://ollama.com/download/windows'));
+  handle('ai-local-pull', async () => {
+    await aiLocalCheck();
+    if (!aiLocal.running) throw new Error('Primero instala y abre la IA local (Ollama).');
+    if (aiLocal.pull) return;
+    const model = aiLocalModel().id;
+    aiLocal.pull = { model, percent: 0, status: 'Empezando' };
+    sendToApp({ type: 'ai-local', pull: aiLocal.pull });
+    try {
+      const response = await net.fetch('http://127.0.0.1:11434/api/pull', { method: 'POST', body: JSON.stringify({ model, stream: true }) });
+      if (!response.ok || !response.body) throw new Error('La IA local no pudo descargar el modelo.');
+      const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '', last = 0;
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buffer += decoder.decode(value, { stream: true }); const lines = buffer.split('\n'); buffer = lines.pop();
+        for (const line of lines) {
+          let item; try { item = JSON.parse(line); } catch { continue; }
+          if (item.error) throw new Error('IA local: ' + String(item.error).slice(0, 160));
+          if (item.total) aiLocal.pull.percent = Math.round((item.completed || 0) / item.total * 100);
+          aiLocal.pull.status = item.status === 'success' ? 'Listo' : /pulling/.test(item.status || '') ? 'Descargando' : 'Preparando';
+          if (Date.now() - last > 700 || item.status === 'success') { last = Date.now(); sendToApp({ type: 'ai-local', pull: aiLocal.pull }); }
+        }
+      }
+      delete aiModels.local;
+      await aiPrefsSelect('local', model);
+      aiLocal.pull = null; sendToApp({ type: 'ai-local', pull: null, done: model });
+    } catch (error) { aiLocal.pull = null; sendToApp({ type: 'ai-local', pull: null, error: error.message || 'No se pudo descargar el modelo.' }); }
+  });
+  handle('ai-oauth', async id => {
+    aiSetup();
+    if (id !== 'openrouter') throw new Error('Este proveedor se conecta con su clave.');
+    const key = await ai.openRouterLogin({ openExternal: url => shell.openExternal(url), fetch: net.fetch.bind(net) });
+    aiKeys.set('openrouter', key); await aiListModels('openrouter', true);
+    win?.show(); win?.focus();
+    return aiState();
+  });
+  handle('ai-remove', async id => {
+    aiSetup(); await aiCompanyLoad(); id = String(id);
+    if (aiKeys.has(id)) aiKeys.clear(id);
+    else if (aiCompany[id]) { const next = { ...aiCompany }; delete next[id]; await aiCompanySave(next); }
+    delete aiModels[id]; return aiState();
+  });
+  handle('ai-select', input => {
+    const provider = String(input?.provider || ''), model = String(input?.model || '').slice(0, 120);
+    if (!ai.PROVIDERS[provider] || !/^[A-Za-z0-9._:/-]+$/.test(model)) throw new Error('Modelo no válido.');
+    aiPrefsSelect(provider, model);
+  });
+  handle('ai-send', async input => {
+    aiSetup();
+    const selected = aiPrefs().selected;
+    await aiCompanyLoad(); if (selected?.provider === 'local') await aiLocalCheck();
+    if (!selected || !aiConnected(selected.provider)) throw new Error(selected?.provider === 'local' ? 'La IA local no está funcionando: ábrela de nuevo (Ollama).' : 'Elige un modelo de IA.');
+    const history = (Array.isArray(input?.history) ? input.history : []).filter(item => ['user', 'assistant'].includes(item?.role) && typeof item.content === 'string').map(item => ({ role: item.role, content: item.content.slice(0, 4000) })).slice(-16);
+    if (!history.length || history[history.length - 1].role !== 'user') throw new Error('Escribe un mensaje.');
+    const models = aiModels[selected.provider]?.models;
+    const useTools = models ? models.find(model => model.id === selected.model)?.tools !== false : true;
+    const result = await ai.runAgent({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool: aiTool, useTools });
+    return { ...result, usage: aiUsage.summary() };
+  });
+  handle('ai-usage', () => { aiSetup(); return aiUsage.summary(); });
+  handle('ai-usage-clear', () => { aiSetup(); aiUsage.clear(); return aiUsage.summary(); });
+  handle('repairs-state', () => { updatesClient?.send({ cmd: 'repair-status' }); return repairsState(); });
+  handle('repairs-run', ids => {
+    const list = repairs.validRepairs(ids);
+    if (!list.length) throw new Error('Elige al menos una reparación.');
+    if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo.');
+    updatesClient.send({ cmd: 'repair', ids: list });
+  });
+  handle('tpm-scan', () => { if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo.'); updatesClient.send({ cmd: 'tpm-scan' }); });
+  handle('tpm-fix', fix => {
+    if (!['prepare', 'device', 'hello'].includes(fix)) throw new Error('Solución desconocida.');
+    if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo.');
+    updatesClient.send({ cmd: 'tpm-fix', fix });
+  });
+  // Office/Teams con error del TPM (80090016): se restablece su inicio de sesión en esta cuenta.
+  handle('tpm-office-reset', () => new Promise(resolve => {
+    require('node:child_process').execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tasklist.exe'), ['/fo', 'csv', '/nh'], { windowsHide: true, timeout: 15000 }, (error, stdout) => {
+      const open = repairs.openOfficeApps(stdout);
+      if (open.length) return resolve({ ok: false, open, message: 'Cierra primero: ' + open.map(name => name.replace(/\.exe$/i, '')).join(', ') + '.' });
+      try { resolve(repairs.resetOfficeSignIn()); } catch (failure) { resolve({ ok: false, message: 'No se pudo restablecer: ' + failure.message }); }
+    });
+  }));
   handle('weather-open', () => shell.openExternal(weather?.last?.provider === 'OpenWeather' ? 'https://openweathermap.org/' : 'https://open-meteo.com/'));
   // VPN con FortiClient: la conexión la define Soporte TI (tuerca) y la aplica en FortiClient.
   handle('vpn-status', () => vpnState(true));
@@ -596,8 +911,13 @@ app.whenReady().then(() => {
     win.on('focus', poke('ventana'));
     win.on('show', poke('ventana'));
   };
-  const startHidden = !initial.needsSetup && initial.isReceiver && (app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver'));
+  // Al iniciar Windows (--background): el receptor queda en segundo plano como siempre; los demás
+  // equipos arrancan con la barra flotante, sin abrir la ventana.
+  const background = app.commandLine.hasSwitch('background') || app.commandLine.hasSwitch('receiver');
+  const startHidden = !initial.needsSetup && initial.isReceiver && background;
+  const startInWidget = !initial.needsSetup && !initial.isReceiver && background;
   returnToTray = startHidden;
+  configureAppStartup(app, process.env);
   const workArea = screen.getPrimaryDisplay().workArea;
   const initialWidth = Math.min(1080, workArea.width - 24);
   const initialHeight = Math.min(740, workArea.height - 24);
@@ -612,7 +932,7 @@ app.whenReady().then(() => {
   // Pruebas: acceso a la barra para fijar el fondo adaptativo sin depender del escritorio real.
   if (testMode) global.lumaTestWidget = widget;
   tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, resetWidget: () => widget.resetPosition(), quit: () => { quitting = true; app.quit(); } });
-  win.once('ready-to-show', () => { if (startHidden) win.setSkipTaskbar(true); else showWindow(); });
+  win.once('ready-to-show', () => { if (startHidden) win.setSkipTaskbar(true); else if (startInWidget) minimizeToWidget(); else showWindow(); });
   // La X no cierra LumaCast: sigue funcionando en la barra flotante. Para salir de verdad:
   // icono junto al reloj > clic derecho > Cerrar LumaCast.
   win.on('close', event => {
@@ -637,6 +957,18 @@ app.whenReady().then(() => {
   win.on('minimize', minimizeToWidget);
   win.on('restore', hideWidget);
   win.on('show', hideWidget);
+  // Con la ventana oculta o minimizada, las animaciones decorativas se detienen (ver motion.js).
+  // Además, sin transmisión en curso, la ventana oculta frena sus temporizadores (como una pestaña
+  // en segundo plano del navegador). Al transmitir o recibir sigue a ritmo completo.
+  const motion = visible => () => {
+    sendToApp({ type: 'window-visibility', visible });
+    if (win.isDestroyed()) return;
+    win.webContents.setBackgroundThrottling(!visible && !sending && !signaling.socket && !config.getConfiguration().isReceiver);
+  };
+  win.on('minimize', motion(false)); win.on('hide', motion(false));
+  win.on('focus', () => sendToApp({ type: 'window-focus', focused: true }));
+  win.on('blur', () => sendToApp({ type: 'window-focus', focused: false }));
+  win.on('restore', motion(true)); win.on('show', motion(true));
   function fitWorkArea() {
     if (!win || win.isDestroyed() || win.isFullScreen() || win.isMaximized()) return;
     const bounds = win.getBounds();
@@ -661,4 +993,4 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });

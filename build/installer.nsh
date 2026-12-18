@@ -15,9 +15,16 @@
 !macro customUnInstall
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "TSG Pantalla Receptor"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "LumaCast Receptor"
+  ; Inicio con Windows: solo al desinstalar de verdad (en una actualizacion se mantiene).
+  ${IfNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "LumaCast"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "LumaCast"
+  ${EndIf}
   ; Al desinstalar de verdad (no en una actualizacion) se quita tambien el servicio LumaCast VPN.
   ${IfNot} ${isUpdated}
     nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\resources\app.asar.unpacked\src\native\vpn-service-setup.ps1" -Mode uninstall'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\resources\app.asar.unpacked\src\native\updates-service-setup.ps1" -Mode uninstall'
     Pop $0
   ${EndIf}
 !macroend
@@ -46,6 +53,13 @@
     Pop $R2
     ${If} $R2 != 0
       DetailPrint "El servicio LumaCast VPN no se instalo ahora; se puede instalar desde el panel VPN."
+    ${EndIf}
+    ; Servicio LumaCast Actualizaciones (herramienta Actualizaciones S.O): mantiene Windows al dia.
+    DetailPrint "Instalando el servicio LumaCast Actualizaciones..."
+    nsExec::ExecToLog '"$R1" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\resources\app.asar.unpacked\src\native\updates-service-setup.ps1" -Mode install -ServiceExe "$INSTDIR\resources\updates\LumaCastUpdatesService.exe"'
+    Pop $R2
+    ${If} $R2 != 0
+      DetailPrint "El servicio LumaCast Actualizaciones no se instalo ahora; se puede activar desde Actualizaciones S.O."
     ${EndIf}
     Pop $R1
   ${EndIf}

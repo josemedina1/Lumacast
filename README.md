@@ -1,8 +1,73 @@
-# LumaCast 0.23.2
+# LumaCast 0.23.3
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+### Actualizaciones S.O (nueva)
+- Nueva herramienta en Inicio y en el menú ☰: busca, descarga e instala las actualizaciones de Windows desde LumaCast, en segundo plano y sin abrir Windows Update ni otras ventanas.
+- Muestra la versión de Windows, las actualizaciones disponibles, el avance de la descarga y de la instalación (barra con porcentaje y estado de cada una) y avisa «Reinicia el equipo para terminar» cuando hace falta. Nunca reinicia sin avisar; «Reiniciar ahora» pide confirmar y da 30 segundos.
+- Actualizaciones opcionales (como en «Opciones avanzadas» de Windows: controladores, versiones preliminares y nuevas versiones de Windows) en una lista aparte, con casillas para instalar solo las elegidas.
+- Una vez al mes, en la segunda semana (el día después de que Microsoft publica sus parches), instala sola las actualizaciones normales. Si el equipo estaba apagado, lo hace en cuanto se encienda; si falla, reintenta cada 6 horas. Si termina con la ventana de LumaCast cerrada (app en segundo plano), avisa con una notificación.
+- Si Windows Update estaba desactivado o en pausa, LumaCast lo vuelve a activar y lo cuenta en pantalla.
+- Funciona con el servicio «LumaCast Actualizaciones» (cuenta del sistema, como el servicio VPN), que el instalador deja listo. Si falta, «Activar» lo instala pidiendo permiso de administrador una sola vez. Usa el componente oficial de Windows Update de Microsoft.
+
+### Asistente de IA (nuevo)
+- **Bajo el avatar en Inicio:** un cuadro para conversar con la IA en español («no tengo sonido», «el PC anda lento»), con selector de modelo y conversación que se puede reiniciar con «Nueva».
+- **Gemini sin cuenta para los usuarios (clave de empresa):** TI crea una sola clave gratis de Gemini con la cuenta de Google de la empresa y la pega una vez en el equipo marcando «Clave de empresa»; desde ahí todos los usuarios de Windows de ese equipo usan Gemini sin cuenta propia. Se guarda cifrada con DPAPI de equipo en ProgramData\LumaCast. El cupo gratis de Gemini es por clave: lo comparten todos los que la usan.
+- **IA local sin cuenta:** con Ollama (gratis, código abierto) instalado, LumaCast descarga un modelo Qwen3 según la RAM (4b con 12 GB o más; 1.7b si no) y la IA corre en el propio equipo, sin internet ni límites.
+- **Groq y OpenRouter:** con clave propia u OpenRouter con su cuenta. Las claves personales se guardan cifradas solo para ese usuario.
+- **Usa las herramientas de LumaCast:** revisa el diagnóstico del PC (o lo hace), el TPM, abre herramientas y propone reparaciones de Arregla todo con un botón «Reparar ahora»: nunca repara sin tu clic ni ejecuta comandos propios.
+- **Uso de la IA:** solicitudes y tokens de hoy y de 7 días por proveedor, por acción (chat, herramientas, lista de modelos) y las últimas interacciones con su tiempo; con Groq y OpenRouter, cuántas solicitudes gratis quedan según el propio proveedor. Se guardan solo números, nunca lo que escribes.
+- **Privacidad:** en el plan gratis de Gemini, Google puede usar lo que escribas para mejorar sus productos. No escribas contraseñas ni datos de clientes.
+
+### Controladores (nueva)
+- **Todos los dispositivos del equipo** agrupados (tarjeta de video, sonido, red, Bluetooth, cámaras, USB, almacenamiento…), con su versión de controlador, los que tienen problemas primero y un buscador por nombre, fabricante o Id de hardware.
+- **Buscar controlador:** busca en el Catálogo de Microsoft Update con la Id de hardware más específica (fabricante, modelo y equipo), nunca con la genérica, y muestra las versiones comparadas con la instalada («más nueva», «la que tienes», «más antigua»). «Buscar en todos» revisa el equipo completo.
+- **Instalar sin abrir el navegador:** el servicio de LumaCast descarga el paquete oficial, comprueba su huella y la firma de Microsoft, lo descomprime e instala la carpeta completa con subcarpetas (pnputil), con punto de restauración antes. Si algo no cuadra, no instala nada.
+- **Tarjeta de video NVIDIA, dos opciones:** «Actualizar con NVIDIA» instala el último controlador Game Ready oficial, como NVIDIA App (descarga de nvidia.com, firma de NVIDIA verificada, instalación silenciosa); o las versiones del fabricante desde el Catálogo de Microsoft.
+- Sin DriverPack ni otras páginas de terceros: sus paquetes son reempaquetados y a veces de otro modelo de equipo, y varios antivirus los marcan.
+
+### Diagnóstico del PC (nueva)
+- **Diagnóstico rápido (1 minuto):** sistema, procesador y temperatura, RAM, discos (salud, desgaste, espacio y errores del último mes), tarjeta de video, batería (capacidad restante), red (router, internet y DNS), sonido, dispositivos con error, estabilidad (pantallazos azules, apagados inesperados, cierres de programas), seguridad (antivirus, firewall, arranque seguro, TPM) y software.
+- **Test completo (5 a 10 minutos):** además mide el rendimiento con la herramienta de Windows (procesador, memoria, disco y gráficos), revisa el sistema de archivos de C: y los componentes de Windows.
+- **Pruebas:** sonido (tono izquierda y derecha), RAM al reiniciar (prueba de memoria de Windows) y acceso al test de internet.
+- Cada problema trae su solución con un botón: Arregla todo, Controladores, TPM, Actualizaciones S.O o el test de internet. El diagnóstico solo lee; no cambia nada.
+- **Arregla todo** suma la reparación de **Sonido** (reactiva y reinicia los servicios de audio de Windows). El servicio de LumaCast pasa a la versión 1.2.0.
+
+### Arregla todo (nueva)
+- **Repara Windows 10 y 11 desde LumaCast,** al estilo FixWin pero con las herramientas oficiales de Microsoft, en segundo plano y sin ventanas: Red e internet (DNS, Winsock e IP), Impresoras (cola atascada), Windows Update (servicios, caché y catálogo), Archivos de Windows (DISM y SFC), Liberar espacio (temporales y descargas viejas de Windows Update) y Hora de Windows.
+- **«Arreglar todo» o solo las que marques,** con avance, resultado de cada una y aviso de Windows al terminar si LumaCast estaba minimizado.
+- **Seguro:** antes de reparar crea un punto de restauración (si Restaurar sistema está activo). No cambia políticas de TI, no borra documentos y nunca reinicia sin avisar.
+
+### TPM (nueva)
+- **Diagnóstico:** revisa si el TPM está presente, activo y preparado, si espera un reinicio, si está bloqueado por intentos fallidos, el dispositivo en el Administrador de dispositivos, la versión (1.2 o 2.0), la tarea de mantenimiento de Windows, BitLocker y los errores del TPM de las últimas 2 semanas, y explica cada problema en palabras simples.
+- **Soluciones:** «Arreglar ahora» prepara el TPM sin borrarlo, reactiva la tarea de mantenimiento de Windows y reinicia el dispositivo TPM con error. Además: arreglar Office/Teams con el error 80090016 y restablecer los PIN de Windows Hello.
+- **Para que no vuelva:** el servicio revisa el TPM todos los días y lo prepara de nuevo si Windows lo deja sin preparar. Lo que depende de la BIOS o del fabricante (TPM desactivado, firmware) se explica paso a paso, con aviso de tener la clave de BitLocker a mano. LumaCast nunca borra (limpia) el TPM.
+
+### Menú ☰
+- Opciones más compactas y con iconos.
+- Al desplegar «En desarrollo», el menú de herramientas se desplaza hasta la lista; las preferencias quedan fijas abajo (ya no hay una lista con scroll propio).
+- Preferencias: tema y clima lado a lado en la primera fila; «Actualizaciones LumaCast» siempre en la fila final (debajo, la versión instalada o la nueva disponible).
+
+### Clima
+- La búsqueda de comuna, ciudad o país muestra coincidencias mientras escribes (sin botón «Buscar»), con la parte escrita resaltada. Se elige con clic, o con ↑/↓ y Enter.
+
+### Rendimiento (equipos de gama media-baja)
+- LumaCast usaba más de 2 núcleos del procesador sin hacer nada (la lava del avatar se redibujaba con un filtro de desenfoque 60 veces por segundo). Ahora las animaciones decorativas avanzan a 15 cuadros por segundo y se detienen con la ventana oculta o minimizada: en reposo pasa de ~240 % a ~15 % de procesador, y la ventana principal usa ~70 MB menos de memoria.
+- El avatar pequeño de la barra de título queda quieto.
+- Si la barra flotante pasa 3 minutos oculta, sus ventanas se liberan y se crean de nuevo al minimizar. La consulta de ventanas de Windows (PowerShell) se cierra tras 3 minutos sin uso.
+- Sin uso, casi sin consumo: si la ventana no tiene el foco y no hay mouse encima por 12 segundos (por ejemplo, trabajando en Excel o el navegador), las animaciones se quedan quietas y vuelven al pasar el mouse. La ventana oculta, sin transmisión, frena sus temporizadores como una pestaña en segundo plano. Medido: ventana visible sin usar ~1,6 % de procesador; minimizada en la barra ~4 %.
+- Un solo proceso auxiliar para la red y el fondo de la barra (antes dos, ~45 MB menos) y el globo de la barra se crea al primer uso (~100 MB menos). Todos los procesos auxiliares corren con prioridad baja: Excel, Outlook, el navegador o Photoshop van primero.
+- Equipos de gama baja (≤ 4 núcleos o poca memoria): animaciones a 8 cuadros por segundo y JavaScript optimizado para usar menos memoria.
+
+### Inicio con Windows
+- LumaCast inicia siempre con Windows, en segundo plano y con la barra flotante a la vista (sin abrir la ventana). Si alguien lo desactiva en «Aplicaciones de inicio», se vuelve a activar al abrir LumaCast. Los equipos receptores siguen iniciando como receptor.
+
+### Inicio
+- Nuevo orden: a la izquierda «Todo lo que necesitas, a un clic.» con el avatar grande debajo; a la derecha «LumaCast · Herramientas» con las herramientas.
+
+## Cambios de 0.23.2
 
 ### Barra flotante: ¡a jugar!
 - **No la sacudas:** si sacudes el avatar mientras lo arrastras, después de 2 segundos reclama con un globo («¡Suéltame!», «¡No me sacudas!»). Después de 3 segundos seguidos de sacudidas, al soltarlo queda mareado: parpadea, se tambalea y le giran estrellas. El círculo no cambia de tamaño mientras reclama (sin parpadeos ni saltos).

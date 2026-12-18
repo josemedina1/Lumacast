@@ -1,6 +1,7 @@
 // Datos en vivo de la barra flotante: red (latencia y velocidad) y clima por ubicación.
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const helperHost = require('./helper-host');
 
 const powershell = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 function nativeScript(name) { return path.join(__dirname, 'native', name).replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'); }
@@ -14,29 +15,19 @@ function networkRate(previous, sample) {
   return { down: (sample.rx - previous.rx) / seconds / 1e6, up: (sample.tx - previous.tx) / seconds / 1e6 };
 }
 
+// Red de la barra flotante y de «Internet y conexiones», desde el ayudante compartido (helper-host.js).
 class NetworkMonitor {
-  constructor(onUpdate) { this.onUpdate = onUpdate; this.child = null; this.previous = null; this.target = ''; this.restartTimer = null; }
+  constructor(onUpdate, host = helperHost.shared) { this.onUpdate = onUpdate; this.host = host; this.active = false; this.previous = null; this.target = ''; }
   start(target = '') {
     if (process.platform !== 'win32') return;
-    if (this.child && target === this.target) return;
-    this.stop(); this.target = target;
-    const child = spawn(powershell(), scriptArgs(nativeScript('network-monitor.ps1')), { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LUMACAST_PING_TARGET: target } });
-    this.child = child; let buffer = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', chunk => {
-      buffer += chunk; if (buffer.length > 65536) buffer = '';
-      let end;
-      while ((end = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1);
-        let sample; try { sample = JSON.parse(line); } catch { continue; }
-        const rate = networkRate(this.previous, sample); this.previous = sample;
-        this.onUpdate({ kind: sample.kind, ssid: sample.ssid, signal: sample.signal, ping: sample.ping, via: sample.via, down: rate.down, up: rate.up });
-      }
+    if (this.active && target === this.target) return;
+    this.target = target; this.active = true; this.previous = null;
+    this.host.startNetwork(target, sample => {
+      const rate = networkRate(this.previous, sample); this.previous = sample;
+      this.onUpdate({ kind: sample.kind, ssid: sample.ssid, signal: sample.signal, ping: sample.ping, via: sample.via, down: rate.down, up: rate.up });
     });
-    const restart = () => { if (this.child !== child) return; this.child = null; clearTimeout(this.restartTimer); this.restartTimer = setTimeout(() => this.start(this.target), 5000); };
-    child.on('exit', restart); child.on('error', restart);
   }
-  stop() { clearTimeout(this.restartTimer); const child = this.child; this.child = null; this.previous = null; child?.kill(); }
+  stop() { if (!this.active) return; this.active = false; this.previous = null; this.host.stopNetwork(); }
 }
 
 // Códigos WMO de Open-Meteo → texto e ícono.
@@ -77,6 +68,7 @@ class WeatherService {
     if (process.platform !== 'win32') return Promise.resolve(null);
     return new Promise(resolve => {
       const child = spawn(powershell(), scriptArgs(nativeScript('location.ps1')), { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      helperHost.lowPriority(child);
       let output = ''; const timer = setTimeout(() => { child.kill(); resolve(null); }, 16000);
       child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { output += chunk; });
       child.on('error', () => { clearTimeout(timer); resolve(null); });

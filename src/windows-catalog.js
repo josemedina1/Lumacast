@@ -13,7 +13,7 @@ class WindowsCatalog {
     // lo que impedía listar las ventanas minimizadas. Un bloque de comandos leído desde el
     // archivo incluido no depende de esa directiva y no la modifica.
     const command="& ([ScriptBlock]::Create([System.IO.File]::ReadAllText('"+script.replace(/'/g,"''")+"')))";
-    const child=spawn(executable,['-NoLogo','-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,stdio:['pipe','pipe','ignore']});this.child=child;let output='';
+    const child=spawn(executable,['-NoLogo','-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,stdio:['pipe','pipe','ignore']});this.child=child;require('./helper-host').lowPriority(child);let output='';
     const fail=()=>{if(this.child!==child)return;this.child=null;this.failedAt=Date.now();for(const item of this.pending.values()){clearTimeout(item.timer);item.reject(Error('No se pudo consultar la lista de ventanas de Windows.'));}this.pending.clear();child.kill();};
     child.stdout.setEncoding('utf8');
     child.on('error',fail);child.on('exit',fail);child.stdin.on('error',fail);
@@ -24,6 +24,8 @@ class WindowsCatalog {
     try{this.launch();}catch(error){return Promise.reject(error);}
     if(this.pending.size>=8)return Promise.reject(Error('Windows está ocupado enumerando ventanas. Vuelve a intentarlo.'));
     const id=++this.nextId;
+    // Sin uso durante 3 minutos, PowerShell se cierra (~60 MB); se abre de nuevo al necesitarlo.
+    clearTimeout(this.idle);this.idle=setTimeout(()=>{if(!this.pending.size)this.close();},3*60*1000);this.idle.unref?.();
     return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.close();this.failedAt=Date.now();reject(Error('Windows tardó demasiado en responder. Vuelve a intentarlo.'));},8000);this.pending.set(id,{resolve,reject,timer});this.child.stdin.write(JSON.stringify({id,cmd,...args})+'\n');});
   }
   list(){return this.request('list');}

@@ -208,12 +208,15 @@ async function waitFor(check, label, timeout = 8000) {
       assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.eyes-excited')).display), 'inline');
       assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.eyes-happy')).display), 'none');
       assert.notEqual(await widget.evaluate(() => getComputedStyle(document.querySelector('.pf-l')).animationName), 'none', 'Aletea');
-      let maxTilt = 0;
-      for (let i = 1; i <= 8; i++) {
-        cursor(area.x + 200 + i * 60, area.y + area.height - 140);
-        await widget.waitForTimeout(45);
-        maxTilt = Math.max(maxTilt, Math.abs(parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--tilt')) || 0)));
-      }
+      // La inclinación se registra en la página mientras se mueve (mover el cursor con PowerShell
+      // tarda; leerla después de cada paso dependía de lo cargado que estuviera el equipo).
+      await widget.evaluate(() => {
+        window.maxTilt = 0; const stage = document.getElementById('stage');
+        window.tiltWatch = new MutationObserver(() => { window.maxTilt = Math.max(window.maxTilt, Math.abs(parseFloat(stage.style.getPropertyValue('--tilt')) || 0)); });
+        window.tiltWatch.observe(stage, { attributes: true, attributeFilter: ['style'] });
+      });
+      for (let i = 1; i <= 8; i++) { cursor(area.x + 200 + i * 60, area.y + area.height - 140); await widget.waitForTimeout(45); }
+      const maxTilt = await widget.evaluate(() => { window.tiltWatch.disconnect(); return window.maxTilt; });
       assert.ok(maxTilt >= 4, 'Se inclina al moverlo: ' + maxTilt);
       // Con escalado de Windows (125 %, 150 %) mover la ventana no debe agrandarla.
       const after = (await widgetInfo(app)).bounds;

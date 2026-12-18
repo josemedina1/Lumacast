@@ -1,6 +1,6 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.23.2",
+  "version": "0.23.3",
   "description": "Transmisión de pantalla en red local, sin control remoto",
   "author": "LumaCast",
   "private": true,
@@ -49,13 +49,13 @@
     "executableName": "LumaCast",
     "asarUnpack": [
       "src/native/windows-catalog.ps1",
-      "src/native/network-monitor.ps1",
+      "src/native/widget-helper.ps1",
       "src/native/location.ps1",
-      "src/native/backdrop-sampler.ps1",
       "src/native/forticlient-setup.ps1",
       "src/native/forticlient-auto.ps1",
       "src/native/forticlient-ui.cs",
-      "src/native/vpn-service-setup.ps1"
+      "src/native/vpn-service-setup.ps1",
+      "src/native/updates-service-setup.ps1"
     ],
     "extraResources": [
       {
@@ -65,6 +65,10 @@
       {
         "from": "vendor/vpn-service/LumaCastVpnService.exe",
         "to": "vpn/LumaCastVpnService.exe"
+      },
+      {
+        "from": "vendor/updates-service/LumaCastUpdatesService.exe",
+        "to": "updates/LumaCastUpdatesService.exe"
       }
     ]
   }

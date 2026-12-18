@@ -192,6 +192,8 @@ function resetDrag() {
 // Entrada al minimizar LumaCast: la barra emerge desde el avatar.
 function emerge() { stage.classList.remove('emerge'); void stage.offsetWidth; stage.classList.add('emerge'); setTimeout(() => stage.classList.remove('emerge'), 900); }
 function apply(data = {}) {
+  // Arrastre, vuelo, entrada o un aviso: el avatar se anima (si no, queda quieto para ahorrar).
+  if (data.drag || data.flying || data.emerge || data.expanded || data.vpnProgress != null) window.LumaMotion?.wake();
   if ('docked' in data) setDocked(data.docked);
   if (data.drag && dragging) renderDrag(data.drag);
   if (data.flying) { setStuck(null); stage.classList.add('flying'); }
@@ -413,6 +415,9 @@ document.addEventListener('keydown', event => {
 });
 window.addEventListener('storage', event => { if (event.key === 'lumacast-theme') { LumaTheme.set(LumaTheme.get()); renderTools(); } });
 api.onData(apply);
+// La barra se muestra sin quitarle el foco a nadie, pero la página igual cree tenerlo: se cuenta como
+// «en uso» solo con el mouse encima, el arrastre o el menú abierto.
+window.LumaMotion?.setFocused(false);
 api.onClose(() => { void setOpen(false); });
 api.state().then(apply).catch(() => {});
 renderTools();

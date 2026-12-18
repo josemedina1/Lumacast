@@ -3,3 +3,4 @@ dist/
 *.log
 artifacts/
 vendor/vpn-service/
+vendor/updates-service/
