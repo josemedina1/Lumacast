@@ -15,6 +15,7 @@ for (const action of ['minimize', 'maximize', 'close']) {
 }
 api.onWindowState(updateWindowState);
 let role = null;
+let currentPage = 'home', avatarCopies = 0;
 let peer = null;
 let stream = null;
 let configuration = null;
@@ -77,7 +78,8 @@ function show(id) {
   document.body.classList.toggle('presenting', id === 'view');
   document.body.classList.toggle('on-home', id === 'home');
   if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
-  for (const section of ['home', 'receiver', 'view', 'settings', 'picker']) $(section).hidden = section !== id;
+  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn']) $(section).hidden = section !== id;
+  currentPage = id; closeNav();
 }
 function setBusy(value) {
   busy = value;
@@ -434,19 +436,26 @@ api.onEvent(message => {
     if (updateState !== 'installing') setUpdateBadge(null);
     return;
   }
-  if (message.type === 'widget-command') widgetCommand(message.command);
+  if (message.type === 'widget-command') widgetCommand(message.command, message);
+  if (message.type === 'vpn-state') vpnUpdate(message.state);
+  if (message.type === 'vpn-progress') { vpnLoad.remote = message.value; vpnLoad.remoteAt = Date.now(); }
+  if (message.type === 'vpn-state-error') { status('VPN: ' + message.message); renderVpn(null, message.message, true); }
 });
 // Herramientas de la barra flotante (burbujas).
-function widgetCommand(command) {
+function widgetCommand(command, message = {}) {
   closeMenu();
   if (command === 'transmit') { if (!stream?.active && !$('choose-send').disabled) $('choose-send').click(); }
   else if (command === 'stop') { if (stream?.active || role === 'sender') $('stop').click(); }
   else if (command === 'switch') { if (stream?.active) $('change-source').click(); }
+  else if (command === 'vpn') void openVpn();
+  // Burbuja VPN: sin usuario guardado se abre el panel y se piden los datos; con error de usuario, igual.
+  else if (command === 'vpn-connect') void openVpn().then(() => { if (!vpnAction && !vpnInfo?.connection?.connected && !vpnInfo?.busy) void vpnConnect('auto'); });
+  else if (command === 'vpn-login') void openVpn().then(() => { vpnPendingMethod = 'auto'; openVpnLogin(message.message || ''); });
   else if (command === 'updates') void openUpdates();
   else if (command === 'theme') renderTheme(LumaTheme.get());
 }
 api.onEvent(message => {
-  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command') return;
+  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command' || message.type === 'vpn-state' || message.type === 'vpn-state-error' || message.type === 'vpn-progress') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
   if (message.type === 'frame') { void receiveFrame(message.data); return; }
@@ -615,8 +624,8 @@ async function initialize() {
   try {
     configuration = await api.configuration();
     setUpdateBadge(latestUpdate); renderTheme(LumaTheme.get());
-    document.querySelector('.window-title').textContent = `LumaCast · ${configuration.version}`;
-    document.querySelector('.version').textContent = `/ ${configuration.version}`;
+    // La versión no se muestra en el título ni en el pie (está en «Buscar actualización»).
+    document.querySelector('.window-title').title = `LumaCast ${configuration.version}`;
     if (configuration.needsSetup) { openSettings(); return; }
     if (configuration.isReceiver) {
       show('receiver');
@@ -744,6 +753,308 @@ $('connection-dialog-close').onclick = closeConnectionDialog;
 connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
 // Clic en el fondo oscuro del modal: se cierra.
 connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
+// Herramienta VPN: tres formas de conectar desde LumaCast, para probar cuál funciona mejor:
+//   1 · Servicio de FortiClient (comando oficial, FortiClient 7.4.6+)
+//   2 · FortiClient automático (LumaCast maneja FortiClient en segundo plano)
+//   3 · OpenConnect (servicio LumaCast VPN)
+// La primera vez se piden usuario y contraseña en LumaCast y se guardan cifrados. La tuerca es para Soporte TI.
+let vpnInfo = null, vpnAction = '', vpnClock = 0, vpnPin = '', fortiLatest = null, vpnPendingMethod = 'auto', vpnError = null;
+const vpnDialog = $('vpn-dialog');
+const VPN_NAMES = { cli: 'Servicio de FortiClient', auto: 'FortiClient', openconnect: 'OpenConnect' };
+// ---- Pantalla de carga de la VPN (conectar y desconectar) ----
+// El porcentaje sigue los pasos reales que informa la conexión (hitos) y avanza suave entre uno y
+// otro sin pasar del siguiente hito; llega a 100 % solo cuando la VPN de verdad conectó o se cerró.
+const VPN_MILESTONES = {
+  connect: [[/certificado del firewall/i, 8], [/Preparando/i, 14], [/Abriendo FortiClient/i, 24], [/Reiniciando/i, 30], [/bienvenida/i, 38], [/credenciales/i, 52], [/Conectando con FortiClient/i, 68], [/Aceptando el certificado/i, 84]],
+  disconnect: [[/Cerrando/i, 12], [/Desconectando/i, 40]]
+};
+const vpnLoad = { kind: '', shown: 0, target: 0, timer: null, finishing: false };
+function vpnLoaderAvatar() {
+  const host = $('vpn-loader-avatar');
+  if (host.firstElementChild) return;
+  const orb = avatarCopy();
+  if (orb) { host.append(orb); LumaAvatar.apply(); }
+}
+function vpnLoaderPaint() {
+  const value = Math.round(vpnLoad.shown);
+  $('vpn-loader-pct').textContent = value;
+  $('vpn-loader-arc').style.strokeDasharray = value + ' 100';
+  $('vpn-loader').setAttribute('aria-valuenow', value);
+}
+function vpnLoaderShow(kind, step) {
+  if (vpnLoad.finishing) return;
+  if (vpnLoad.kind !== kind) {
+    Object.assign(vpnLoad, { kind, shown: 0, target: 4 });
+    vpnLoaderAvatar();
+    $('vpn-loader').dataset.kind = kind; $('vpn-loader').classList.remove('is-done'); $('vpn-loader').hidden = false;
+    $('vpn-loader-title').textContent = kind === 'connect' ? 'Conectando a la VPN…' : 'Desconectando la VPN…';
+    clearInterval(vpnLoad.timer);
+    vpnLoad.timer = setInterval(() => {
+      // Avanza hacia el hito actual y luego, muy lento, hacia el siguiente (nunca llega solo a 100).
+      // El proceso principal envía el porcentaje (el mismo que ve la burbuja); sin él, se calcula aquí.
+      if (!vpnLoad.finishing && Date.now() - (vpnLoad.remoteAt || 0) < 1500) { vpnLoad.shown += (vpnLoad.remote - vpnLoad.shown) * 0.4; vpnLoaderPaint(); return; }
+      const cap = vpnLoad.finishing ? 100 : Math.min(vpnLoad.target + 12, 96);
+      const goal = vpnLoad.shown < vpnLoad.target ? vpnLoad.target : cap;
+      vpnLoad.shown += Math.max(0, goal - vpnLoad.shown) * (vpnLoad.finishing ? 0.25 : vpnLoad.shown < vpnLoad.target ? 0.12 : 0.012);
+      if (vpnLoad.finishing && vpnLoad.shown > 99.4) vpnLoad.shown = 100;
+      vpnLoaderPaint();
+    }, 80);
+  }
+  for (const [pattern, value] of VPN_MILESTONES[kind]) if (pattern.test(step || '')) vpnLoad.target = Math.max(vpnLoad.target, value);
+  $('vpn-loader-step').textContent = step || (kind === 'connect' ? 'Preparando la conexión…' : 'Cerrando la conexión…');
+}
+// Éxito: llega a 100 %, muestra «¡Conectado!» o «VPN desconectada» y luego la información.
+function vpnLoaderFinish() {
+  const kind = vpnLoad.kind;
+  vpnLoad.finishing = true; vpnLoad.target = 100;
+  $('vpn-loader').classList.add('is-done');
+  $('vpn-loader-title').textContent = kind === 'connect' ? '¡Conectado a la VPN!' : 'VPN desconectada';
+  $('vpn-loader-step').textContent = kind === 'connect' ? 'Cargando la información de la conexión…' : 'Tu equipo salió de la red de la empresa.';
+  setTimeout(() => { vpnLoaderHide(); renderVpn(null); }, 1500);
+}
+function vpnLoaderHide() {
+  clearInterval(vpnLoad.timer);
+  Object.assign(vpnLoad, { kind: '', shown: 0, target: 0, timer: null, finishing: false });
+  $('vpn-loader').hidden = true;
+}
+function vpnBytes(value) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let size = Number(value) || 0, unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  return (unit ? size.toFixed(size < 10 ? 2 : 1) : size) + ' ' + units[unit];
+}
+function vpnElapsed(since) {
+  const start = Date.parse(since || '');
+  if (!Number.isFinite(start)) return '—';
+  const total = Math.max(0, Math.floor((Date.now() - start) / 1000)), h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, sec = total % 60;
+  return h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m ? m + ' min ' + String(sec).padStart(2, '0') + ' s' : sec + ' s';
+}
+// ¿Se puede usar cada opción en este equipo? Devuelve el texto de estado de su tarjeta.
+function vpnMethodState(method) {
+  const forti = vpnInfo?.forti, service = vpnInfo?.service;
+  if (method === 'cli') return forti?.cli ? { ok: true, text: 'Disponible · FortiClient ' + forti.version } : { ok: false, text: forti?.installed ? 'Necesita FortiClient 7.4.6 o superior (este equipo: ' + (forti.version || '—') + ')' : 'FortiClient VPN no está instalado' };
+  if (method === 'auto') return !forti?.installed ? { ok: false, text: 'FortiClient VPN no está instalado' } : !vpnInfo.applied ? { ok: false, text: 'Falta aplicar la conexión en FortiClient (tuerca)' } : { ok: true, text: 'VPN lista para conectar' };
+  // Si falta, está desactualizado o sin la conexión, LumaCast lo prepara al conectar (Windows pide permiso).
+  return !service?.installed ? { ok: true, text: 'Al conectar se instala el servicio LumaCast VPN (pide permiso de Windows)' }
+    : service.outdated ? { ok: true, text: 'Al conectar se actualiza el servicio LumaCast VPN (pide permiso de Windows)' }
+    : !service.available || !service.configured ? { ok: true, text: 'Al conectar se prepara el servicio LumaCast VPN (puede pedir permiso de Windows)' }
+    : { ok: true, text: 'Disponible · servicio LumaCast VPN ' + (service.version || '') };
+}
+function renderVpn(info, message = '', error = false) {
+  if (info) vpnInfo = info;
+  if (message || info) vpnError = message ? { message, error } : null;
+  const config = vpnInfo?.config, connection = vpnInfo?.connection, busyStep = vpnInfo?.busy;
+  const working = vpnAction || busyStep?.method || '';
+  let state = 'checking', title = 'Revisando la VPN…', detail = '';
+  if (vpnInfo && !vpnInfo.forti?.installed && !working) { state = 'missing'; title = 'FortiClient VPN no está instalado'; detail = 'Pulsa «Instalar FortiClient»: LumaCast descarga la versión más reciente del sitio oficial de Fortinet y la instala (Windows pide permiso una vez). La opción 3 funciona sin FortiClient.'; }
+  else if (vpnInfo && !config?.configured) { state = 'setup'; title = 'Falta configurar la conexión'; detail = 'Soporte TI: pulsa la tuerca y guarda los datos del firewall.'; }
+  else if (vpnInfo && connection?.connected) { state = 'connected'; title = 'Conectado a la VPN «' + config.name + '»'; detail = 'Tu equipo está en la red de la empresa.'; }
+  else if (vpnInfo && working) { state = 'connecting'; title = busyStep?.step || 'Conectando…'; detail = VPN_NAMES[working] ? 'Opción: ' + VPN_NAMES[working] : ''; }
+  else if (vpnInfo) { state = 'ready'; title = 'VPN lista para conectar'; detail = 'Conexión «' + config.name + '»' + (vpnInfo.savedUser ? ' · usuario ' + vpnInfo.savedUser : ' · te pedirá usuario y contraseña la primera vez') + '.'; }
+  if (vpnError && !working && !connection?.connected) { title = vpnError.message; detail = ''; if (vpnError.error) state = 'error'; }
+  // Pantalla de carga mientras se conecta o desconecta; al terminar bien, cierra con 100 %.
+  const loadKind = working ? (working === 'disconnect' || busyStep?.kind === 'disconnect' ? 'disconnect' : 'connect') : '';
+  if (loadKind) vpnLoaderShow(loadKind, busyStep?.step);
+  else if (vpnLoad.kind && !vpnLoad.finishing) {
+    const ok = vpnLoad.kind === 'connect' ? !!connection?.connected : !connection?.connected && !vpnError?.error;
+    if (ok) vpnLoaderFinish(); else vpnLoaderHide();
+  }
+  const loading = !!vpnLoad.kind;
+  // Lista para conectar: solo el botón redondo (la tarjeta queda para conectado, errores y avisos).
+  $('vpn-hero').hidden = loading || state === 'ready';
+  $('vpn-hero').classList.toggle('is-connected', state === 'connected');
+  $('vpn-methods').hidden = loading || !!connection?.connected || state === 'setup' || state === 'missing' || state === 'checking';
+  $('vpn-main-title').textContent = 'Conexión VPN ' + (config?.name || 'TSG Quilicura');
+  $('vpn-main-help').textContent = config?.configured ? 'Conexión «' + config.name + '»' + (vpnInfo?.savedUser ? ' · usuario ' + vpnInfo.savedUser : ' · la primera vez te pedirá usuario y contraseña') + '.' : '';
+  $('vpn-card').dataset.state = state;
+  $('vpn-state').textContent = title; $('vpn-detail').textContent = detail; $('vpn-note').textContent = '';
+  for (const button of document.querySelectorAll('.vpn-method')) {
+    const method = button.dataset.method, info2 = vpnInfo ? vpnMethodState(method) : { ok: false, text: '' };
+    const active = !!connection?.connected && vpnInfo.method === method, busyHere = working === method;
+    button.classList.toggle('is-busy', busyHere);
+    button.classList.toggle('is-active', active);
+    button.dataset.tone = active ? 'ok' : info2.ok ? '' : 'warn';
+    $('vpn-methods').querySelector('[data-status]').textContent = busyHere ? (busyStep?.step || 'Conectando…') : active ? 'Conectada' : info2.text;
+    button.disabled = !vpnInfo || !config?.configured || !!working || !!connection?.connected || !info2.ok;
+  }
+  $('vpn-connect').hidden = !connection?.connected && working !== 'disconnect';
+  $('vpn-connect').disabled = !!working;
+  $('vpn-connect').classList.toggle('is-busy', working === 'disconnect');
+  $('vpn-connect-label').textContent = working === 'disconnect' || busyStep?.step === 'Desconectando…' ? 'Desconectando…' : 'Desconectar VPN';
+  // Sin FortiClient: botón para instalarlo (el instalador de LumaCast también lo hace).
+  $('vpn-open-forti').hidden = !(state === 'missing');
+  $('vpn-open-forti').textContent = 'Instalar FortiClient';
+  $('vpn-facts').hidden = state !== 'connected' || loading;
+  clearInterval(vpnClock);
+  if (state === 'connected') {
+    $('vpn-ip').textContent = connection.ip || '—';
+    $('vpn-name-shown').textContent = config.name;
+    $('vpn-user-shown').textContent = vpnInfo.savedUser || '—';
+    $('vpn-target').textContent = config.server + ':' + config.port;
+    // Duración cada segundo; bytes recibidos y enviados cada 3 s (mientras se ve el panel).
+    let ticks = 0;
+    const tick = () => {
+      $('vpn-time').textContent = vpnElapsed(connection.since);
+      if (ticks++ % 3 === 0 && !$('vpn').hidden) api.vpnTraffic?.().then(traffic => {
+        $('vpn-received').textContent = traffic ? vpnBytes(traffic.received) : '—';
+        $('vpn-sent').textContent = traffic ? vpnBytes(traffic.sent) : '—';
+      }).catch(() => {});
+    };
+    tick(); vpnClock = setInterval(tick, 1000);
+  }
+}
+// Estado que envía el proceso principal en tiempo real (pasos de la conexión, conectado, desconectado).
+function vpnUpdate(info) {
+  const was = vpnInfo?.connection?.connected, now = info?.connection?.connected;
+  vpnInfo = info; renderVpn(null);
+  if (now && !was) status('VPN conectada: ' + (info.connection.ip || ''));
+  else if (!now && was) status('VPN desconectada.');
+}
+async function refreshVpn(message) {
+  try { renderVpn(await api.vpnStatus(), message); } catch (error) { renderVpn(null, cleanError(error), true); }
+}
+async function openVpn() {
+  if (busy) return;
+  show('vpn'); status('Herramienta VPN.');
+  renderVpn(null);
+  $('vpn-back').focus();
+  await refreshVpn();
+}
+$('home-vpn').onclick = () => { if (!busy) void openVpn(); };
+$('vpn-back').onclick = () => { void initialize(); };
+$('vpn-back-top').onclick = () => { if (!busy) void initialize(); };
+// Conectar con una opción. credentials: del formulario, o null para usar las guardadas.
+async function vpnConnect(method, credentials = null) {
+  vpnPendingMethod = method; vpnAction = method; vpnError = null; renderVpn(null);
+  try {
+    const info = await api.connectVpn(method, credentials);
+    vpnAction = '';
+    if (info.needsCredentials) { renderVpn(info); openVpnLogin(info.message); return false; }
+    renderVpn(info);
+    if (info.connection?.connected) status('VPN conectada: ' + (info.connection.ip || ''));
+    return true;
+  } catch (error) { vpnAction = ''; renderVpn(null, cleanError(error), true); return false; }
+}
+for (const button of document.querySelectorAll('.vpn-method')) button.onclick = () => { if (!vpnAction) void vpnConnect(button.dataset.method); };
+$('vpn-connect').onclick = async () => {
+  if (vpnAction || !vpnInfo?.connection?.connected) return;
+  vpnAction = 'disconnect'; renderVpn(null);
+  try { const info = await api.disconnectVpn(); vpnAction = ''; renderVpn(info); status('VPN desconectada.'); }
+  catch (error) { vpnAction = ''; renderVpn(null, cleanError(error), true); }
+};
+$('vpn-open-forti').onclick = () => { void fortiClientAction('install'); };
+// Formulario de inicio de sesión de la VPN (dentro de LumaCast).
+const vpnLogin = $('vpn-login');
+function openVpnLogin(message = '') {
+  $('vpn-login-method').textContent = 'CONEXIÓN VPN ' + (vpnInfo?.config?.name || 'TSG QUILICURA').toUpperCase();
+  $('vpn-login-state').textContent = message || 'Tu usuario y contraseña de la VPN (los mismos de FortiClient).';
+  $('vpn-login-state').classList.toggle('is-error', !!message);
+  $('vpn-user').value = vpnInfo?.savedUser || $('vpn-user').value || '';
+  $('vpn-pass').value = '';
+  if (!vpnLogin.open) vpnLogin.showModal();
+  $($('vpn-user').value ? 'vpn-pass' : 'vpn-user').focus();
+}
+$('vpn-login-form').onsubmit = async event => {
+  event.preventDefault();
+  const credentials = { username: $('vpn-user').value, password: $('vpn-pass').value, remember: $('vpn-remember').checked };
+  $('vpn-pass').value = '';
+  vpnLogin.close();
+  await vpnConnect(vpnPendingMethod, credentials);
+};
+$('vpn-login-cancel').onclick = () => vpnLogin.close();
+$('vpn-login-close').onclick = () => vpnLogin.close();
+vpnLogin.addEventListener('close', () => { $('vpn-pass').value = ''; });
+// Servicio LumaCast VPN (opción 3): instalar o actualizar desde la tuerca.
+function renderVpnService() {
+  const service = vpnInfo?.service;
+  $('vpn-service-version').textContent = 'Servicio LumaCast VPN (opción 3): ' + (!service?.installed ? 'no instalado' : (service.running ? 'en marcha' : 'detenido') + (service.version ? ' · versión ' + service.version : '') + (service.outdated ? ' · hay una versión nueva (se instala al conectar o con «Reinstalar»)' : ''));
+  $('vpn-service-install').textContent = service?.installed ? 'Reinstalar servicio' : 'Instalar servicio';
+}
+$('vpn-service-install').onclick = async () => {
+  $('vpn-service-install').disabled = true;
+  $('vpn-service-version').textContent = 'Instalando el servicio LumaCast VPN… acepta el permiso de Windows.';
+  try { renderVpn(await api.installVpnService()); renderVpnService(); status('Servicio LumaCast VPN instalado.'); }
+  catch (error) { renderVpnService(); $('vpn-service-version').textContent += ' · ' + cleanError(error); }
+  finally { $('vpn-service-install').disabled = false; }
+};
+// Instalar / buscar actualización / actualizar FortiClient VPN (script oficial compartido con el instalador).
+let fortiBusy = false;
+async function fortiClientAction(mode) {
+  if (vpnAction || fortiBusy) return;
+  fortiBusy = true; $('vpn-forti-update').disabled = true;
+  const label = { install: 'Instalando FortiClient VPN… acepta el permiso de Windows (puede tardar unos minutos).', latest: 'Buscando la última versión de FortiClient VPN…', update: 'Actualizando FortiClient VPN… acepta el permiso de Windows (puede tardar unos minutos).' }[mode];
+  if (mode === 'install') renderVpn(null, label); else $('vpn-forti-version').textContent = label;
+  try {
+    const info = await api.fortiClient(mode);
+    const result = info.result || {};
+    fortiBusy = false; renderVpn(info);
+    if (mode === 'latest') fortiLatest = result.latest || null;
+    if (mode === 'update') fortiLatest = null;
+    renderFortiVersion(mode === 'latest' ? (result.latest && newerVersion(result.latest, info.forti.version) ? 'Hay una versión nueva: ' + result.latest : 'Al día: la última versión publicada es ' + (result.latest || info.forti.version) + '.') : result.updated ? 'Actualizado a ' + info.forti.version + '.' : result.upToDate ? 'FortiClient ya tiene la última versión.' : '');
+    if (mode === 'install') status('FortiClient VPN instalado.');
+  } catch (error) {
+    fortiBusy = false;
+    if (mode === 'install') renderVpn(null, cleanError(error), true); else { renderVpn(null); renderFortiVersion(cleanError(error)); }
+  } finally { $('vpn-forti-update').disabled = false; }
+}
+const newerVersion = (a, b) => { const x = String(a).split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+function renderFortiVersion(message = '') {
+  const forti = vpnInfo?.forti;
+  const update = !!(forti?.installed && fortiLatest && newerVersion(fortiLatest, forti.version));
+  $('vpn-forti-version').textContent = (forti?.installed ? (forti.name || 'FortiClient VPN') + ' ' + (forti.version || '') : 'FortiClient VPN no está instalado') + (message ? ' · ' + message : '');
+  $('vpn-forti-update').textContent = !forti?.installed ? 'Instalar FortiClient' : update ? 'Actualizar a ' + fortiLatest : 'Buscar actualización';
+  $('vpn-forti-update').dataset.mode = !forti?.installed ? 'install' : update ? 'update' : 'latest';
+}
+$('vpn-forti-update').onclick = () => { void fortiClientAction($('vpn-forti-update').dataset.mode || 'latest'); };
+// Tuerca (Soporte TI): conexión, certificado del firewall y FortiClient.
+function showVpnPin(text) { $('vpn-cert').textContent = text; }
+function fillVpnForm() {
+  renderFortiVersion(); renderVpnService();
+  const config = vpnInfo?.config || {};
+  // Sin configuración guardada se proponen los datos de la conexión que ya existe en FortiClient.
+  const existing = !config.configured && vpnInfo?.forti?.tunnels?.find(item => item.server);
+  const [existingHost, existingPort] = existing ? existing.server.split(':') : [];
+  $('vpn-name').value = existing ? existing.name : config.name || 'Empresa'; $('vpn-server').value = existing ? existingHost : config.server || ''; $('vpn-port').value = existing ? existingPort || 443 : config.port || 443;
+  $('vpn-saved-user').textContent = vpnInfo?.savedUser ? 'Usuario guardado (cifrado): ' + vpnInfo.savedUser : 'Sin usuario guardado en este equipo.';
+  $('vpn-forget').hidden = !vpnInfo?.savedUser;
+  vpnPin = config.pin || '';
+  showVpnPin(vpnPin ? 'Huella guardada: ' + vpnPin : 'Sin leer. LumaCast solo conectará si el firewall presenta este certificado.');
+  $('vpn-config-state').classList.remove('is-error');
+  $('vpn-config-state').textContent = !vpnInfo ? 'Cargando…' : !vpnInfo.forti?.installed ? 'FortiClient VPN no está instalado: puedes guardar los datos y aplicarlos cuando esté.' : vpnInfo.applied ? 'Conexión aplicada en FortiClient ' + (vpnInfo.forti.version || '') + '.' : config.configured ? 'Datos guardados; falta aplicarlos en FortiClient.' : 'Escribe el servidor y el puerto del firewall y pulsa «Leer certificado».';
+}
+$('vpn-settings').onclick = () => { if (vpnDialog.open) return; fillVpnForm(); vpnDialog.showModal(); $(vpnInfo?.config?.configured ? 'vpn-dialog-close' : 'vpn-server').focus(); };
+for (const id of ['vpn-server', 'vpn-port']) $(id).addEventListener('input', () => { if (vpnPin) { vpnPin = ''; showVpnPin('El servidor cambió: vuelve a leer el certificado.'); } });
+function setVpnFormBusy(value) { for (const id of ['vpn-name', 'vpn-server', 'vpn-port', 'vpn-read-cert', 'vpn-save', 'vpn-forti-update', 'vpn-service-install']) $(id).disabled = value; }
+const vpnFormInput = () => ({ name: $('vpn-name').value, server: $('vpn-server').value, port: $('vpn-port').value, pin: vpnPin });
+$('vpn-read-cert').onclick = async () => {
+  setVpnFormBusy(true); showVpnPin('Consultando el certificado del servidor…');
+  $('vpn-config-state').classList.remove('is-error');
+  try {
+    const cert = await api.readVpnCertificate(vpnFormInput());
+    vpnPin = cert.pin;
+    showVpnPin('Huella: ' + cert.pin + ' · Emitido a ' + (cert.subject || '—') + ' por ' + (cert.issuer || '—') + (cert.validTo ? ' · vence ' + cert.validTo : '') + '. Comprueba que corresponde al firewall de la empresa.');
+  } catch (error) { vpnPin = ''; showVpnPin(cleanError(error)); }
+  finally { setVpnFormBusy(false); }
+};
+$('vpn-form').onsubmit = async event => {
+  event.preventDefault();
+  setVpnFormBusy(true); $('vpn-config-state').classList.remove('is-error');
+  $('vpn-config-state').textContent = 'Aplicando en FortiClient… acepta el permiso de administrador de Windows.';
+  try {
+    const info = await api.saveVpnConfig(vpnFormInput());
+    renderVpn(info); fillVpnForm();
+    // Guardado y aplicado: se cierra la tuerca y el panel queda listo para «Conectar VPN».
+    if (info.applied) { vpnDialog.close(); status('Conexión «' + info.config.name + '» guardada y aplicada en FortiClient.'); $('vpn-connect').focus(); return; }
+    $('vpn-config-state').textContent = info.applied ? 'Listo: la conexión «' + info.config.name + '» quedó en FortiClient. Los usuarios ya pueden pulsar «Conectar VPN».' : info.forti.installed ? 'Guardado, pero FortiClient aún no muestra la conexión.' : 'Guardado. Se aplicará en FortiClient cuando esté instalado.';
+  } catch (error) { $('vpn-config-state').textContent = cleanError(error); $('vpn-config-state').classList.add('is-error'); }
+  finally { setVpnFormBusy(false); }
+};
+$('vpn-forget').onclick = async () => {
+  try { renderVpn(await api.forgetVpnCredentials()); fillVpnForm(); status('Usuario y contraseña de la VPN borrados de este equipo.'); } catch (error) { status(cleanError(error)); }
+};
+$('vpn-dialog-close').onclick = () => vpnDialog.close();
+vpnDialog.addEventListener('close', () => { if (!$('vpn').hidden) $('vpn-settings').focus(); });
+vpnDialog.addEventListener('click', event => { if (event.target === vpnDialog) vpnDialog.close(); });
 // Clima (menú Configuración): clave de OpenWeather y consultas usadas. La clave solo se envía
 // al proceso principal, que la cifra; nunca vuelve a esta ventana.
 const weatherDialog = $('weather-dialog');
@@ -797,6 +1108,75 @@ function openHelp() {
   $('help-dialog-close').focus();
 }
 $('picker-help').onclick = openHelp;
+// ---- Barra superior: menú hamburguesa, ayuda (?) y tuerca de la sección actual ----
+// Copia del avatar elegido (sin ids repetidos) para el título de la ventana y la carga de la VPN.
+function avatarCopy() {
+  const orb = document.querySelector('#home .lava-orb')?.cloneNode(true);
+  if (!orb) return null;
+  const ids = [...orb.querySelectorAll('[id]')].map(element => element.id), suffix = '-c' + (++avatarCopies);
+  for (const element of orb.querySelectorAll('[id]')) element.id += suffix;
+  for (const element of orb.querySelectorAll('*')) for (const attr of [...element.attributes]) {
+    if (!/url\(#|^#/.test(attr.value)) continue;
+    attr.value = attr.value.replace(/url\(#([\w-]+)\)/g, (all, id) => ids.includes(id) ? 'url(#' + id + suffix + ')' : all).replace(/^#([\w-]+)$/, (all, id) => ids.includes(id) ? '#' + id + suffix : all);
+  }
+  for (const element of orb.querySelectorAll('button, .avatar-edit')) element.remove();
+  orb.setAttribute('aria-hidden', 'true');
+  return orb;
+}
+{ const orb = avatarCopy(); if (orb) { $('title-avatar').append(orb); LumaAvatar.apply(); } }
+const navDrawer = $('nav-drawer');
+function openNav() {
+  navDrawer.hidden = false; $('nav-backdrop').hidden = false;
+  $('nav-toggle').setAttribute('aria-expanded', 'true');
+  $('nav-theme-label').textContent = $('home-theme').querySelector('h2')?.textContent || 'Tema';
+  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : item.dataset.go === 'home-vpn' && currentPage === 'vpn');
+  requestAnimationFrame(() => navDrawer.classList.add('is-open'));
+  navDrawer.querySelector('.nav-item').focus();
+}
+function closeNav(returnFocus = false) {
+  const navDrawer = $('nav-drawer');
+  if (navDrawer.hidden) return;
+  navDrawer.classList.remove('is-open'); $('nav-backdrop').hidden = true;
+  $('nav-toggle').setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!navDrawer.classList.contains('is-open')) navDrawer.hidden = true; }, 220);
+  if (returnFocus) $('nav-toggle').focus();
+}
+$('nav-toggle').onclick = () => (navDrawer.hidden ? openNav() : closeNav());
+$('nav-backdrop').onclick = () => closeNav();
+navDrawer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeNav(true); } });
+for (const item of navDrawer.querySelectorAll('[data-go]')) item.onclick = () => {
+  const target = item.dataset.go; closeNav();
+  if (busy) return;
+  if (target === 'home') void initialize();
+  else if (!$(target).disabled) $(target).click();
+};
+// Tuerca: configuración de la sección actual (VPN → conexión VPN; selector → conexión; resto → conexión).
+$('page-settings').onclick = () => {
+  if (currentPage === 'vpn') $('vpn-settings').click();
+  else if (currentPage === 'picker') openConnectionDialog();
+  else if (!busy) openSettings();
+};
+// ? : ayuda de la sección actual.
+const pageHelp = $('page-help-dialog');
+function helpParagraph(text, className = '') { const p = document.createElement('p'); p.textContent = text; if (className) p.className = className; return p; }
+$('page-help').onclick = () => {
+  if (currentPage === 'picker') { openHelp(); return; }
+  const body = $('page-help-body'); body.replaceChildren();
+  if (currentPage === 'vpn') {
+    $('page-help-eyebrow').textContent = 'AYUDA · VPN'; $('page-help-title').textContent = 'Conexión VPN';
+    body.append(helpParagraph('LumaCast conecta en segundo plano con FortiClient de Fortinet. Tú solo ves el avance.'),
+      helpParagraph('La primera vez te pide tu usuario y contraseña de la VPN y los guarda cifrados en este equipo. También puedes conectar y desconectar desde la burbuja VPN de la barra flotante.'),
+      helpParagraph(vpnInfo?.forti?.installed ? (vpnInfo.forti.name || 'FortiClient VPN') + ' ' + (vpnInfo.forti.version || '') : 'FortiClient VPN no está instalado', 'help-meta'));
+  } else {
+    $('page-help-eyebrow').textContent = 'AYUDA'; $('page-help-title').textContent = 'LumaCast';
+    body.append(helpParagraph('Elige una herramienta para comenzar: transmitir tu pantalla al receptor, conectar la VPN de la empresa, cambiar el tema o buscar actualizaciones.'),
+      helpParagraph('El menú ☰ de arriba a la izquierda tiene las mismas herramientas en cualquier sección.'),
+      helpParagraph(configuration?.version ? 'LumaCast ' + configuration.version : '', 'help-meta'));
+  }
+  pageHelp.showModal(); $('page-help-close').focus();
+};
+$('page-help-close').onclick = () => pageHelp.close();
+pageHelp.addEventListener('click', event => { if (event.target === pageHelp) pageHelp.close(); });
 $('help-dialog-close').onclick = () => helpDialog.close();
 helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-help').focus(); });
 helpDialog.addEventListener('click', event => { if (event.target === helpDialog) helpDialog.close(); });

@@ -4,7 +4,7 @@ const Module = require('node:module');
 // floating-widget.js requiere electron; para probar la posición basta un sustituto mínimo.
 const original = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original.call(this, request, ...rest); };
-const { pixelStep, alignToPixels, DOCK_TOP, widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
+const { pixelStep, alignToPixels, DOCK_TOP, widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, FLOAT_PAD, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
 Module._load = original;
 const { networkRate, describeWeather } = require('../src/widget-services');
 
@@ -35,11 +35,18 @@ test('códigos de clima de Open-Meteo', () => {
 
 test('posición elegida: se mantiene dentro de la pantalla y abre hacia abajo cerca del borde superior', () => {
   const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
-  assert.deepEqual(widgetBounds(display, false, { x: 5000, y: -50 }), { x: 1920 - BAR_WIDTH, y: 0, width: BAR_WIDTH, height: BAR_HEIGHT, flip: false });
+  // Fuera de la barra de tareas y cerrada: solo el círculo del avatar, dentro de la pantalla.
+  const orb = widgetBounds(display, false, { x: 5000, y: -50 });
+  assert.equal(orb.floating, true); assert.equal(orb.width, ORB_SIZE); assert.equal(orb.height, ORB_SIZE);
+  assert.equal(orb.x, 1920 - ORB_SIZE); assert.equal(orb.y, 0);
+  const free = widgetBounds(display, false, { x: 400, y: 600 });
+  assert.equal(free.x + ORB_SIZE / 2, 400 + AVATAR_X, 'El círculo queda donde estaba el avatar');
+  assert.equal(free.y + ORB_SIZE / 2, 600 + BAR_HEIGHT / 2);
+  assert.equal(widgetBounds(display).floating, undefined, 'Sobre la barra de tareas se ve la barra completa');
   const top = widgetBounds(display, true, { x: 400, y: 30 });
-  assert.equal(top.flip, true); assert.equal(top.y, 30, 'La barra queda arriba y las burbujas debajo');
+  assert.equal(top.flip, true); assert.equal(top.y, 30 - FLOAT_PAD, 'La barra queda arriba y las burbujas debajo (con margen para el resplandor)');
   const middle = widgetBounds(display, true, { x: 400, y: 600 });
-  assert.equal(middle.flip, false); assert.equal(middle.y + middle.height, 600 + BAR_HEIGHT);
+  assert.equal(middle.flip, false); assert.equal(middle.y + middle.height, 600 + BAR_HEIGHT + FLOAT_PAD);
 });
 
 test('junto al borde superior la barra se fija como menú horizontal', () => {
@@ -113,5 +120,5 @@ test('Barra: posiciones finales sobre la rejilla de píxeles del escalado de Win
   const right = alignToPixels({ x: 1215, y: 0, width: 320, height: 40 }, display);
   assert.ok(right.x + 320 <= 1536 && right.x % 4 === 0, JSON.stringify(right));
   // Toda medida * 1,25 da píxeles enteros: la ventana no cambia de tamaño al moverla.
-  for (const size of [320, 40, 232, 840, 500, 48, 52]) assert.equal((size * 1.25) % 1, 0, String(size));
+  for (const size of [320, 40, 232, 840, 500, 48, 60]) assert.equal((size * 1.25) % 1, 0, String(size));
 });

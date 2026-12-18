@@ -1,0 +1,31 @@
+OpenConnect para LumaCast (herramienta VPN)
+============================================
+
+Estos archivos son la compilación para Windows x64 de OpenConnect publicada por su autor,
+David Woodhouse, en Fedora COPR (proyecto dwmw2/openconnect, paquete
+mingw64-openconnect-installer 9.21.git.25.70d1e79-0.fc43), sin modificaciones.
+
+LumaCast los usa sin cambios como programa aparte (openconnect.exe), a través de su
+servicio «LumaCast VPN». Se pueden reemplazar por otra compilación compatible.
+
+Componentes y licencias
+- OpenConnect (openconnect.exe, libopenconnect-5.dll): GNU LGPL 2.1 (LGPL-2.1.txt).
+  Código fuente: https://gitlab.com/openconnect/openconnect (commit 70d1e79)
+  y el paquete fuente mingw-openconnect-9.21.git.25.70d1e79-0.fc43.src.rpm en
+  https://copr.fedorainfracloud.org/coprs/dwmw2/openconnect/
+- vpnc-script-win.js: GNU LGPL 2.1, parte de OpenConnect.
+- GnuTLS (libgnutls-30.dll): GNU LGPL 2.1 o posterior. https://gnutls.org
+- Nettle y Hogweed (libnettle-8.dll, libhogweed-6.dll): GNU LGPL 3 o GPL 2. https://www.lysator.liu.se/~nisse/nettle/
+- GMP (libgmp-10.dll): GNU LGPL 3 o GPL 2. https://gmplib.org
+- libtasn1 (libtasn1-6.dll): GNU LGPL 2.1 o posterior. https://www.gnu.org/software/libtasn1/
+- libxml2 (libxml2-2.dll): licencia MIT. https://gitlab.gnome.org/GNOME/libxml2
+- zlib (zlib1.dll): licencia zlib. https://zlib.net
+- LZ4 (liblz4.dll): licencia BSD de 2 cláusulas. https://github.com/lz4/lz4
+- libiconv y gettext (iconv.dll, libintl-8.dll): GNU LGPL. https://www.gnu.org/software/libiconv/
+- stoken (libstoken-1.dll): GNU LGPL 2.1 o posterior. https://github.com/stoken-dev/stoken
+- Tiempo de ejecución de MinGW-w64 (libgcc_s_seh-1.dll, libwinpthread-1.dll): GPL con excepción
+  de biblioteca de ejecución de GCC / licencia MIT y BSD. https://www.mingw-w64.org
+- Wintun (wintun.dll): binarios precompilados y firmados de WireGuard LLC, redistribuibles según
+  su licencia. https://www.wintun.net
+
+Los textos completos de cada licencia están en los sitios indicados.

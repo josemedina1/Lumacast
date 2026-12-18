@@ -1,3 +1,6 @@
+// VPN de la vista web: FortiClient VPN 7.4.7 (con licencia) simulado. La contraseña «mala» falla.
+let vpnConfig = { name: 'Empresa', server: '', port: 443, pin: '', configured: false }, vpnApplied = false, vpnConnected = false, vpnSince = '', vpnUser = '', vpnMethod = '', vpnServiceInstalled = false;
+const mockVpn = () => ({ forti: { installed: true, name: 'FortiClient VPN', version: '7.4.3.6002', cli: false, profiles: vpnApplied ? [vpnConfig.name] : [], tunnels: [], adapter: 'Ethernet 3' }, config: vpnConfig, applied: vpnApplied && vpnConfig.configured, connection: { connected: vpnConnected, ip: vpnConnected ? '10.212.134.100' : '', since: vpnSince, via: vpnConnected ? (vpnMethod === 'openconnect' ? 'openconnect' : 'forticlient') : '' }, service: { installed: vpnServiceInstalled, running: vpnServiceInstalled, version: vpnServiceInstalled ? '1.0.0' : '', available: vpnServiceInstalled, configured: vpnServiceInstalled && vpnConfig.configured }, savedUser: vpnUser, busy: null, method: vpnConnected ? vpnMethod : '' });
 // API simulada de LumaCast para la vista web (solo diseño). Reemplaza a window.tsg de Electron.
 let weatherKey = false;
 const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ? 3 : 0, budget: 300, refreshMinutes: 10 }, last: { ok: true, provider: weatherKey ? 'OpenWeather' : 'Open-Meteo', temperature: 21, text: 'Cielo claro', city: 'Providencia' }, error: '' });
@@ -59,6 +62,26 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
     saveWeatherKey: async key => { if (!/^[A-Za-z0-9]{16,64}$/.test(key)) throw new Error('La clave de OpenWeather no tiene un formato válido (32 letras y números).'); weatherKey = true; return weatherInfo(); },
     clearWeatherKey: async () => { weatherKey = false; return weatherInfo(); },
     openWeatherSite: async () => {},
+    vpnStatus: async () => mockVpn(),
+    readVpnCertificate: async input => ({ pin: 'pin-sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', subject: 'FGT-EJEMPLO', issuer: 'fortinet-subca', validTo: 'Jan 1 00:00:00 2056 GMT', server: input.server, port: +input.port || 443 }),
+    saveVpnConfig: async config => { vpnConfig = { name: config.name || 'Empresa', server: config.server, port: +config.port || 443, pin: config.pin, configured: true }; vpnApplied = true; return mockVpn(); },
+    installVpnService: async () => { await new Promise(resolve => setTimeout(resolve, 1200)); vpnServiceInstalled = true; return mockVpn(); },
+    connectVpn: async (method, credentials) => {
+      if (!credentials && !vpnUser) return { needsCredentials: true, method, message: '', ...mockVpn() };
+      vpnMethod = method;
+      // Pasos como los de la conexión real, para ver la pantalla de carga avanzar.
+      const steps = ['Revisando el certificado del firewall…', 'Preparando FortiClient…', 'Abriendo FortiClient en segundo plano…', 'Escribiendo tus credenciales…', 'Conectando con FortiClient…', 'Aceptando el certificado del firewall…'];
+      for (const step of steps) { emit({ type: 'vpn-state', state: { ...mockVpn(), busy: { method, step, kind: 'connect' } } }); await new Promise(resolve => setTimeout(resolve, window.__vpnStepMs || 900)); }
+      if (credentials?.password === 'mala') return { needsCredentials: true, message: 'Usuario o contraseña incorrectos.', ...mockVpn() };
+      if (credentials?.remember !== false && credentials) vpnUser = credentials.username;
+      vpnConnected = true; vpnSince = new Date().toISOString(); return mockVpn();
+    },
+    disconnectVpn: async () => {
+      for (const step of ['Cerrando la conexión VPN…', 'Desconectando con FortiClient…']) { emit({ type: 'vpn-state', state: { ...mockVpn(), busy: { method: 'auto', step, kind: 'disconnect' } } }); await new Promise(resolve => setTimeout(resolve, window.__vpnStepMs || 900)); } vpnConnected = false; vpnSince = ''; return mockVpn(); },
+    vpnTraffic: async () => (vpnConnected ? { received: 734003, sent: 6512 } : null),
+    forgetVpnCredentials: async () => { vpnUser = ''; return mockVpn(); },
+    openFortiClient: async () => true,
+    fortiClient: async mode => ({ result: { ok: true, latest: '7.4.3.6002', upToDate: mode === 'update' }, ...mockVpn() }),
     fullscreen: async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); return !!document.fullscreenElement; },
     windowAction: async action => { if (action === 'close') { alert('Vista web: en la app de escritorio esto cierra la ventana.'); return null; } return { expanded: false }; },
     onWindowState: () => {},

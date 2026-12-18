@@ -64,6 +64,10 @@ jobs:
         if: steps.version.outputs.existe == 'false'
         run: npm test
 
+      - name: Compilar servicio VPN (OpenConnect)
+        if: steps.version.outputs.existe == 'false'
+        run: node scripts/build-vpn-service.cjs --force
+
       - name: Generar instalador
         if: steps.version.outputs.existe == 'false'
         shell: bash

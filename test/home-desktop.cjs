@@ -18,34 +18,34 @@ const root = path.resolve(__dirname, '..');
 
     // Mascota: pingüino asistente con lava en movimiento dentro, visor con ojos cian, pico, aletas y audífonos.
     const lava = await page.evaluate(() => ({
-      blobs: document.querySelectorAll('.lava-black .blob').length,
-      filter: document.querySelector('.lava-black').getAttribute('filter'),
+      blobs: document.querySelectorAll('#home .lava-black .blob').length,
+      filter: document.querySelector('#home .lava-black').getAttribute('filter'),
       running: document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.lava-penguin')).length,
-      eyes: getComputedStyle(document.querySelector('.penguin-eyes')).stroke,
-      orb: getComputedStyle(document.querySelector('.lava-orb')).borderRadius,
-      white: getComputedStyle(document.querySelector('.lava-orb')).backgroundImage.includes('255, 255, 255')
+      eyes: getComputedStyle(document.querySelector('#home .penguin-eyes')).stroke,
+      orb: getComputedStyle(document.querySelector('#home .lava-orb')).borderRadius,
+      white: getComputedStyle(document.querySelector('#home .lava-orb')).backgroundImage.includes('255, 255, 255')
     }));
     assert.ok(lava.blobs >= 8, 'Manchas de lava');
-    assert.equal(await page.locator('.mascot .beak').count(), 1, 'Pico');
-    assert.equal(await page.locator('.mascot .visor').count(), 1, 'Visor');
-    assert.equal(await page.locator('.mascot .headset .mic-glow').count(), 1, 'Audífonos con micrófono');
+    assert.equal(await page.locator('#home .mascot .beak').count(), 1, 'Pico');
+    assert.equal(await page.locator('#home .mascot .visor').count(), 1, 'Visor');
+    assert.equal(await page.locator('#home .mascot .headset .mic-glow').count(), 1, 'Audífonos con micrófono');
     assert.equal(lava.eyes, 'rgb(63, 224, 255)', 'Ojos cian');
-    assert.equal(await page.locator('.mascot .flipper').count(), 2, 'Dos aletas');
-    assert.equal(await page.locator('.penguin-eyes .eye-left, .penguin-eyes .eye-right').count(), 2, 'Dos ojos');
+    assert.equal(await page.locator('#home .mascot .flipper').count(), 2, 'Dos aletas');
+    assert.equal(await page.locator('#home .penguin-eyes .eye-left, #home .penguin-eyes .eye-right').count(), 2, 'Dos ojos');
     assert.equal(lava.filter, 'url(#lava-goo)');
     assert.ok(lava.running >= 12, 'Animaciones en curso: ' + lava.running);
     assert.equal(lava.orb, '50%');
-    const orbBg = theme => page.evaluate(th => { document.documentElement.dataset.theme = th; return getComputedStyle(document.querySelector('.lava-orb')).backgroundImage; }, theme);
+    const orbBg = theme => page.evaluate(th => { document.documentElement.dataset.theme = th; return getComputedStyle(document.querySelector('#home .lava-orb')).backgroundImage; }, theme);
     const darkBg = await orbBg('dark'), lightBg = await orbBg('light');
     assert.ok(darkBg.includes('rgb(13, 20, 38)'), 'Círculo oscuro en tema oscuro: ' + darkBg);
     assert.ok(lightBg.includes('rgb(255, 255, 255)'), 'Círculo claro en tema claro: ' + lightBg);
     await orbBg('dark');
-    const before = await page.evaluate(() => document.querySelector('.lava-black .drop-1').getBoundingClientRect().y);
+    const before = await page.evaluate(() => document.querySelector('#home .lava-black .drop-1').getBoundingClientRect().y);
     await page.waitForTimeout(900);
-    assert.notEqual(await page.evaluate(() => document.querySelector('.lava-black .drop-1').getBoundingClientRect().y), before, 'La lava se mueve');
+    assert.notEqual(await page.evaluate(() => document.querySelector('#home .lava-black .drop-1').getBoundingClientRect().y), before, 'La lava se mueve');
 
     // Editor de avatar: el lápiz del círculo abre el panel; personaje y color por personaje.
-    const orbData = () => page.evaluate(() => { const o = document.querySelector('.lava-orb'); return { avatar: o.dataset.avatar, color: o.dataset.color }; });
+    const orbData = () => page.evaluate(() => { const o = document.querySelector('#home .lava-orb'); return { avatar: o.dataset.avatar, color: o.dataset.color }; });
     const visible = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).display !== 'none', selector);
     const bodyStop = selector => page.evaluate(s => getComputedStyle(document.querySelector(s)).stopColor, selector);
     assert.deepEqual(await orbData(), { avatar: 'penguin', color: 'lava' }, 'Pingüino lava por defecto');
@@ -54,13 +54,13 @@ const root = path.resolve(__dirname, '..');
     const pencil = () => page.evaluate(() => Number(getComputedStyle(document.getElementById('avatar-edit')).opacity));
     await page.mouse.move(5, 5); await page.waitForTimeout(350);
     assert.equal(await pencil(), 0, 'Lápiz oculto sin hover');
-    await page.hover('.lava-orb'); await page.waitForTimeout(350);
+    await page.hover('#home .lava-orb'); await page.waitForTimeout(350);
     assert.equal(await pencil(), 1, 'Lápiz visible al pasar el mouse');
     await page.click('#avatar-edit');
     await page.waitForSelector('#avatar-editor:not([hidden])');
     assert.equal(await page.getAttribute('#avatar-edit', 'aria-expanded'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.character), 'penguin', 'Foco en el personaje elegido');
-    assert.equal(await page.locator('#avatar-editor [data-character]').count(), 3, 'Pingüino, Brote y Ónix');
+    assert.equal(await page.locator('#avatar-editor [data-character]').count(), 4, 'Pingüino, Brote, Ónix y Nexo');
     assert.equal(await page.locator('#avatar-editor [data-color-choice]').count(), 6, 'Seis colores');
     const lavaStop = await bodyStop('#m-body .s-am');
     await page.click('[data-color-choice=ocean]');
@@ -71,17 +71,31 @@ const root = path.resolve(__dirname, '..');
     assert.deepEqual(await orbData(), { avatar: 'robot', color: 'forest' }, 'Brote verde por defecto');
     assert.equal(await visible('.avatar-robot'), true); assert.equal(await visible('.lava-penguin'), false);
     assert.ok(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.avatar-robot')).length) >= 5, 'Brote animado');
-    assert.equal(await page.locator('.avatar-robot .sprout .leaf').count(), 2, 'Brote con dos hojas');
+    assert.equal(await page.locator('#home .avatar-robot .sprout .leaf').count(), 2, 'Brote con dos hojas');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.character), 'onyx', 'Flechas entre personajes');
     // Ónix: pingüino de lava negra, ejecutivo (visor, auricular, cuello con corbata), azul por defecto.
     assert.deepEqual(await orbData(), { avatar: 'onyx', color: 'ocean' }, 'Ónix con acento azul por defecto');
     assert.equal(await visible('.avatar-onyx'), true); assert.equal(await visible('.avatar-robot'), false); assert.equal(await visible('.lava-penguin'), false);
-    assert.ok(await page.locator('.avatar-onyx .o-lava .lv').count() >= 6, 'Lava negra dentro');
-    assert.equal(await page.locator('.avatar-onyx .o-earpiece').count(), 1, 'Auricular');
-    assert.equal(await page.locator('.avatar-onyx .o-tie').count(), 1, 'Corbata');
+    assert.ok(await page.locator('#home .avatar-onyx .o-lava .lv').count() >= 6, 'Lava negra dentro');
+    assert.equal(await page.locator('#home .avatar-onyx .o-earpiece').count(), 1, 'Auricular');
+    assert.equal(await page.locator('#home .avatar-onyx .o-tie').count(), 1, 'Corbata');
     assert.ok(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.avatar-onyx')).length) >= 6, 'Ónix animado');
-    await page.locator('.lava-orb').screenshot({ path: path.join(root, 'artifacts', 'avatar-onix.png') });
+    await page.locator('#home .lava-orb').screenshot({ path: path.join(root, 'artifacts', 'avatar-onix.png') });
+    // Nexo: inteligencia artificial para empresas (esfera dorada con órbitas y visor).
+    await page.click('[data-character=nexo]');
+    assert.deepEqual(await orbData(), { avatar: 'nexo', color: 'sun' }, 'Nexo dorado por defecto');
+    assert.equal(await visible('.avatar-nexo'), true); assert.equal(await visible('.avatar-onyx'), false);
+    assert.equal(await page.locator('#home .avatar-nexo .n-orbit').count(), 3, 'Tres órbitas');
+    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.avatar-nexo')).length) >= 8, 'Nexo animado');
+    // Los ojos siguen al mouse.
+    const orbBox = await page.locator('#home .lava-orb').boundingBox();
+    await page.mouse.move(orbBox.x + orbBox.width / 2 + 400, orbBox.y + orbBox.height / 2);
+    await page.waitForTimeout(150);
+    assert.ok(parseFloat(await page.evaluate(() => document.querySelector('#home .lava-orb').style.getPropertyValue('--look-x'))) > 0.5, 'Mira hacia el mouse');
+    await page.waitForTimeout(400);
+    await page.locator('#home .lava-orb').screenshot({ path: path.join(root, 'artifacts', 'avatar-nexo.png') });
+    await page.click('[data-character=onyx]');
     await page.keyboard.press('ArrowLeft');
     await page.click('[data-color-choice=sun]');
     assert.deepEqual(await orbData(), { avatar: 'robot', color: 'sun' });
@@ -102,7 +116,7 @@ const root = path.resolve(__dirname, '..');
 
     // Herramientas: Transmitir pantalla primero y destacada.
     const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-connection', 'home-theme', 'home-update', 'home-widget']);
+    assert.deepEqual(tools, ['choose-send', 'home-connection', 'home-vpn', 'home-theme', 'home-update', 'home-widget']);
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
     // Tema desde el acceso directo.

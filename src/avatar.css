@@ -9,4 +9,4 @@
 .s-a1{stop-color:var(--a1)}.s-a2{stop-color:var(--a2)}.s-a3{stop-color:var(--a3)}.s-am{stop-color:var(--am)}.s-a4{stop-color:var(--a4)}.s-a5{stop-color:var(--a5)}
 .st-a1{stroke:var(--a1)}.st-a2{stroke:var(--a2)}.st-rim{stroke:var(--rim)}
 /* Muestra solo el personaje elegido */
-[data-avatar]:not([data-avatar=penguin]) .is-penguin,[data-avatar]:not([data-avatar=robot]) .is-robot,[data-avatar]:not([data-avatar=onyx]) .is-onyx{display:none}
+[data-avatar]:not([data-avatar=penguin]) .is-penguin,[data-avatar]:not([data-avatar=robot]) .is-robot,[data-avatar]:not([data-avatar=onyx]) .is-onyx,[data-avatar]:not([data-avatar=nexo]) .is-nexo{display:none}

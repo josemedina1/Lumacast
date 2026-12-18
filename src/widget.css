@@ -48,7 +48,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 
 /* ---- Burbujas emergentes ---- */
 .bubbles{position:absolute;inset:0 0 40px 0;pointer-events:none}
-.open .bubbles{pointer-events:auto}
+.bloom .bubbles{pointer-events:auto}
 /* Atribución de OpenWeather: aparece con las herramientas, justo sobre la barra. */
 .weather-credit{position:absolute;right:10px;bottom:4px;padding:2px 8px;border:0;border-radius:999px;background:#0c1118cc;color:#e8eef6;font:500 10px/1.5 "Segoe UI",system-ui,sans-serif;text-decoration:underline;text-underline-offset:2px;cursor:pointer;opacity:0;transition:opacity .2s ease}
 .weather-credit b{color:#5bb2ff}
@@ -58,9 +58,21 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 :root[data-theme=light] .weather-credit{background:#ffffffe6;color:#1b2a3a}
 :root[data-theme=light] .weather-credit b{color:#0a6fd6}
 .bubble{position:absolute;left:var(--x);bottom:var(--b);width:44px;height:44px;margin-left:-22px;display:block;opacity:0;
-  transform:translate(calc(160px - var(--x)),calc(var(--b) - 6px)) scale(.15);
-  transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .18s ease;transition-delay:0ms}
-.open .bubble{opacity:1;transform:none;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .22s ease;transition-delay:var(--d)}
+  transform:translate(calc(160px - var(--x)),calc(var(--b) - 6px)) scale(.15) rotate(var(--r,0deg));
+  transition:transform .24s cubic-bezier(.5,0,.75,0),opacity .2s ease;transition-delay:var(--c,0ms)}
+.bloom .bubble{opacity:1;transform:none;transition:transform .56s cubic-bezier(.34,1.56,.64,1),opacity .2s ease;transition-delay:var(--d)}
+/* Etiquetas: aparecen cuando su burbuja ya llegó. */
+.bubble-label{opacity:0;translate:0 3px;transition:opacity .16s ease,translate .16s ease}
+/* Etiquetas: solo al pasar el mouse (o con el teclado) sobre la burbuja. */
+.bloom .bubble:hover .bubble-label,.bloom .bubble:focus-visible .bubble-label{opacity:1;translate:0 0;transition:opacity .18s ease,translate .18s ease}
+.bubble-label{pointer-events:none;z-index:2}
+/* Destello que sale del avatar al abrir. */
+.bubbles::before{content:"";position:absolute;left:139px;bottom:-21px;width:42px;height:42px;border-radius:50%;border:2px solid #5cc2ff;opacity:0;pointer-events:none}
+.bloom .bubbles::before{animation:bloom-ring .6s cubic-bezier(.2,.7,.3,1)}
+.flip .bubbles::before{bottom:auto;top:-21px}
+@keyframes bloom-ring{0%{opacity:.7;transform:scale(.8)}100%{opacity:0;transform:scale(2.6)}}
+/* Al cambiar el tamaño de la ventana, el contenido queda invisible un instante (sin saltos). */
+.stage.swapping,.stage.swapping *{opacity:0!important;transition:none!important;animation:none!important}
 .bubble-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:var(--bubble);border:1px solid var(--bubble-edge);box-shadow:0 6px 18px #00000059,inset 0 1px 0 #ffffff14;color:var(--text);transition:transform .2s cubic-bezier(.34,1.56,.64,1),background-color .2s,color .2s,box-shadow .2s}
 .bubble-face svg{width:19px;height:19px}
 .bubble:hover .bubble-face,.bubble:focus-visible .bubble-face{transform:scale(1.1) translateY(-2px);color:var(--accent);box-shadow:0 10px 22px #00000066,0 0 0 3px #5cc2ff33}
@@ -81,9 +93,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #tool-update.has-update .bubble-face::after{content:"";position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 2px var(--bubble);animation:dot-pulse 2s ease-out infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pop{0%{transform:rotate(-90deg) scale(.4)}100%{transform:none}}
-@media(prefers-reduced-motion:reduce){.bubble,.open .bubble{transition:opacity .15s ease;transform:none}[data-icon=sun] .w-sun{animation:none}#tool-theme.spin .bubble-face svg{animation:none}}
+@media(prefers-reduced-motion:reduce){.bubble,.bloom .bubble{transition:opacity .15s ease;transform:none}.bloom .bubbles::before{animation:none}[data-icon=sun] .w-sun{animation:none}#tool-theme.spin .bubble-face svg{animation:none}}
 /* Posición de cada burbuja en el arco: --x centro horizontal, --b altura, --d retraso */
-#tool-cast{--x:44px;--b:50px;--d:60ms}#tool-switch{--x:106px;--b:88px;--d:30ms}#tool-menu{--x:160px;--b:106px;--d:0ms}#tool-theme{--x:214px;--b:88px;--d:30ms}#tool-update{--x:276px;--b:50px;--d:60ms}
+/* Orden del abanico: de izquierda a derecha al abrir (--d) y al revés al cerrar (--c). */
+#tool-cast{--x:44px;--b:50px;--d:0ms;--c:160ms;--r:-50deg}#tool-vpn{--x:106px;--b:88px;--d:70ms;--c:120ms;--r:-25deg}#tool-menu{--x:160px;--b:106px;--d:140ms;--c:80ms;--r:0deg}#tool-theme{--x:214px;--b:88px;--d:210ms;--c:40ms;--r:25deg}#tool-update{--x:276px;--b:50px;--d:280ms;--c:0ms;--r:50deg}
 /* Arrastre */
 .bar{cursor:pointer;touch-action:none}
 .dragging .bar{cursor:grabbing;transform:scale(1.02);box-shadow:0 10px 28px #00000073}
@@ -91,7 +104,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .flip .bar{top:0;bottom:auto}
 .flip .bubbles{inset:40px 0 0 0}
 .flip .bubble{bottom:auto;top:var(--b);transform:translate(calc(160px - var(--x)),calc(6px - var(--b))) scale(.15)}
-.flip.open .bubble{transform:none}
+.flip.bloom .bubble{transform:none}
 .flip .bubble-label{bottom:auto;top:calc(100% + 5px)}
 /* Burbuja de actualización: etiqueta en dos líneas alineada al borde derecho */
 #tool-update .bubble-label{left:auto;right:-8px;transform:none;white-space:normal;width:max-content;max-width:80px;text-align:center;line-height:1.15;border-radius:9px;padding:3px 7px}
@@ -104,7 +117,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .peng .wl{transform-box:fill-box;transform-origin:center;animation:wl-a 5s ease-in-out infinite}
 .peng .wl-2{animation-name:wl-b;animation-duration:6.5s}.peng .wl-3{animation-name:wl-c;animation-duration:4.4s}
 .peng .eyes-excited{display:none}
-.peng .eyes-happy{transform-box:fill-box;transform-origin:50% 100%;animation:wp-blink 5.5s ease-in-out infinite}
+.peng .eyes-happy{transform-box:fill-box;transform-origin:50% 60%}
+/* Mirada y parpadeo: los ojos siguen al cursor (--look-x/--look-y entre -1 y 1) y se cierran un instante */
+.peng .eyes{translate:calc(var(--look-x,0) * 2.4px) calc(var(--look-y,0) * 1.6px);transition:translate .14s ease-out,scale .08s ease-in;transform-box:fill-box;transform-origin:50% 60%}
+.logo.blink .peng .eyes{scale:1 .12}
 .peng .pf-l{transform-box:fill-box;transform-origin:90% 10%}.peng .pf-r{transform-box:fill-box;transform-origin:10% 10%}
 .peng .peng-mic{animation:wp-glow 2.6s ease-in-out infinite}
 .bar:hover .peng .pf-l{animation:wp-flap-l .6s ease-in-out 2}.bar:hover .peng .pf-r{animation:wp-flap-r .6s ease-in-out 2}
@@ -152,7 +168,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .docked #tool-update.has-update .bubble-face::after{top:-3px;right:-3px;width:9px;height:9px}
 /* Entrada: las herramientas aparecen una tras otra */
 .dock-in .bubble,.dock-in .dock-end{animation:dock-pop .45s cubic-bezier(.34,1.56,.64,1) both}
-.dock-in #tool-cast{animation-delay:40ms}.dock-in #tool-switch{animation-delay:80ms}.dock-in #tool-menu{animation-delay:120ms}.dock-in #tool-theme{animation-delay:160ms}.dock-in #tool-update{animation-delay:200ms}.dock-in .dock-end{animation-delay:250ms}
+.dock-in #tool-cast{animation-delay:40ms}.dock-in #tool-vpn{animation-delay:80ms}.dock-in #tool-menu{animation-delay:120ms}.dock-in #tool-theme{animation-delay:160ms}.dock-in #tool-update{animation-delay:200ms}.dock-in .dock-end{animation-delay:250ms}
 @keyframes dock-pop{from{opacity:0;transform:translateX(-14px) scale(.85)}to{opacity:1;transform:none}}
 /* Cuadro final: puntos y Editar */
 .docked .dock-end{display:flex;align-items:center;gap:2px;flex:none;padding:3px;border-radius:10px;border:1px solid var(--edge);background:#ffffff08}
@@ -165,7 +181,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 @keyframes nudge{30%{transform:translateX(3px)}60%{transform:translateX(-2px)}}
 /* Modo Editar: las herramientas tiemblan y aparece el espacio para añadir más */
 .editing .bubble:not(.bubble-add) .bubble-face{animation:jiggle .32s ease-in-out infinite alternate}
-.editing #tool-switch .bubble-face{animation-delay:-.1s}.editing #tool-theme .bubble-face{animation-delay:-.2s}
+.editing #tool-vpn .bubble-face{animation-delay:-.1s}.editing #tool-theme .bubble-face{animation-delay:-.2s}
 .docked.editing .bubble-add{display:flex;cursor:default}
 .docked .bubble-add .bubble-face{border:1.5px dashed var(--muted);background:none;color:var(--muted)}
 .docked .bubble-add .bubble-label{color:var(--muted)}
@@ -260,3 +276,77 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .stage:not(.docked) .bar-dot{left:calc(50% + 8px);top:1px}
 .dock-hint{inset:4px 8px}
 @media(prefers-reduced-motion:reduce){.bar .net .line1::before{animation:none}}
+
+/* ---- Modo flotante: fuera de la barra de tareas solo se ve el avatar en su círculo ----
+   Cerrado, la ventana es el círculo; al hacer clic se despliegan las burbujas alrededor de él. */
+.stage.floating:not(.open):not(.dragging){display:grid;place-items:center;position:absolute;inset:0;width:auto;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.stage.floating .bar>:not(.logo),.stage.floating .dock-end,.stage.floating .dock-hint{display:none!important}
+.stage.floating:not(.dragging) .bar{position:relative;inset:auto;display:grid;place-items:center;width:42px;height:42px;padding:0;border-radius:50%;
+  background:radial-gradient(circle at 50% 35%,var(--glass-hover),var(--glass));border:1px solid var(--edge);box-shadow:0 3px 8px #00000080,0 0 0 2px #5cc2ff2e;cursor:pointer}
+.stage.floating.open:not(.dragging) .bar{position:absolute;left:calc(50% - 21px);bottom:11px}
+.stage.floating.open.flip:not(.dragging) .bar{top:11px;bottom:auto}
+/* Margen de 12 px bajo el avatar (FLOAT_PAD en floating-widget.js): las burbujas suben lo mismo. */
+.stage.floating .bubbles{inset:0 0 52px 0}.stage.floating.flip .bubbles{inset:52px 0 0 0}
+.stage.floating .bar .logo{width:34px!important;height:34px!important;box-shadow:0 0 0 1px #3fe0ff59,inset 0 0 10px #3fe0ff33!important}
+.stage.floating .bar .logo svg{width:31px!important;height:31px!important}
+.stage.floating[data-backdrop=dark] .bar,.stage.floating[data-backdrop=light] .bar{background:#00000000;box-shadow:0 0 0 1.5px var(--edge)}
+.stage.floating[data-backdrop=mixed] .bar{background:#0c1118b3}
+.stage.floating .weather-credit{right:auto;left:50%;translate:-50% 0;top:8px;bottom:auto}
+.stage.floating.flip .weather-credit{top:auto;bottom:8px}
+/* Nexo en la barra: órbitas que giran (rápido al arrastrar), nodos que titilan y onda de voz */
+.peng.nexo .nx-orbits{transform-origin:20px 20px;animation:n-spin 16s linear infinite}
+.dragging .peng.nexo .nx-orbits{animation-duration:2.2s}
+.peng.nexo .nx-nodes{animation:n-twinkle 2.6s ease-in-out infinite}
+.peng.nexo .nx-voice path{transform-box:fill-box;transform-origin:50% 50%;animation:n-voice 1.2s ease-in-out infinite}
+.peng.nexo .nx-voice path:nth-child(2){animation-delay:.2s}
+@keyframes n-spin{to{transform:rotate(360deg)}}
+@keyframes n-twinkle{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes n-voice{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1.15)}}
+@media(prefers-reduced-motion:reduce){.peng.nexo *{animation:none!important}}
+
+/* Resplandor tenue alrededor del avatar flotante: ayuda a encontrarlo en la pantalla. */
+.stage.floating:not(.dragging) .bar::after{content:"";position:absolute;inset:-6px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#5cc2ff00 58%,#5cc2ff38 72%,#5cc2ff00 100%);animation:orb-glow 3.8s ease-in-out infinite}
+:root[data-theme=light] .stage.floating:not(.dragging) .bar::after{background:radial-gradient(circle,#1f8fff00 58%,#1f8fff30 72%,#1f8fff00 100%)}
+@keyframes orb-glow{0%,100%{opacity:.55;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}
+@media(prefers-reduced-motion:reduce){.stage.floating .bar::after{animation:none}}
+
+/* Avatar flotante: las burbujas forman un arco cerca del avatar (centro 160 px, 20 px bajo las burbujas). */
+.stage.floating #tool-cast{--x:73px;--b:-19px}.stage.floating #tool-vpn{--x:105px;--b:29px}.stage.floating #tool-menu{--x:160px;--b:43px}.stage.floating #tool-theme{--x:215px;--b:29px}.stage.floating #tool-update{--x:247px;--b:-19px}
+.stage.floating .bubbles::before{bottom:-41px}.stage.floating.flip .bubbles::before{top:-41px;bottom:auto}
+
+/* Burbuja VPN con la VPN conectada: verde; al pasar el mouse, roja («Desconectar VPN»). */
+#tool-vpn.is-on .bubble-face{background:linear-gradient(140deg,#3ddc84,#16a35a);border-color:#ffffff33;color:#fff;box-shadow:0 6px 18px #16a35a59,inset 0 1px 0 #ffffff40}
+#tool-vpn.is-on:hover .bubble-face,#tool-vpn.is-on:focus-visible .bubble-face{background:linear-gradient(140deg,#ff6b7a,#e0283d);color:#fff;box-shadow:0 10px 22px #e0283d66,0 0 0 3px #ff6b7a40}
+#tool-vpn.is-on:hover .bubble-label,#tool-vpn.is-on:focus-visible .bubble-label{background:#e0283d;color:#fff}
+.docked #tool-vpn.is-on .bubble-face{background:linear-gradient(140deg,#3ddc84,#16a35a);color:#fff}
+.docked #tool-vpn.is-on:hover .bubble-face{background:linear-gradient(140deg,#ff6b7a,#e0283d)}
+.docked #tool-vpn.is-on:hover .bubble-label{background:none;color:#ff5a6a}
+
+/* Burbuja VPN conectando o desconectando: anillo de luz girando (como la pantalla de carga del panel VPN). */
+#tool-vpn{--vl:#ff3fb4;--vl-deep:#7a1d55}#tool-vpn[data-kind=disconnect]{--vl:#ff7a45;--vl-deep:#7a2f1d}
+.vpn-load{position:absolute;inset:-7px;width:58px;height:58px;pointer-events:none;opacity:0;transform:scale(.8);transition:opacity .25s,transform .35s cubic-bezier(.34,1.56,.64,1);z-index:1;overflow:visible}
+.vpn-load circle{fill:none}
+.vpn-load .vl-track{stroke:var(--vl-deep);stroke-width:3;opacity:.7}
+.vpn-load .vl-arcs{transform-origin:32px 32px;animation:vpn-spin 1.4s linear infinite}
+.vpn-load .vl-arcs circle{stroke:var(--vl);stroke-width:3.6;stroke-linecap:round;stroke-dasharray:12 21.33;filter:drop-shadow(0 0 3px var(--vl))}
+.vpn-load .vl-dash{stroke:var(--vl);stroke-width:1.4;stroke-dasharray:1 4;opacity:.8;transform-origin:32px 32px;animation:vpn-spin 4s linear infinite reverse}
+#tool-vpn[data-kind=disconnect] .vl-arcs{animation-direction:reverse}
+#tool-vpn.is-busy .vpn-load{opacity:1;transform:none}
+#tool-vpn.is-busy .bubble-face{background:#12070f;border-color:#ff3fb455;color:var(--vl);animation:vpn-pulse 1.4s ease-in-out infinite}
+#tool-vpn.is-busy:hover .bubble-face{transform:none}
+#tool-vpn.is-busy .bubble-label{opacity:1;background:var(--vl);color:#fff}
+.docked #tool-vpn.is-busy .bubble-label{background:none;color:var(--vl)}
+@keyframes vpn-spin{to{transform:rotate(360deg)}}
+@keyframes vpn-pulse{0%,100%{box-shadow:0 0 0 0 #0000,0 6px 18px #00000059}50%{box-shadow:0 0 14px 1px var(--vl),0 6px 18px #00000059}}
+/* Menú cerrado: el anillo gira alrededor del avatar flotante hasta que la VPN conecte o se cierre. */
+.stage.floating.vpn-busy:not(.dragging) .bar::after{inset:-5px;opacity:1;transform:none;background:conic-gradient(#ff3fb4 0 17%,#ff3fb400 0 33.3%,#ff3fb4 0 50.6%,#ff3fb400 0 66.6%,#ff3fb4 0 84%,#ff3fb400 0);-webkit-mask:radial-gradient(closest-side,#0000 83%,#000 86% 95%,#0000 98%);mask:radial-gradient(closest-side,#0000 83%,#000 86% 95%,#0000 98%);animation:vpn-spin 1.4s linear infinite;filter:drop-shadow(0 0 4px #ff3fb4)}
+.stage.floating.vpn-busy[data-vpn-kind=disconnect]:not(.dragging) .bar::after{background:conic-gradient(#ff7a45 0 17%,#ff7a4500 0 33.3%,#ff7a45 0 50.6%,#ff7a4500 0 66.6%,#ff7a45 0 84%,#ff7a4500 0);animation-direction:reverse;filter:drop-shadow(0 0 4px #ff7a45)}
+@media(prefers-reduced-motion:reduce){.vpn-load .vl-arcs,.vpn-load .vl-dash,#tool-vpn.is-busy .bubble-face{animation:none}}
+
+/* Porcentaje de la VPN dentro de la burbuja (mismo color y avance que la carga del panel VPN). */
+#tool-vpn{--pct:0}
+.vpn-load .vl-progress{stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-dasharray:calc(var(--pct) * 1px) 100px;transform:rotate(-90deg);transform-origin:32px 32px;filter:drop-shadow(0 0 3px var(--vl));transition:stroke-dasharray .3s ease-out}
+.vpn-pct{position:absolute;inset:0;z-index:2;display:grid;place-items:center;font:700 11.5px/1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.3px;color:var(--vl);text-shadow:0 0 6px var(--vl);opacity:0;transform:scale(.6);transition:opacity .2s,transform .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+#tool-vpn.is-busy .vpn-pct{opacity:1;transform:none}
+#tool-vpn.is-busy .bubble-face svg{opacity:0;transform:scale(.5)}
+.bubble-face svg{transition:opacity .2s,transform .25s}

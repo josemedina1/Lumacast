@@ -44,14 +44,29 @@ function renderTheme() {
   $('tool-theme').dataset.next = next;
   $('tool-theme-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
 }
+function renderVpnProgress(value) {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+  $('tool-vpn-pct').textContent = pct + '%';
+  $('tool-vpn').style.setProperty('--pct', pct);
+}
 function renderTools() {
   const sender = state.role !== 'receiver';
   $('tool-cast').classList.toggle('is-stop', sender && state.sending);
   $('tool-cast-label').textContent = !sender ? 'Solo en emisor' : state.sending ? 'Detener' : 'Transmitir';
   $('tool-cast').disabled = !sender;
   $('tool-cast').setAttribute('aria-label', !sender ? 'Transmitir (solo en el notebook emisor)' : state.sending ? 'Detener la transmisión' : 'Transmitir pantalla');
-  $('tool-switch').disabled = !sender || !state.sending;
-  $('tool-switch').setAttribute('aria-label', 'Cambiar la ventana transmitida');
+  // VPN conectada: burbuja verde; al pasar el mouse se pone roja y ofrece desconectar.
+  // Conectando o desconectando: anillo de carga en la burbuja y alrededor del avatar.
+  const vpnBusy = state.vpnBusy || '';
+  $('tool-vpn').classList.toggle('is-busy', !!vpnBusy);
+  $('tool-vpn').dataset.kind = vpnBusy;
+  stage.classList.toggle('vpn-busy', !!vpnBusy);
+  stage.dataset.vpnKind = vpnBusy;
+  $('tool-vpn').classList.toggle('is-on', !!state.vpn && !vpnBusy);
+  // En la fila fijada arriba no cabe un texto largo: ahí queda «VPN» (verde/roja) con aviso al pasar el mouse.
+  $('tool-vpn-label').textContent = vpnBusy && !docked ? (vpnBusy === 'disconnect' ? 'Desconectando…' : 'Conectando…') : state.vpn && !docked ? 'Desconectar VPN' : docked ? 'VPN' : 'Conectar VPN';
+  $('tool-vpn').title = vpnBusy ? (vpnBusy === 'disconnect' ? 'Desconectando la VPN…' : 'Conectando la VPN…') : state.vpn ? 'Desconectar VPN' : '';
+  $('tool-vpn').setAttribute('aria-label', vpnBusy ? $('tool-vpn').title : state.vpn ? 'VPN conectada: desconectar' : 'Conectar la VPN');
   $('tool-menu').setAttribute('aria-label', 'Abrir el menú principal de LumaCast');
   $('tool-theme').setAttribute('aria-label', $('tool-theme-label').textContent);
   $('tool-update').classList.toggle('has-update', !!state.update);
@@ -67,9 +82,10 @@ function setDocked(value) {
   if (value === docked) return;
   docked = value;
   stage.classList.remove('near-top');
-  if (docked) { open = false; stage.classList.remove('open', 'flip'); }
+  if (docked) { open = false; stage.classList.remove('open', 'bloom', 'flip'); }
   else setEditing(false);
   stage.classList.toggle('docked', docked);
+  renderTools();
   dockEnd.hidden = !docked;
   bubbles.setAttribute('aria-hidden', String(!docked && !open));
   for (const tool of tools) tool.tabIndex = docked ? 0 : -1;
@@ -109,37 +125,58 @@ function apply(data = {}) {
   if (data.emerge) emerge();
   // Fondo de la pantalla detrás de la barra: claro, oscuro o mixto (lo decide el proceso principal).
   if (data.backdrop) stage.dataset.backdrop = data.backdrop;
-  if ('role' in data || 'sending' in data || 'update' in data) { state = { ...state, ...data }; renderTools(); }
+  // Fuera de la barra de tareas (y sin fijar arriba) se muestra solo el avatar en su círculo.
+  if ('floating' in data) stage.classList.toggle('floating', !!data.floating && !docked);
+  if (data.look) lookAt(data.look);
+  // Porcentaje de la VPN (cada 150 ms mientras conecta): solo el número y el arco de la burbuja.
+  if ('vpnProgress' in data) renderVpnProgress(data.vpnProgress);
+  if ('role' in data || 'sending' in data || 'update' in data || 'vpn' in data || 'vpnBusy' in data) { state = { ...state, ...data }; renderTools(); }
   if (data.network) renderNetwork(data.network);
   if (data.weather) renderWeather(data.weather);
 }
 
+const frames = (count = 1) => new Promise(resolve => { const step = () => (count-- > 0 ? requestAnimationFrame(step) : resolve()); step(); });
+// Al crecer o encoger la ventana, Windows muestra un instante la imagen anterior en la nueva
+// posición (el avatar «saltaba» hacia arriba). Se cambia de tamaño con el contenido invisible y se
+// muestra ya acomodado: así el avatar no se mueve de su lugar.
+async function resizeQuietly(change) {
+  stage.classList.add('swapping');
+  await frames(2);
+  try { return await change(); }
+  finally { await frames(2); stage.classList.remove('swapping'); }
+}
 async function setOpen(value, { focus = false } = {}) {
   if (busy || value === open || (value && docked)) return;
   busy = true;
   try {
     if (value) {
-      const layout = await api.expand();
-      // Cerca del borde superior las burbujas se despliegan bajo la barra.
-      stage.classList.toggle('flip', !!layout?.flip);
-      open = true; renderTools();
-      // Un cuadro para que la ventana crezca antes de lanzar la animación de las burbujas.
-      requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open')));
-      bubbles.setAttribute('aria-hidden', 'false');
+      await resizeQuietly(async () => {
+        const layout = await api.expand();
+        // Cerca del borde superior las burbujas se despliegan bajo la barra.
+        stage.classList.toggle('flip', !!layout?.flip);
+        open = true; renderTools();
+        stage.classList.add('open');
+      });
+      // Floritura: un destello sale del avatar y las burbujas brotan una tras otra en abanico.
+      await frames(1);
+      stage.classList.add('bloom');
+      bubbles.setAttribute('aria-hidden', 'false'); bar.setAttribute('aria-expanded', 'true');
       for (const tool of tools) tool.tabIndex = 0;
-      if (focus) setTimeout(() => $('tool-menu').focus(), 60);
+      if (focus) setTimeout(() => $('tool-menu').focus(), 120);
     } else {
-      open = false; stage.classList.remove('open');
-      bubbles.setAttribute('aria-hidden', 'true');
+      open = false; stage.classList.remove('bloom');
+      bubbles.setAttribute('aria-hidden', 'true'); bar.setAttribute('aria-expanded', 'false');
       for (const tool of tools) tool.tabIndex = -1;
-      await new Promise(resolve => setTimeout(resolve, 260));
-      if (!open) { await api.collapse(); stage.classList.remove('flip'); }
+      // Las burbujas vuelven al avatar en orden inverso antes de encoger la ventana.
+      await new Promise(resolve => setTimeout(resolve, 300));
+      if (!open) await resizeQuietly(async () => { await api.collapse(); stage.classList.remove('open', 'flip'); });
     }
     bar.setAttribute('aria-expanded', String(open));
   } finally { busy = false; }
 }
 async function run(command) {
-  if (!docked) await setOpen(false);
+  // Conectar o desconectar la VPN: el menú queda abierto para ver la carga en la burbuja.
+  if (!docked && command !== 'vpn-connect' && command !== 'vpn-disconnect') await setOpen(false);
   await api.command(command);
 }
 
@@ -156,7 +193,7 @@ bar.addEventListener('click', event => {
 });
 bar.addEventListener('dblclick', () => { clearTimeout(clickTimer); void run('menu'); });
 bar.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || open) return;
+  if (event.button !== 0) return;
   press = { x: event.clientX, y: event.clientY, id: event.pointerId };
   bar.setPointerCapture(event.pointerId);
 });
@@ -164,8 +201,35 @@ bar.addEventListener('pointermove', event => {
   if (!press || dragging || event.pointerId !== press.id) return;
   if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
   dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed', 'emerge'); stage.classList.add('dragging');
+  // Con el menú de burbujas abierto también se arrastra: se cierra al instante y queda el círculo.
+  if (open) {
+    open = false; stage.classList.remove('open', 'bloom', 'flip', 'swapping');
+    bubbles.setAttribute('aria-hidden', 'true'); bar.setAttribute('aria-expanded', 'false');
+    for (const tool of tools) tool.tabIndex = -1;
+  }
+  stage.style.setProperty('--look-x', '0'); stage.style.setProperty('--look-y', '0');
   void api.dragStart().then(() => requestAnimationFrame(dragFrame));
 });
+// Mirada: los ojos del avatar siguen al cursor (posición relativa a la ventana, enviada por el
+// proceso principal) y parpadean de vez en cuando.
+function lookAt(point) {
+  if (dragging) return;
+  const box = logo.getBoundingClientRect();
+  if (!box.width) return;
+  const dx = point.x - (box.left + box.width / 2), dy = point.y - (box.top + box.height / 2);
+  const distance = Math.hypot(dx, dy), reach = Math.min(1, distance / 90);
+  const x = distance ? dx / distance * reach : 0, y = distance ? dy / distance * reach : 0;
+  stage.style.setProperty('--look-x', x.toFixed(3)); stage.style.setProperty('--look-y', y.toFixed(3));
+}
+function blink() {
+  if (!document.hidden && !dragging) {
+    logo.classList.add('blink'); setTimeout(() => logo.classList.remove('blink'), 170);
+    // A veces un doble parpadeo, como una persona.
+    if (Math.random() < 0.2) setTimeout(() => { logo.classList.add('blink'); setTimeout(() => logo.classList.remove('blink'), 150); }, 320);
+  }
+  setTimeout(blink, 2600 + Math.random() * 3800);
+}
+setTimeout(blink, 1800);
 // Un pulso por cuadro de la pantalla mientras se arrastra: el círculo se mueve al ritmo del monitor.
 function dragFrame() { if (!dragging) return; api.dragTick(); requestAnimationFrame(dragFrame); }
 async function endPress(event) {
@@ -189,7 +253,8 @@ document.addEventListener('pointerup', event => { if (dragging) void endPress(ev
 // Clic en la zona transparente sobre las burbujas: se cierra el menú.
 stage.addEventListener('click', event => { if (open && event.target === bubbles) void setOpen(false); });
 $('tool-cast').onclick = () => { void run(state.sending ? 'stop' : 'transmit'); };
-$('tool-switch').onclick = () => { void run('switch'); };
+// Mientras conecta o desconecta, otro clic no hace nada (la burbuja muestra la carga).
+$('tool-vpn').onclick = () => { if (!state.vpnBusy) void run(state.vpn ? 'vpn-disconnect' : 'vpn-connect'); };
 $('tool-menu').onclick = () => { void run('menu'); };
 $('tool-update').onclick = () => { void run('updates'); };
 $('weather-credit').onclick = () => { void api.command('weather-source'); };

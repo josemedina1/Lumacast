@@ -2,7 +2,7 @@
 // y color. Cada personaje recuerda su propio color.
 (function () {
   const $ = id => document.getElementById(id);
-  const button = $('avatar-edit'), panel = $('avatar-editor'), orb = document.querySelector('.lava-orb');
+  const button = $('avatar-edit'), panel = $('avatar-editor'), orb = document.querySelector('#home .lava-orb');
   if (!button || !panel || !window.LumaAvatar) return;
   const characters = [...panel.querySelectorAll('[data-character]')];
   const swatches = [...panel.querySelectorAll('[data-color-choice]')];
@@ -54,4 +54,24 @@
   }, true);
   window.addEventListener('storage', event => { if (event.key === LumaAvatar.KEY && !panel.hidden) render(); });
   window.LumaAvatarEditor = { open: () => setOpen(true), close: () => setOpen(false, { focus: false }) };
+})();
+// Mirada del avatar del inicio: los ojos siguen al mouse dentro de la ventana (Nexo y Ónix).
+(function () {
+  const orb = document.querySelector('#home .lava-orb');
+  if (!orb) return;
+  let frame = 0, point = null;
+  document.addEventListener('pointermove', event => {
+    point = { x: event.clientX, y: event.clientY };
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const box = orb.getBoundingClientRect();
+      if (!box.width || !point) return;
+      const dx = point.x - (box.left + box.width / 2), dy = point.y - (box.top + box.height / 2);
+      const distance = Math.hypot(dx, dy), reach = Math.min(1, distance / 260);
+      orb.style.setProperty('--look-x', (distance ? dx / distance * reach : 0).toFixed(3));
+      orb.style.setProperty('--look-y', (distance ? dy / distance * reach : 0).toFixed(3));
+    });
+  });
+  document.addEventListener('pointerleave', () => { orb.style.setProperty('--look-x', '0'); orb.style.setProperty('--look-y', '0'); });
 })();
