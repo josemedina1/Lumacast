@@ -122,3 +122,36 @@ test('Barra: posiciones finales sobre la rejilla de píxeles del escalado de Win
   // Toda medida * 1,25 da píxeles enteros: la ventana no cambia de tamaño al moverla.
   for (const size of [320, 40, 232, 840, 500, 48, 60]) assert.equal((size * 1.25) % 1, 0, String(size));
 });
+
+test('avatar flotante junto a un costado: al abrir el menú el avatar no se mueve', () => {
+  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
+  const closed = widgetBounds(display, false, { x: 1920 - 40 - AVATAR_X, y: 500 });
+  const open = widgetBounds(display, true, { x: 1920 - 40 - AVATAR_X, y: 500 });
+  assert.equal(open.x + open.width, 1920, 'El menú queda dentro de la pantalla');
+  assert.equal(open.x + open.orbX, closed.x + ORB_SIZE / 2, 'El avatar queda en el mismo lugar');
+  const left = widgetBounds(display, true, { x: 10 - AVATAR_X, y: 500 });
+  assert.equal(left.x, 0); assert.equal(left.orbX, ORB_SIZE / 2, 'Junto al borde izquierdo');
+  assert.equal(widgetBounds(display, true, { x: 800, y: 500 }).orbX, AVATAR_X, 'Lejos de los bordes queda al centro');
+});
+
+test('sacudidas: reclama a los 0,4 s y queda mareado tras 3 s seguidos', () => {
+  const { shakeTracker } = require('../src/floating-widget');
+  const shake = shakeTracker(); let level = 0, t = 0;
+  for (; t <= 3400; t += 16) level = shake.step({ vx: Math.floor(t / 120) % 2 ? 20 : -20, vy: 0 }, t);
+  assert.equal(level, 2, 'Más de 3 s sacudiendo');
+  assert.equal(shake.dizzy(t), true);
+  const calm = shakeTracker(); let calmLevel = 0;
+  for (let s = 0; s <= 3200; s += 16) calmLevel = Math.max(calmLevel, calm.step({ vx: 20, vy: 0 }, s));
+  assert.equal(calmLevel, 0, 'Moverla en una dirección no es sacudirla');
+  assert.equal(calm.dizzy(3200), false);
+});
+
+test('lanzamiento: rápido hacia un costado se pega; lento o vertical no', () => {
+  const { throwSide } = require('../src/floating-widget');
+  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+  const path = (dx, dy) => Array.from({ length: 8 }, (_, i) => ({ t: 1000 + i * 16, x: 900 + dx * i * 16, y: 500 + dy * i * 16 }));
+  assert.equal(throwSide(path(2, 0.2), 1112, display).side, 'right');
+  assert.equal(throwSide(path(-2.5, 0), 1112, display).side, 'left');
+  assert.equal(throwSide(path(0.5, 0), 1112, display), null, 'Lento');
+  assert.equal(throwSide(path(1.4, 3), 1112, display), null, 'Hacia abajo');
+});

@@ -1,8 +1,62 @@
-# LumaCast 0.23.1
+# LumaCast 0.23.2
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+### Barra flotante: ¡a jugar!
+- **No la sacudas:** si sacudes el avatar mientras lo arrastras, después de 2 segundos reclama con un globo («¡Suéltame!», «¡No me sacudas!»). Después de 3 segundos seguidos de sacudidas, al soltarlo queda mareado: parpadea, se tambalea y le giran estrellas. El círculo no cambia de tamaño mientras reclama (sin parpadeos ni saltos).
+- **Lánzala contra un costado:** si la lanzas con fuerza hacia la izquierda o la derecha, vuela hasta el borde y queda pegada como un chicle, aplastada contra la pared y sin borde. Con un clic se despega y abre el menú.
+
+### Barra flotante: menús
+- **Clic izquierdo:** herramientas: Transmitir pantalla, Internet, Inicio (abre LumaCast en su pantalla de inicio) y VPN. **Clic derecho:** configuración (tema, actualizaciones, clima e «Ir a LumaCast»).
+- **Moverla con el menú abierto:** el menú sigue abierto y se mueve junto al avatar; solo se cierra con otro clic. Un clic sostenido no lo cierra.
+- **Ayuda al pasar el mouse:** dos etiquetas blancas, «Herramientas · Clic izquierdo» y «Más opciones · Clic derecho», sin parpadeos. La latencia y la velocidad ya no van ahí: están en Internet y conexiones.
+- **Burbujas siempre separadas y enteras,** también junto a los bordes de la pantalla.
+- **Borde solo cuando hace falta:** el avatar lleva un brillo sutil únicamente sobre fondos con mucho detalle, donde cuesta encontrarlo.
+
+### En desarrollo
+- **Conexión remota:** nueva herramienta en Inicio para ver y controlar otro equipo, como AnyDesk o RustDesk (todavía no funciona).
+- **Transmitir pantalla:** su configuración (rol, IP del receptor y calidad) queda como parte de Transmitir pantalla: en su tuerca y en la tuerca de Inicio.
+- **Herramientas nuevas en vista previa:** Carpetas de red, Test de internet, Reparador de impresoras, OneDrive y autoguardado, Captura de pantalla, Buscador de archivos en red y Asistente IA. Cada una muestra qué hará y qué falta para activarla; todavía no funcionan.
+
+### Internet y conexiones (nueva)
+- **Test de velocidad como Speedtest:** mide ping, variación, descarga y subida con los servidores de Cloudflare más cercanos, con un medidor en vivo.
+- **Tu conexión:** muestra si estás por Wi-Fi, cable o VPN, tu proveedor de internet y tu comuna.
+- **Calidad según tu plan:** eliges el plan contratado (por ejemplo, hogar o empresa de 100 Mb) y LumaCast califica la conexión como buena, media o mala.
+- **Estabilidad en vivo:** cada 2 segundos mide internet y, con la VPN conectada, también el servidor de la VPN: promedio, variación, pérdida y cortes, con un gráfico.
+- Se abre desde Inicio, el menú ☰ o la nueva burbuja «Internet» de la barra flotante (clic izquierdo).
+
+### Clima
+- **Al instante y sin claves:** la ventana del clima muestra enseguida la temperatura, la sensación térmica, la humedad, el viento y el índice UV de tu comuna. No hay que pegar nada (los datos vienen de Open-Meteo).
+- **Cambiar la ubicación:** escribe tu comuna, ciudad o país y elígela de la lista; queda guardada en este equipo. «Usar mi ubicación» vuelve a la detección automática.
+- La clave de OpenWeather pasa a «Avanzado» y es opcional.
+
+### Menú ☰ y tuerca
+- **Preferencias en el menú ☰:** tema, clima y actualizaciones están al final del menú lateral, en cualquier sección. El punto rojo de actualización disponible aparece en el botón ☰.
+- **En desarrollo:** las herramientas nuevas (también Conexión remota) se agrupan en un desplegable dentro del menú lateral.
+- **La tuerca configura cada módulo:** en Inicio ofrece Transmitir pantalla y VPN; en cada sección abre su propia configuración.
+- **Transmitir pantalla sin botones repetidos:** se quitaron la tuerca y el ? de abajo; se usan los de arriba.
+- **Volver en todas las secciones:** Transmitir pantalla y su configuración también tienen el botón Volver arriba.
+- **«En desarrollo» con su propio desplazamiento:** la lista ya no empuja las Preferencias.
+- **Ventanas pequeñas:** la barra con ☰, ? y la tuerca se mantiene compacta, y los botones Volver y Guardar quedan siempre a la vista.
+
+### Barra flotante
+- **Menú junto a los bordes:** si el avatar está en un costado de la pantalla, ya no se corre al centro; las burbujas se abren hacia el lado libre.
+
+### Actualizaciones
+- **Notas más claras:** esta ventana muestra los cambios ordenados por secciones, con un título por cambio.
+
+### VPN (desde 0.23.0)
+- **Conexión en un clic:** el botón «Conectar VPN» de TSG conecta FortiClient en segundo plano, sin abrir su ventana.
+- **Carga con porcentaje:** el avatar trabaja con una llave mientras conecta o desconecta.
+- **Datos de la conexión:** IP, usuario, duración y bytes recibidos y enviados.
+- **Burbuja VPN:** conecta y desconecta desde la barra flotante, con su propio porcentaje.
+
+### LumaCast
+- **Barra superior nueva:** menú ☰ con las herramientas, buscador (próximamente), ayuda (?) y tuerca de cada sección.
+
+## Cambios de 0.23.1
 
 - Barra flotante: se puede arrastrar también con el menú de burbujas abierto; al empezar a moverla las burbujas se cierran y queda el círculo con el avatar.
 - Arrastre más continuo: cada movimiento va sincronizado con los cuadros de la pantalla (requestAnimationFrame) y el temporizador de respaldo solo actúa si los cuadros se detienen, así la ventana no se mueve dos veces en el mismo cuadro.

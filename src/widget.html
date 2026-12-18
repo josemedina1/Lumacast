@@ -13,11 +13,19 @@
   <div id="stage" class="stage">
     <nav id="bubbles" class="bubbles" aria-label="Herramientas de LumaCast" aria-hidden="true">
       <button type="button" class="bubble" id="tool-cast" tabindex="-1">
-        <span class="bubble-label" id="tool-cast-label">Transmitir</span>
+        <span class="bubble-label" id="tool-cast-label">Transmitir pantalla</span>
         <span class="bubble-face">
           <svg class="cast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg>
           <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.4" fill="currentColor"/></svg>
         </span>
+      </button>
+      <button type="button" class="bubble" id="tool-net" tabindex="-1" aria-label="Internet y conexiones">
+        <span class="bubble-label">Internet</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.3" fill="currentColor"/></svg></span>
+      </button>
+      <button type="button" class="bubble bubble-menu" id="tool-home" tabindex="-1">
+        <span class="bubble-label">Inicio</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V19a1 1 0 0 0 1 1H10v-5.5h4V20h3.5a1 1 0 0 0 1-1V9.5"/></svg></span>
       </button>
       <button type="button" class="bubble" id="tool-vpn" tabindex="-1">
         <span class="bubble-label" id="tool-vpn-label">VPN</span>
@@ -40,6 +48,10 @@
         <span class="bubble-label" id="tool-update-label">Buscar actualización</span>
         <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span>
       </button>
+      <button type="button" class="bubble" id="tool-weather" tabindex="-1">
+        <span class="bubble-label">Clima</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 6.2a3.2 3.2 0 0 1 5.6 1"/><path d="M8.5 2.5v1M3.8 4.4l.7.7M2.5 9h1"/><path d="M7 19h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8 12.4 3.3 3.3 0 0 0 7 19z"/></svg></span>
+      </button>
       <button type="button" class="bubble bubble-add" id="tool-add" tabindex="-1" disabled title="Pronto podrás añadir más herramientas aquí">
         <span class="bubble-label">Añadir</span>
         <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
@@ -47,7 +59,8 @@
       <button type="button" id="weather-credit" class="weather-credit" tabindex="-1" hidden title="Abrir OpenWeather en el navegador">Weather data provided by <b>OpenWeather</b></button>
     </nav>
 
-    <button type="button" id="bar" class="bar" aria-expanded="false" aria-controls="bubbles" title="Clic: herramientas · Doble clic: abrir LumaCast · Mantén y arrastra para mover">
+    <button type="button" id="bar" class="bar" aria-expanded="false" aria-controls="bubbles">
+      <span class="dizzy-stars" aria-hidden="true"><i>★</i><i>★</i><i>★</i></span>
       <span class="logo" id="logo" aria-hidden="true" data-avatar-host data-avatar="penguin" data-color="lava"><svg class="peng is-penguin" viewBox="0 0 40 40">
         <defs>
           <radialGradient id="wp-body" cx="40%" cy="35%" r="75%"><stop class="s-a2" offset="0" stop-color="#ff6a2a"/><stop class="s-am" offset=".5" stop-color="#b8247e"/><stop class="s-a5" offset="1" stop-color="#34128a"/></radialGradient>

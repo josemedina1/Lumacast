@@ -1,0 +1,25 @@
+/* Globo de texto del avatar cuando lo sacuden (ventana aparte, transparente y sin clics). */
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none}
+body{display:grid;place-items:end center;padding-bottom:9px;box-sizing:border-box}
+body.below{place-items:start center;padding:9px 0 0}
+.shout{position:relative;padding:5px 11px;border-radius:12px;background:#fff;color:#18222e;font:700 12px/1.2 "Segoe UI",sans-serif;white-space:nowrap;box-shadow:0 3px 10px #0005}
+.shout::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:#fff;rotate:45deg;border-radius:0 0 3px 0}
+body.below .shout::after{bottom:auto;top:-5px;border-radius:3px 0 0 0}
+.shout.pop{animation:pop .3s cubic-bezier(.34,1.7,.6,1)}
+@keyframes pop{from{scale:.5;opacity:0}to{scale:1;opacity:1}}
+@media(prefers-reduced-motion:reduce){.shout.pop{animation:none}}
+/* Ayuda al pasar el mouse sobre el avatar: dos etiquetas blancas. */
+.hint{display:none;flex-direction:column;align-items:center;gap:4px}
+body.hinting .shout{display:none}
+body.hinting .hint{display:flex}
+.hint p{margin:0;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;background:#fff;color:#18222e;font:12px/1.2 "Segoe UI",sans-serif;white-space:nowrap;box-shadow:0 2px 8px #0004}
+.hint b{font-weight:700}
+.hint small{font-size:11px;color:#5b6e82}
+.hint small::before{content:"·";margin-right:5px}
+.mouse{position:relative;width:10px;height:14px;border:1.6px solid #18222e;border-radius:6px;box-sizing:border-box;flex:none}
+.mouse::before{content:"";position:absolute;top:0;width:50%;height:45%;background:#2f8bff;border-radius:4px 0 0 0}
+.mouse-left::before{left:0}
+.mouse-right::before{right:0;border-radius:0 4px 0 0}
+.hint.pop{animation:fade .18s ease-out}
+@keyframes fade{from{opacity:0;translate:0 3px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){.hint.pop{animation:none}}

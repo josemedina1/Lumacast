@@ -78,7 +78,8 @@ function show(id) {
   document.body.classList.toggle('presenting', id === 'view');
   document.body.classList.toggle('on-home', id === 'home');
   if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
-  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn']) $(section).hidden = section !== id;
+  if (currentPage === 'internet' && id !== 'internet') stopInternet();
+  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet']) $(section).hidden = section !== id;
   currentPage = id; closeNav();
 }
 function setBusy(value) {
@@ -358,21 +359,44 @@ let latestUpdate = null;
 function setUpdateBadge(latest) {
   latestUpdate = latest || null;
   const installed = configuration?.version ? `Versión ${configuration.version} instalada` : 'Desde GitHub';
-  $('settings-button').classList.toggle('has-update', !!latest);
-  $('settings-button').title = latest ? `Actualización disponible: LumaCast ${latest}` : '';
+  // El aviso va en el menú ☰, donde están las actualizaciones.
+  $('nav-toggle').classList.toggle('has-update', !!latest);
+  $('nav-toggle').title = latest ? `Menú · actualización disponible: LumaCast ${latest}` : 'Menú';
   $('menu-update').classList.toggle('has-update', !!latest);
   $('menu-update-label').textContent = latest ? 'Actualización disponible' : 'Buscar actualización';
   $('menu-update-hint').textContent = latest ? `Versión ${latest} lista para instalar` : installed;
   $('menu-update').setAttribute('aria-label', latest ? `Actualización disponible: versión ${latest}` : 'Buscar actualización');
   // Acceso directo del menú principal.
-  $('home-update').classList.toggle('has-update', !!latest);
-  $('home-update-label').textContent = $('menu-update-label').textContent;
-  $('home-update-hint').textContent = $('menu-update-hint').textContent;
+}
+// Notas de la actualización (texto del README): «### Sección», «- **Título:** detalle» y
+// sub-puntos con sangría. Se arman con elementos (nunca HTML del texto) para verlas ordenadas.
+function renderUpdateNotes(notes = '') {
+  const box = $('update-notes'); box.replaceChildren();
+  let list = null, item = null, sub = null;
+  const add = (tag, className, text) => { const element = document.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = text; return element; };
+  const point = (text, target) => {
+    const li = add('li');
+    const clean = text.replace(/\*\*/g, '').replace(/`/g, '');
+    const match = /^([^:]{2,60}):\s+(.+)$/.exec(clean);
+    if (match) li.append(add('strong', '', match[1]), add('span', '', match[2]));
+    else li.append(add('span', '', clean));
+    target.append(li); return li;
+  };
+  for (const raw of String(notes).split(/\r?\n/)) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) continue;
+    const heading = /^#{2,4}\s+(.+)/.exec(line);
+    if (heading) { box.append(add('h3', 'update-notes-title', heading[1].replace(/\*\*/g, ''))); list = null; sub = null; continue; }
+    const bullet = /^(\s*)(?:[-*]|\d+\.)\s+(.+)/.exec(line);
+    if (bullet && bullet[1].length >= 2 && item) { if (!sub) { sub = add('ul', 'update-notes-sub'); item.append(sub); } point(bullet[2], sub); continue; }
+    if (!list) { list = add('ul', 'update-notes-list'); box.append(list); }
+    item = point(bullet ? bullet[2] : line.trim(), list); sub = null;
+  }
 }
 function updateView({ title, message, notes = '', confirm = false, progress = null, detail = '', closable = true }) {
   $('update-title').textContent = title;
   $('update-message').textContent = message;
-  $('update-notes').textContent = notes; $('update-notes').hidden = !notes;
+  renderUpdateNotes(notes); $('update-notes').hidden = !notes;
   $('update-confirm').hidden = !confirm;
   $('update-progress').hidden = progress === null;
   if (progress !== null) $('update-progress-bar').style.width = Math.max(0, Math.min(100, progress)) + '%';
@@ -438,6 +462,9 @@ api.onEvent(message => {
   }
   if (message.type === 'widget-command') widgetCommand(message.command, message);
   if (message.type === 'vpn-state') vpnUpdate(message.state);
+  if (message.type === 'internet-progress') renderSpeedProgress(message.progress);
+  if (message.type === 'internet-stability') renderStability(message.series);
+  if (message.type === 'internet-network') renderInternetConnection(message.network);
   if (message.type === 'vpn-progress') { vpnLoad.remote = message.value; vpnLoad.remoteAt = Date.now(); }
   if (message.type === 'vpn-state-error') { status('VPN: ' + message.message); renderVpn(null, message.message, true); }
 });
@@ -448,6 +475,12 @@ function widgetCommand(command, message = {}) {
   else if (command === 'stop') { if (stream?.active || role === 'sender') $('stop').click(); }
   else if (command === 'switch') { if (stream?.active) $('change-source').click(); }
   else if (command === 'vpn') void openVpn();
+  // Burbuja «Inicio» (clic izquierdo en el avatar): pantalla de inicio, sin cortar una transmisión.
+  else if (command === 'home') { if (!busy && !stream?.active && configuration && !configuration.isReceiver && currentPage !== 'view') void initialize(); }
+  // Burbuja «Clima» (clic derecho en el avatar): ajustes del clima.
+  else if (command === 'weather') void openWeather();
+  // Burbuja «Internet» (clic izquierdo en el avatar): test de velocidad y estabilidad.
+  else if (command === 'internet') openInternet();
   // Burbuja VPN: sin usuario guardado se abre el panel y se piden los datos; con error de usuario, igual.
   else if (command === 'vpn-connect') void openVpn().then(() => { if (!vpnAction && !vpnInfo?.connection?.connected && !vpnInfo?.busy) void vpnConnect('auto'); });
   else if (command === 'vpn-login') void openVpn().then(() => { vpnPendingMethod = 'auto'; openVpnLogin(message.message || ''); });
@@ -455,7 +488,7 @@ function widgetCommand(command, message = {}) {
   else if (command === 'theme') renderTheme(LumaTheme.get());
 }
 api.onEvent(message => {
-  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command' || message.type === 'vpn-state' || message.type === 'vpn-state-error' || message.type === 'vpn-progress') return;
+  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command' || message.type.startsWith('internet-') || message.type === 'vpn-state' || message.type === 'vpn-state-error' || message.type === 'vpn-progress') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
   if (message.type === 'frame') { void receiveFrame(message.data); return; }
@@ -670,7 +703,7 @@ function openSettings() {
   $('settings-home').append($('settings-form'));
   $('save-settings').textContent = 'Guardar y continuar'; $('settings-cancel').textContent = 'Volver';
   fillConnectionForm();
-  // Solo la primera configuración lleva título; después basta la sección «Conexión remota».
+  // Solo la primera configuración lleva título; después basta la sección «Transmitir pantalla · Configuración».
   $('settings-title').textContent = 'Configura este equipo una sola vez.';
   $('settings-title').hidden = !configuration.needsSetup;
   $('settings-cancel').hidden = !!configuration.needsSetup;
@@ -686,8 +719,6 @@ function renderTheme(theme) {
   $('theme-toggle-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
   $('theme-toggle-hint').textContent = next === 'light' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
   $('theme-toggle').dataset.next = next;
-  $('home-theme').dataset.next = next;
-  $('home-theme-label').textContent = $('theme-toggle-label').textContent;
 }
 let themeTimer = null;
 function toggleTheme() {
@@ -699,32 +730,35 @@ function toggleTheme() {
 }
 function openMenu(focusFirst = false) {
   renderTheme(LumaTheme.get());
-  const bounds = $('settings-button').getBoundingClientRect();
+  const bounds = $('page-settings').getBoundingClientRect();
   settingsMenu.style.top = Math.round(bounds.bottom + 4) + 'px';
   settingsMenu.style.right = Math.max(8, Math.round(window.innerWidth - bounds.right)) + 'px';
   settingsMenu.hidden = false;
-  $('settings-button').setAttribute('aria-expanded', 'true');
+  $('page-settings').setAttribute('aria-expanded', 'true');
   setUpdateBadge(latestUpdate);
   if (focusFirst) menuItems()[0].focus();
 }
 function closeMenu(returnFocus = false) {
   if (settingsMenu.hidden) return;
   settingsMenu.hidden = true;
-  $('settings-button').setAttribute('aria-expanded', 'false');
-  if (returnFocus) $('settings-button').focus();
+  $('page-settings').setAttribute('aria-expanded', 'false');
+  if (returnFocus) $('page-settings').focus();
 }
-$('settings-button').onclick = event => { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); };
-$('settings-button').addEventListener('keydown', event => { if (event.key === 'ArrowDown') { event.preventDefault(); openMenu(true); } });
+// La tuerca abre el menú de configuración en Inicio y en la configuración de Transmitir pantalla; en las demás secciones,
+// la configuración propia de esa sección. Un segundo clic en la tuerca lo cierra.
+const gearOpensMenu = () => currentPage === 'home' || currentPage === 'settings';
+$('page-settings').addEventListener('keydown', event => { if (event.key === 'ArrowDown' && gearOpensMenu()) { event.preventDefault(); openMenu(true); } });
 // El menú queda abierto para ver deslizarse el interruptor y la nueva etiqueta.
 $('theme-toggle').onclick = toggleTheme;
-$('menu-update').onclick = () => { closeMenu(); void openUpdates(); };
+// Preferencias del menú lateral (todas las secciones): tema, clima y actualizaciones.
+$('menu-update').onclick = () => { closeNav(); void openUpdates(); };
+$('menu-weather').onclick = () => { closeNav(); void openWeather(); };
+// Tuerca en Inicio: configuración de cada módulo.
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
-$('menu-weather').onclick = () => { closeMenu(); void openWeather(); };
+$('menu-vpn').onclick = () => { closeMenu(); $('vpn-settings').click(); };
 // Accesos directos del menú principal.
-$('home-connection').onclick = () => { if (!busy) openSettings(); };
-$('home-theme').onclick = () => { renderTheme(LumaTheme.get()); toggleTheme(); };
-$('home-update').onclick = () => { void openUpdates(); };
-$('home-widget').onclick = () => { void api.windowAction('minimize'); };
+// Conexión remota (tipo AnyDesk / RustDesk): por ahora solo el módulo, en desarrollo.
+$('home-remote').onclick = () => openLab('remote', true);
 settingsMenu.addEventListener('keydown', event => {
   const items = menuItems(); const index = items.indexOf(document.activeElement);
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
@@ -733,7 +767,7 @@ settingsMenu.addEventListener('keydown', event => {
 });
 // Escape cierra el menú esté donde esté el foco (al abrirlo con el mouse queda en el botón).
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !settingsMenu.hidden) { event.preventDefault(); event.stopPropagation(); closeMenu(true); } }, true);
-document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !$('settings-button').contains(event.target)) closeMenu(); });
+document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !$('page-settings').contains(event.target)) closeMenu(); });
 window.addEventListener('resize', () => closeMenu());
 window.addEventListener('blur', () => closeMenu());
 renderTheme(LumaTheme.get());
@@ -748,9 +782,8 @@ $('settings-form').onsubmit = async event => {
     await initialize();
   } catch (error) { status(error.message, true); }
 };
-$('picker-connection').onclick = openConnectionDialog;
 $('connection-dialog-close').onclick = closeConnectionDialog;
-connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
+connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('page-settings').focus(); });
 // Clic en el fondo oscuro del modal: se cierra.
 connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
 // Herramienta VPN: tres formas de conectar desde LumaCast, para probar cuál funciona mejor:
@@ -1058,15 +1091,58 @@ $('vpn-forget').onclick = async () => {
 $('vpn-dialog-close').onclick = () => vpnDialog.close();
 vpnDialog.addEventListener('close', () => { if (!$('vpn').hidden) $('vpn-settings').focus(); });
 vpnDialog.addEventListener('click', event => { if (event.target === vpnDialog) vpnDialog.close(); });
-// Clima (menú Configuración): clave de OpenWeather y consultas usadas. La clave solo se envía
-// al proceso principal, que la cifra; nunca vuelve a esta ventana.
+// Clima: se muestra al abrir, sin pedir nada (Open-Meteo sin clave; OpenWeather si hay clave en
+// «Avanzado»). El usuario solo puede cambiar la comuna, ciudad o país. La clave solo se envía al
+// proceso principal, que la cifra; nunca vuelve a esta ventana.
 const weatherDialog = $('weather-dialog');
+const WEATHER_ICONS = {
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  partly: '<path d="M8 3.5v1.6M3.5 8h1.6M4.8 4.8l1.1 1.1M11.2 4.8l-1.1 1.1"/><path d="M5.6 11a3.3 3.3 0 1 1 5.9-2.6"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.3A2.9 2.9 0 0 0 8 20Z"/>',
+  'partly-night': '<path d="M11.5 8.6A4.5 4.5 0 0 1 5 4.2a4.5 4.5 0 1 0 6.5 4.4Z"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.3A2.9 2.9 0 0 0 8 20Z"/>',
+  cloud: '<path d="M7 19h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 19Z"/>',
+  fog: '<path d="M7 14h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6"/><path d="M4 17.5h16M6 21h12"/>',
+  rain: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>',
+  snow: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="M8 19h.01M12 21h.01M16 19h.01"/>',
+  storm: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="m12.5 15-2 3.5h3l-2 3.5"/>'
+};
+function renderWeatherNow(info) {
+  const last = info?.last;
+  const icon = WEATHER_ICONS[last?.icon] ? last.icon : 'cloud';
+  $('weather-now-icon').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + WEATHER_ICONS[icon] + '</svg>';
+  $('weather-now-icon').dataset.icon = icon;
+  const details = $('weather-now-details'); details.replaceChildren();
+  if (last?.ok) {
+    $('weather-now-place').textContent = [last.city, last.country].filter(Boolean).join(', ') || 'Tu ubicación';
+    $('weather-now-temp').textContent = last.temperature + '°';
+    $('weather-now-text').textContent = last.text || '';
+    const rows = [['Sensación', last.feelsLike != null ? last.feelsLike + '°' : ''], ['Humedad', last.humidity != null ? last.humidity + '%' : ''],
+      ['Viento', last.wind ? `${last.wind.speed} km/h ${last.wind.direction || ''}`.trim() : ''], ['Índice UV', last.uv != null ? String(Math.round(last.uv)) : '']];
+    for (const [label, value] of rows) {
+      if (!value) continue;
+      const box = document.createElement('div'), term = document.createElement('dt'), data = document.createElement('dd');
+      term.textContent = label; data.textContent = value; box.append(term, data); details.append(box);
+    }
+    const time = last.updatedAt ? new Date(last.updatedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '';
+    $('weather-now-meta').textContent = [time && 'Actualizado a las ' + time, last.note].filter(Boolean).join(' · ');
+  } else {
+    $('weather-now-place').textContent = info ? 'No se pudo obtener el clima' : 'Buscando tu ubicación…';
+    $('weather-now-temp').textContent = '--'; $('weather-now-text').textContent = '';
+    $('weather-now-meta').textContent = info ? 'Revisa la conexión a internet o elige tu comuna abajo.' : '';
+  }
+  $('weather-now').classList.toggle('is-loading', !info);
+  const manual = info?.manual;
+  $('weather-place-mode').textContent = manual ? [manual.name, manual.country].filter(Boolean).join(', ') : 'automática';
+  $('weather-place-auto').hidden = !manual;
+  const provider = last?.provider === 'OpenWeather' ? 'OpenWeather' : 'Open-Meteo';
+  $('weather-credit').replaceChildren(provider === 'OpenWeather' ? 'Weather data provided by ' : 'Datos del clima: ', Object.assign(document.createElement('b'), { textContent: provider }));
+}
 function renderWeatherSettings(info, message = '') {
-  const last = info?.last?.ok ? `Ahora: ${info.last.temperature}° ${String(info.last.text).toLowerCase()} en ${info.last.city} (${info.last.provider}).` : '';
+  if (info) renderWeatherNow(info);
   const state = message || (info?.configured
     ? (info.error ? 'Clave guardada, pero OpenWeather respondió: ' + info.error : 'Clave guardada en este equipo.')
     : 'Sin clave: el clima viene de Open-Meteo.');
-  $('weather-state').textContent = [state, last].filter(Boolean).join(' ');
+  $('weather-state').textContent = state;
   $('weather-state').classList.toggle('is-error', !!(info?.configured && info.error));
   $('weather-clear').hidden = !info?.configured;
   $('weather-save').textContent = info?.configured ? 'Reemplazar clave' : 'Guardar clave';
@@ -1074,12 +1150,38 @@ function renderWeatherSettings(info, message = '') {
 }
 async function openWeather() {
   if (weatherDialog.open) return;
-  $('weather-key').value = '';
-  renderWeatherSettings(null, 'Cargando…');
+  $('weather-key').value = ''; $('weather-search').value = ''; $('weather-results').hidden = true;
+  renderWeatherNow(null); renderWeatherSettings(null, '');
   weatherDialog.showModal();
-  $('weather-key').focus();
-  try { renderWeatherSettings(await api.weatherSettings()); } catch (error) { renderWeatherSettings(null, error.message); }
+  $('weather-dialog-close').focus();
+  try { renderWeatherSettings(await api.weatherSettings()); } catch {}
+  try { renderWeatherSettings(await api.weatherNow()); } catch (error) { renderWeatherNow({ last: null }); $('weather-now-meta').textContent = cleanError(error); }
 }
+async function chooseWeatherPlace(place) {
+  $('weather-results').hidden = true; $('weather-search').value = '';
+  renderWeatherNow(null);
+  try { renderWeatherSettings(await api.setWeatherPlace(place)); } catch (error) { renderWeatherNow({ last: null }); $('weather-now-meta').textContent = cleanError(error); }
+}
+$('weather-search-form').onsubmit = async event => {
+  event.preventDefault();
+  const query = $('weather-search').value.trim(), list = $('weather-results');
+  if (query.length < 2) { $('weather-search').focus(); return; }
+  $('weather-search-go').disabled = true; list.hidden = false;
+  list.replaceChildren(Object.assign(document.createElement('li'), { className: 'weather-results-empty', textContent: 'Buscando…' }));
+  try {
+    const places = await api.searchWeatherPlaces(query);
+    list.replaceChildren(...(places.length ? places.map(place => {
+      const item = document.createElement('li'), button = document.createElement('button');
+      button.type = 'button'; button.className = 'weather-result';
+      const name = document.createElement('b'); name.textContent = place.name;
+      const where = document.createElement('span'); where.textContent = [place.region, place.country].filter(Boolean).join(', ');
+      button.append(name, where); button.onclick = () => { void chooseWeatherPlace(place); };
+      item.append(button); return item;
+    }) : [Object.assign(document.createElement('li'), { className: 'weather-results-empty', textContent: 'No encontramos ese lugar. Prueba con otro nombre.' })]));
+  } catch (error) { list.replaceChildren(Object.assign(document.createElement('li'), { className: 'weather-results-empty', textContent: cleanError(error) })); }
+  finally { $('weather-search-go').disabled = false; }
+};
+$('weather-place-auto').onclick = () => { void chooseWeatherPlace(null); };
 const cleanError = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear']) $(id).disabled = value; }
 $('weather-form').onsubmit = async event => {
@@ -1098,7 +1200,7 @@ $('weather-clear').onclick = async () => {
 };
 $('weather-credit').onclick = () => { void api.openWeatherSite(); };
 $('weather-dialog-close').onclick = () => weatherDialog.close();
-weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('settings-button').focus(); });
+weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('page-settings').focus(); });
 weatherDialog.addEventListener('click', event => { if (event.target === weatherDialog) weatherDialog.close(); });
 // Ayuda del selector (botón ?): explica cada tipo de contenido, el audio y los botones; resalta
 // el tipo elegido en las pestañas.
@@ -1110,7 +1212,6 @@ function openHelp() {
   helpDialog.querySelector('.is-current')?.scrollIntoView({ block: 'nearest' });
   $('help-dialog-close').focus();
 }
-$('picker-help').onclick = openHelp;
 // ---- Barra superior: menú hamburguesa, ayuda (?) y tuerca de la sección actual ----
 // Copia del avatar elegido (sin ids repetidos) para el título de la ventana y la carga de la VPN.
 function avatarCopy() {
@@ -1131,8 +1232,10 @@ const navDrawer = $('nav-drawer');
 function openNav() {
   navDrawer.hidden = false; $('nav-backdrop').hidden = false;
   $('nav-toggle').setAttribute('aria-expanded', 'true');
-  $('nav-theme-label').textContent = $('home-theme').querySelector('h2')?.textContent || 'Tema';
-  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : item.dataset.go === 'home-vpn' && currentPage === 'vpn');
+  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : (item.dataset.go === 'home-vpn' && currentPage === 'vpn') || (item.dataset.go === 'home-internet' && currentPage === 'internet'));
+  for (const item of navDrawer.querySelectorAll('[data-lab]')) item.classList.toggle('is-current', currentPage === 'lab' && labTool === item.dataset.lab);
+  if (currentPage === 'lab') setNavLab(true);
+  $('nav-lab-toggle').classList.toggle('is-current', currentPage === 'lab' && !labTool);
   requestAnimationFrame(() => navDrawer.classList.add('is-open'));
   navDrawer.querySelector('.nav-item').focus();
 }
@@ -1153,26 +1256,79 @@ for (const item of navDrawer.querySelectorAll('[data-go]')) item.onclick = () =>
   if (target === 'home') void initialize();
   else if (!$(target).disabled) $(target).click();
 };
+// Herramientas en desarrollo (tool-lab.js): lista y vista previa de cada una, sin funcionar aún.
+let labTool = null, labFromHome = false;
+function openLab(id = null, fromHome = false) {
+  if (busy) return;
+  labFromHome = !!id && fromHome;
+  const tool = id ? ToolLab.renderDetail($('lab-detail'), id) : null;
+  labTool = tool ? tool.id : null;
+  $('lab').dataset.view = tool ? 'detail' : 'list';
+  $('lab-list').hidden = !!tool; $('lab-detail').hidden = !tool; $('lab-lead').hidden = !!tool;
+  $('lab-title').textContent = tool ? tool.name : 'En desarrollo';
+  $('lab-trail').textContent = tool ? 'EN DESARROLLO · ' + tool.name.toUpperCase() : 'HERRAMIENTAS · EN DESARROLLO';
+  show('lab'); $('lab').scrollTop = 0;
+}
+ToolLab.renderList($('lab-list'), openLab);
+$('home-lab-count').textContent = ToolLab.tools.length;
+$('home-lab').onclick = () => openLab();
+$('lab-back').onclick = () => { if (labTool && !labFromHome) openLab(); else void initialize(); };
+for (const tool of ToolLab.tools) {
+  const item = document.createElement('button'); item.type = 'button'; item.className = 'nav-item nav-lab-item'; item.dataset.lab = tool.id;
+  item.append(ToolLab.icon(tool.icon)); const label = document.createElement('span'); label.textContent = tool.name; item.append(label);
+  item.onclick = () => { closeNav(); openLab(tool.id); };
+  $('nav-lab').append(item);
+}
+// «En desarrollo»: desplegable con todas las herramientas que vienen.
+$('nav-lab-count').textContent = ToolLab.tools.length;
+function setNavLab(open) { $('nav-lab').hidden = !open; $('nav-lab-toggle').setAttribute('aria-expanded', String(open)); }
+$('nav-lab-toggle').onclick = () => setNavLab($('nav-lab').hidden);
 // Tuerca: configuración de la sección actual (VPN → conexión VPN; selector → conexión; resto → conexión).
-$('page-settings').onclick = () => {
-  if (currentPage === 'vpn') $('vpn-settings').click();
+$('page-settings').onclick = event => {
+  if (gearOpensMenu()) { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); }
+  else if (currentPage === 'vpn') $('vpn-settings').click();
+  else if (currentPage === 'lab') labSettings();
   else if (currentPage === 'picker') openConnectionDialog();
+  else if (currentPage === 'internet') $('inet-plan-mbps').focus();
   else if (!busy) openSettings();
+  $('page-settings').setAttribute('aria-expanded', String(!settingsMenu.hidden));
 };
 // ? : ayuda de la sección actual.
 const pageHelp = $('page-help-dialog');
 function helpParagraph(text, className = '') { const p = document.createElement('p'); p.textContent = text; if (className) p.className = className; return p; }
+function labSettings() {
+  const tool = ToolLab.tools.find(item => item.id === labTool), body = $('page-help-body'); body.replaceChildren();
+  $('page-help-eyebrow').textContent = 'CONFIGURACIÓN · EN DESARROLLO';
+  $('page-help-title').textContent = tool ? tool.name : 'Herramientas en desarrollo';
+  if (tool) {
+    body.append(helpParagraph('Cuando esté lista, Soporte TI podrá configurar aquí:'));
+    const list = document.createElement('ul'); list.className = 'help-list';
+    for (const text of tool.settings) { const li = document.createElement('li'); li.textContent = text; list.append(li); }
+    body.append(list);
+  } else body.append(helpParagraph('Elige una herramienta para ver qué se podrá configurar.'));
+  pageHelp.showModal(); $('page-help-close').focus();
+}
 $('page-help').onclick = () => {
   if (currentPage === 'picker') { openHelp(); return; }
   const body = $('page-help-body'); body.replaceChildren();
-  if (currentPage === 'vpn') {
+  if (currentPage === 'lab') {
+    const tool = ToolLab.tools.find(item => item.id === labTool);
+    $('page-help-eyebrow').textContent = 'AYUDA · EN DESARROLLO'; $('page-help-title').textContent = tool ? tool.name : 'En desarrollo';
+    body.append(helpParagraph(tool ? tool.help : 'Herramientas nuevas que vienen a LumaCast. Cada una muestra qué hará y qué falta para activarla.'),
+      helpParagraph('Vista previa: todavía no funciona.', 'help-meta'));
+  } else if (currentPage === 'internet') {
+    $('page-help-eyebrow').textContent = 'AYUDA · INTERNET Y CONEXIONES'; $('page-help-title').textContent = 'Internet y conexiones';
+    body.append(helpParagraph('«Iniciar» mide el ping, la descarga y la subida, como Speedtest, con los servidores de Cloudflare más cercanos. Tarda unos 20 segundos y usa algo de datos.'),
+      helpParagraph('Indica tu plan contratado para saber si la conexión es buena, media o mala respecto a lo que pagas. Por Wi-Fi la velocidad suele ser menor que por cable.'),
+      helpParagraph('«Estabilidad en vivo» mide cada 2 segundos cuánto tarda en responder internet y, con la VPN conectada, el servidor de la VPN. Si aparecen cortes solo en la VPN, el problema no es tu internet.'));
+  } else if (currentPage === 'vpn') {
     $('page-help-eyebrow').textContent = 'AYUDA · VPN'; $('page-help-title').textContent = 'Conexión VPN';
     body.append(helpParagraph('LumaCast conecta en segundo plano con FortiClient de Fortinet. Tú solo ves el avance.'),
       helpParagraph('La primera vez te pide tu usuario y contraseña de la VPN y los guarda cifrados en este equipo. También puedes conectar y desconectar desde la burbuja VPN de la barra flotante.'),
       helpParagraph(vpnInfo?.forti?.installed ? (vpnInfo.forti.name || 'FortiClient VPN') + ' ' + (vpnInfo.forti.version || '') : 'FortiClient VPN no está instalado', 'help-meta'));
   } else {
     $('page-help-eyebrow').textContent = 'AYUDA'; $('page-help-title').textContent = 'LumaCast';
-    body.append(helpParagraph('Elige una herramienta para comenzar: transmitir tu pantalla al receptor, conectar la VPN de la empresa, cambiar el tema o buscar actualizaciones.'),
+    body.append(helpParagraph('Elige una herramienta para comenzar: transmitir tu pantalla al receptor o conectar la VPN de la empresa. El tema, el clima y las actualizaciones están en el menú ☰ de arriba a la izquierda; la tuerca configura cada módulo; al minimizar, LumaCast queda en la barra flotante.'),
       helpParagraph('El menú ☰ de arriba a la izquierda tiene las mismas herramientas en cualquier sección.'),
       helpParagraph(configuration?.version ? 'LumaCast ' + configuration.version : '', 'help-meta'));
   }
@@ -1181,7 +1337,7 @@ $('page-help').onclick = () => {
 $('page-help-close').onclick = () => pageHelp.close();
 pageHelp.addEventListener('click', event => { if (event.target === pageHelp) pageHelp.close(); });
 $('help-dialog-close').onclick = () => helpDialog.close();
-helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-help').focus(); });
+helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('page-help').focus(); });
 helpDialog.addEventListener('click', event => { if (event.target === helpDialog) helpDialog.close(); });
 function renderSources(keepId = null) {
   selectedContent = null;
@@ -1191,7 +1347,6 @@ function renderSources(keepId = null) {
   $('stop-picker').hidden = !changingSource;
   $('start-selected').textContent = changingSource ? 'Cambiar a esta selección' : 'Transmitir selección';
   $('picker-title').textContent = changingSource ? 'Elige el nuevo contenido' : '¿Qué vamos a transmitir?';
-  $('picker-connection').hidden = changingSource;
   $('display-settings').hidden = sourceKind !== 'extended';
   const help = {
     screen: 'Se verá toda la pantalla seleccionada, incluidas las notificaciones.',
@@ -1265,3 +1420,151 @@ $('change-source').onclick = async () => {
 $('display-settings').onclick = () => { void api.displaySettings().catch(error => status(error.message, true)); };
 void initialize();
 
+// Internet y conexiones: test de velocidad, datos de la conexión y estabilidad en vivo (internet y VPN).
+let speedRunning = false, lastSpeed = null;
+const INET_LEVELS = { buena: 'Buena', media: 'Media', mala: 'Mala' };
+const STABILITY_LEVELS = { estable: 'Estable', variable: 'Variable', inestable: 'Inestable', midiendo: 'Midiendo…' };
+const inetPlan = () => { try { return JSON.parse(localStorage.getItem('lumacast-internet-plan')) || { mbps: 0, kind: 'hogar' }; } catch { return { mbps: 0, kind: 'hogar' }; } };
+function savePlan() {
+  localStorage.setItem('lumacast-internet-plan', JSON.stringify({ mbps: Number($('inet-plan-mbps').value) || 0, kind: $('inet-plan-kind').value }));
+  renderQuality();
+}
+$('inet-plan-mbps').onchange = savePlan; $('inet-plan-kind').onchange = savePlan;
+// Misma regla que src/internet.js (rateSpeed), aquí para recalcular al cambiar el plan sin repetir el test.
+function rateSpeedView(result, plan) {
+  if (!result) return null;
+  const order = ['mala', 'media', 'buena']; let level, reason;
+  if (plan.mbps > 0) {
+    const ratio = result.download / plan.mbps;
+    level = ratio >= 0.7 ? 'buena' : ratio >= 0.4 ? 'media' : 'mala';
+    reason = `Descarga al ${Math.round(Math.min(ratio, 9.99) * 100)}% del plan de ${plan.mbps} Mb`;
+    if (plan.kind === 'empresa') {
+      const up = result.upload / plan.mbps, upLevel = up >= 0.6 ? 'buena' : up >= 0.3 ? 'media' : 'mala';
+      if (order.indexOf(upLevel) < order.indexOf(level)) { level = upLevel; reason += `; subida al ${Math.round(up * 100)}%`; }
+    }
+  } else { level = result.download >= 50 ? 'buena' : result.download >= 15 ? 'media' : 'mala'; reason = 'Sin plan indicado: se compara con valores generales'; }
+  if ((result.ping > 150 || result.jitter > 50) && level === 'buena') { level = 'media'; reason += '; latencia alta'; }
+  if (result.ping > 400) { level = 'mala'; reason += '; latencia muy alta'; }
+  return { level, reason };
+}
+function renderQuality() {
+  const quality = rateSpeedView(lastSpeed, inetPlan());
+  $('inet-quality').hidden = !quality;
+  if (!quality) return;
+  $('inet-quality').dataset.level = quality.level;
+  $('inet-quality-label').textContent = 'Calidad ' + INET_LEVELS[quality.level].toLowerCase();
+  $('inet-quality-reason').textContent = quality.reason + '.';
+}
+const fixed = value => (!Number.isFinite(value) ? '—' : value >= 100 ? value.toFixed(0) : value.toFixed(1));
+function setGauge(phase, value, unit, fill) {
+  $('inet-gauge').dataset.phase = phase;
+  $('inet-gauge-phase').textContent = { idle: 'Listo para medir', ping: 'Midiendo ping…', download: 'Descarga', upload: 'Subida', done: 'Test completo' }[phase] || '';
+  $('inet-gauge-value').textContent = value;
+  $('inet-gauge-unit').textContent = unit;
+  // Escala tipo velocímetro (0 a 1000 Mbps, más detalle en lo bajo).
+  $('inet-gauge-fill').style.setProperty('stroke-dashoffset', String(100 - Math.max(0, Math.min(100, fill))));
+  $('inet-gauge').classList.toggle('is-empty', !(fill > 0.5));
+}
+const gaugeFill = value => (Number.isFinite(value) && value > 0 ? Math.min(100, Math.sqrt(value / 1000) * 100) : 0);
+function renderSpeedProgress(progress) {
+  if (!speedRunning || !progress) return;
+  if (progress.phase === 'ping') { setGauge('ping', Number.isFinite(progress.value) ? String(progress.value) : '—', 'ms', progress.progress * 100); $('inet-ping').textContent = progress.value ?? '—'; }
+  else {
+    setGauge(progress.phase, fixed(progress.value), 'Mbps', gaugeFill(progress.value));
+    $(progress.phase === 'download' ? 'inet-down' : 'inet-up').textContent = fixed(progress.value);
+    $(progress.phase === 'download' ? 'inet-down-mb' : 'inet-up-mb').textContent = fixed(progress.value / 8) + ' MB/s';
+  }
+  for (const box of document.querySelectorAll('.inet-results [data-key]')) box.classList.toggle('is-active', box.dataset.key === progress.phase);
+}
+async function runSpeedTest() {
+  if (speedRunning) { await api.internetCancel(); return; }
+  speedRunning = true; lastSpeed = null; renderQuality();
+  $('inet-start').textContent = 'Detener'; $('inet-start').classList.add('is-running');
+  for (const id of ['inet-ping', 'inet-down', 'inet-up']) $(id).textContent = '—';
+  $('inet-jitter').textContent = 'Variación —'; $('inet-down-mb').textContent = '— MB/s'; $('inet-up-mb').textContent = '— MB/s';
+  $('inet-test-state').textContent = 'Midiendo… no cierres esta sección (unos 20 segundos).';
+  setGauge('ping', '—', 'ms', 0);
+  try {
+    const result = await api.internetSpeed();
+    lastSpeed = result;
+    $('inet-ping').textContent = result.ping; $('inet-jitter').textContent = `Variación ${result.jitter} ms`;
+    $('inet-down').textContent = fixed(result.download); $('inet-down-mb').textContent = fixed(result.download / 8) + ' MB/s';
+    $('inet-up').textContent = fixed(result.upload); $('inet-up-mb').textContent = fixed(result.upload / 8) + ' MB/s';
+    $('inet-server').textContent = result.server;
+    setGauge('done', fixed(result.download), 'Mbps ↓', gaugeFill(result.download));
+    const time = new Date(result.at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    $('inet-test-state').textContent = `Medido a las ${time}${lastNetwork?.kind === 'wifi' ? ' por Wi-Fi: por cable suele ser más rápido.' : '.'}`;
+    renderQuality();
+  } catch (error) {
+    setGauge('idle', '—', 'Mbps', 0);
+    $('inet-test-state').textContent = cleanError(error);
+  } finally {
+    speedRunning = false;
+    $('inet-start').textContent = lastSpeed ? 'Repetir' : 'Iniciar'; $('inet-start').classList.remove('is-running');
+    for (const box of document.querySelectorAll('.inet-results [data-key]')) box.classList.remove('is-active');
+  }
+}
+$('inet-start').onclick = () => { void runSpeedTest(); };
+let lastNetwork = null, internetVpn = false;
+function renderInternetConnection(network = lastNetwork) {
+  lastNetwork = network || lastNetwork;
+  const net = lastNetwork;
+  const local = !net ? 'Detectando…' : net.kind === 'wifi' ? `Wi-Fi${net.ssid ? ' «' + net.ssid + '»' : ''}${net.signal != null ? ' · señal ' + net.signal + '%' : ''}` : net.kind === 'ethernet' ? 'Cable de red' : 'Sin conexión';
+  $('inet-conn').textContent = internetVpn ? `VPN conectada · sobre ${local === 'Detectando…' ? 'internet local' : local}` : 'Internet local · ' + local;
+}
+function sparkline(samples) {
+  const width = 300, height = 64, max = Math.max(80, ...samples.map(sample => sample.ms || 0)) * 1.15;
+  const step = width / Math.max(1, 89);
+  const offset = width - (samples.length - 1) * step;
+  let line = '', cuts = '';
+  samples.forEach((sample, index) => {
+    const x = (offset + index * step).toFixed(1);
+    if (Number.isFinite(sample.ms)) line += `${line && !line.endsWith('M') ? 'L' : 'M'}${x} ${(height - (sample.ms / max) * height).toFixed(1)}`;
+    else { line += 'M'; cuts += `<rect x="${(x - step / 2).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${height}" class="inet-cut"/>`; }
+  });
+  line = line.replace(/M+$/, '').replace(/M+/g, 'M');
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${cuts}<path d="${line}" class="inet-line"/></svg>`;
+}
+function renderStability(series = []) {
+  internetVpn = series.some(item => item.id === 'vpn');
+  renderInternetConnection();
+  const host = $('inet-series');
+  const keep = new Set(series.map(item => item.id));
+  for (const node of [...host.children]) if (!keep.has(node.dataset.id)) node.remove();
+  for (const item of series) {
+    let node = host.querySelector(`[data-id="${item.id}"]`);
+    if (!node) {
+      node = document.createElement('section'); node.className = 'inet-serie'; node.dataset.id = item.id;
+      node.innerHTML = '<div class="inet-serie-head"><b class="inet-serie-name"></b><span class="inet-badge"></span></div><div class="inet-chart"></div><dl class="inet-stats"><div><dt>Promedio</dt><dd data-k="average"></dd></div><div><dt>Variación</dt><dd data-k="jitter"></dd></div><div><dt>Pérdida</dt><dd data-k="loss"></dd></div><div><dt>Cortes</dt><dd data-k="cuts"></dd></div></dl>';
+      host.append(node);
+    }
+    node.querySelector('.inet-serie-name').textContent = item.label;
+    const badge = node.querySelector('.inet-badge'); badge.textContent = STABILITY_LEVELS[item.level] || item.level; badge.dataset.level = item.level;
+    node.querySelector('.inet-chart').innerHTML = sparkline(item.samples);
+    const last = item.samples[item.samples.length - 1];
+    node.querySelector('[data-k="average"]').textContent = item.average != null ? item.average + ' ms' : '—';
+    node.querySelector('[data-k="jitter"]').textContent = item.jitter != null ? item.jitter + ' ms' : '—';
+    node.querySelector('[data-k="loss"]').textContent = item.loss + '%';
+    node.querySelector('[data-k="cuts"]').textContent = String(item.cuts);
+    node.title = last ? (Number.isFinite(last.ms) ? `Última respuesta: ${last.ms} ms` : 'Última medición sin respuesta') : '';
+  }
+}
+function openInternet() {
+  if (busy) return;
+  show('internet'); status('Internet y conexiones.');
+  const plan = inetPlan(); $('inet-plan-mbps').value = String(plan.mbps); if (!$('inet-plan-mbps').value) $('inet-plan-mbps').value = '0'; $('inet-plan-kind').value = plan.kind;
+  renderQuality();
+  void api.internetWatch(true).then(renderStability).catch(() => {});
+  void api.internetInfo().then(info => {
+    if (currentPage !== 'internet') return;
+    internetVpn = info.vpn; if (info.network) lastNetwork = info.network; renderInternetConnection();
+    $('inet-isp').textContent = info.isp || 'No disponible';
+    $('inet-place').textContent = [info.city, info.country].filter(Boolean).join(', ') || 'No disponible';
+  }).catch(() => { $('inet-isp').textContent = 'No disponible'; $('inet-place').textContent = 'No disponible'; });
+  $('internet-back').focus();
+}
+function stopInternet() { void api.internetWatch(false).catch(() => {}); }
+$('home-internet').onclick = openInternet;
+$('internet-back').onclick = () => { if (!busy) void initialize(); };
+$('picker-back').onclick = () => $('cancel-picker').click();
+$('settings-back').onclick = () => $('settings-cancel').click();

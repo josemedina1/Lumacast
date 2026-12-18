@@ -16,8 +16,11 @@ const { TransmissionBadge } = require('./transmission-badge');
 let transmissionBadge = null;
 const { FloatingWidget } = require('./floating-widget');
 const { NetworkMonitor, WeatherService } = require('./widget-services');
+const internet = require('./internet');
 const { OpenWeatherClient, KeyStore, safeUrl: openWeatherUrl } = require('./openweather');
 let widget = null, networkMonitor = null, weather = null, openWeather = null;
+// Internet y conexiones: test de velocidad y monitor de estabilidad (solo con su sección abierta).
+let speedTest = null, stability = null, internetWatching = false, lastNetwork = null;
 let sending = false, latestUpdate = null, widgetMode = false;
 let tray = null;
 let quitting = false;
@@ -57,7 +60,15 @@ function showWidget() {
 }
 // El receptor vuelve a segundo plano al terminar una presentación: si estaba en la barra, la muestra.
 function backToBackground() { hideWindow(); if (widgetMode) showWidget(); }
-function hideWidget() { widget?.hide(); networkMonitor?.stop(); weather?.stop(); }
+// Destinos del monitor de estabilidad: internet siempre; con la VPN conectada, también su servidor
+// (configurado por Soporte TI en este equipo, nunca en el repositorio).
+function internetTargets() {
+  const targets = [{ id: 'internet', ...internet.INTERNET_TARGET }];
+  const config = vpnStore().get();
+  if (vpnConnection().connected && config.server) targets.push({ id: 'vpn', host: config.server, port: config.port || 443, label: 'VPN · ' + (config.name || 'Empresa') });
+  return targets;
+}
+function hideWidget() { widget?.hide(); if (!internetWatching) networkMonitor?.stop(); weather?.stop(); }
 function minimizeToWidget() {
   if (!win || win.isDestroyed()) return;
   widgetMode = true;
@@ -115,6 +126,7 @@ const VPN_METHODS = ['cli', 'auto', 'openconnect'];
 let vpnConfigStore, vpnCredentialStore, vpnClient = null, fortiCache = null, serviceCache = null, vpnSince = 0, vpnLastKey = '', vpnTimer = 0;
 let vpnBusy = null; // { method, step } mientras se conecta o desconecta
 let vpnMethod = ''; // con qué opción se conectó (para desconectar con la misma)
+const weatherPlaceFile = () => path.join(app.getPath('userData'), 'weather-place.json');
 const vpnStore = () => (vpnConfigStore ||= new vpn.VpnConfigStore(path.join(app.getPath('userData'), 'vpn.json')));
 const vpnCredentials = () => (vpnCredentialStore ||= new vpn.CredentialStore({ file: path.join(app.getPath('userData'), 'vpn-credentials.bin'), crypto: safeStorage }));
 const unpacked = file => file.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
@@ -293,7 +305,7 @@ async function openFortiClient() {
 function sendToApp(message) { if (win && !win.isDestroyed()) win.webContents.send('session-event', message); }
 function widgetCommand(command) {
   if (command === 'menu') showWindow();
-  else if (command === 'transmit' || command === 'vpn' || command === 'updates') { showWindow(); sendToApp({ type: 'widget-command', command }); }
+  else if (command === 'transmit' || command === 'vpn' || command === 'updates' || command === 'weather' || command === 'home' || command === 'internet') { showWindow(); sendToApp({ type: 'widget-command', command }); }
   else if (command === 'stop') sendToApp({ type: 'widget-command', command });
   // Burbuja VPN sin conectar: con usuario guardado conecta en segundo plano (la burbuja muestra la
   // carga); si faltan datos o hay un error, abre el panel VPN para pedirlos o mostrarlo.
@@ -427,11 +439,43 @@ app.whenReady().then(() => {
   });
   handle('display-settings', () => shell.openExternal('ms-settings:display'));
   // Clima: la clave solo entra (se cifra y guarda); nunca se devuelve a la ventana.
-  const weatherStatus = () => ({ configured: !!openWeather?.configured, usage: openWeather?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, text: weather.last.text, city: weather.last.city, note: weather.last.note } : null, error: weather?.providerError || '' });
+  const weatherStatus = () => ({ configured: !!openWeather?.configured, usage: openWeather?.usage(), last: weather?.last ? { provider: weather.last.provider, ok: weather.last.ok, temperature: weather.last.temperature, feelsLike: weather.last.feelsLike, humidity: weather.last.humidity, wind: weather.last.wind, uv: weather.last.uv, text: weather.last.text, icon: weather.last.icon, city: weather.last.city, country: weather.last.country, source: weather.last.source, updatedAt: weather.last.updatedAt, note: weather.last.note } : null, manual: weather?.manual || null, error: weather?.providerError || '' });
   handle('weather-settings', () => weatherStatus());
+  // Clima al abrir su ventana: sin clave ni datos del usuario (Open-Meteo si no hay clave de OpenWeather).
+  handle('weather-now', async () => { await weather.current(); return weatherStatus(); });
+  handle('weather-search', query => weather.searchPlaces(query));
+  handle('weather-place', async place => {
+    await weather.setManual(place);
+    fs.writeFile(weatherPlaceFile(), JSON.stringify(weather.manual), () => {});
+    return weatherStatus();
+  });
   handle('weather-key-save', async key => { openWeather.keyStore.set(key); await weather.reload(); return weatherStatus(); });
   handle('weather-key-clear', async () => { openWeather.keyStore.clear(); await weather.reload(); return weatherStatus(); });
-  handle('weather-open', () => shell.openExternal('https://openweathermap.org/'));
+  // Internet y conexiones.
+  handle('internet-info', async () => {
+    const vpnOn = vpnConnection().connected;
+    const [ip, place] = await Promise.all([
+      net.fetch('https://ipapi.co/json/', { headers: { 'User-Agent': 'LumaCast' }, cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+      weather ? weather.autoPlace().catch(() => null) : null
+    ]);
+    return {
+      network: lastNetwork, vpn: vpnOn, vpnName: vpnOn ? (vpnStore().get().name || 'VPN') : '',
+      isp: String(ip?.org || '').slice(0, 80), city: String(place?.city || ip?.city || '').slice(0, 80), country: String(place?.country || ip?.country_name || '').slice(0, 60)
+    };
+  });
+  handle('internet-speed', () => speedTest.run(progress => sendToApp({ type: 'internet-progress', progress })));
+  handle('internet-cancel', () => { speedTest.cancel(); });
+  handle('internet-watch', on => {
+    internetWatching = !!on;
+    if (internetWatching) {
+      stability.start();
+      const settings = config.getConfiguration();
+      if (!testMode) networkMonitor?.start(!settings.isReceiver && settings.receiverHost ? settings.receiverHost : '');
+    }
+    else { stability.stop(); speedTest.cancel(); if (!widget?.visible) networkMonitor?.stop(); }
+    return stability.snapshot();
+  });
+  handle('weather-open', () => shell.openExternal(weather?.last?.provider === 'OpenWeather' ? 'https://openweathermap.org/' : 'https://open-meteo.com/'));
   // VPN con FortiClient: la conexión la define Soporte TI (tuerca) y la aplica en FortiClient.
   handle('vpn-status', () => vpnState(true));
   handle('vpn-read-certificate', input => vpn.fetchPin(input));
@@ -576,7 +620,9 @@ app.whenReady().then(() => {
     event.preventDefault();
     minimizeToWidget();
   });
-  networkMonitor = new NetworkMonitor(network => widget.update({ network }));
+  networkMonitor = new NetworkMonitor(network => { lastNetwork = network; widget.update({ network }); if (internetWatching) sendToApp({ type: 'internet-network', network }); });
+  speedTest = new internet.SpeedTest({ fetch: (url, options) => net.fetch(url, options) });
+  stability = new internet.StabilityMonitor({ targets: internetTargets, onSample: series => sendToApp({ type: 'internet-stability', series }) });
   // Clave de OpenWeather cifrada con Windows en la carpeta de datos de este equipo (nunca en el repositorio).
   openWeather = new OpenWeatherClient({
     fetch: (url, options) => net.fetch(url, options),
@@ -585,7 +631,8 @@ app.whenReady().then(() => {
   });
   // Restos de la versión con Meteored (0.21.x): su clave y su caché ya no se usan.
   for (const name of ['meteored.key', 'meteored-cache.json']) fs.rm(path.join(app.getPath('userData'), name), { force: true }, () => {});
-  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), provider: openWeather, onUpdate: data => widget.update({ weather: data }) });
+  let manualPlace = null; try { manualPlace = JSON.parse(fs.readFileSync(weatherPlaceFile(), 'utf8')); } catch {}
+  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), provider: openWeather, manual: manualPlace, onUpdate: data => widget.update({ weather: data }) });
   // Al minimizar, LumaCast se convierte en la barra flotante sobre la barra de tareas.
   win.on('minimize', minimizeToWidget);
   win.on('restore', hideWidget);

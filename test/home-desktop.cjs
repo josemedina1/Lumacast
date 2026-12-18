@@ -116,29 +116,26 @@ const root = path.resolve(__dirname, '..');
 
     // Herramientas: Transmitir pantalla primero y destacada.
     const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-connection', 'home-vpn', 'home-theme', 'home-update', 'home-widget']);
+    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-vpn', 'home-lab']);
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
-    // Tema desde el acceso directo.
-    assert.equal(await page.textContent('#home-theme-label'), 'Tema claro');
-    await page.click('#home-theme');
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
-    assert.equal(await page.textContent('#home-theme-label'), 'Tema oscuro');
-    await page.click('#home-theme');
+    // Tema, actualización y barra flotante ya no están en Inicio (Configuración arriba y minimizar).
+    for (const id of ['home-theme', 'home-update', 'home-widget']) assert.equal(await page.$('#' + id), null, id);
 
-    // Actualización: muestra la versión instalada y abre la búsqueda.
-    assert.equal(await page.textContent('#home-update-label'), 'Buscar actualización');
-    assert.match(await page.textContent('#home-update-hint'), /^Versión .+ instalada$/);
-
-    // Conexión abre la configuración remota.
-    await page.click('#home-connection');
+    // Conexión remota: módulo en desarrollo. La configuración de la transmisión, desde la tuerca.
+    await page.click('#home-remote');
+    await page.waitForSelector('#lab:not([hidden])');
+    assert.equal(await page.textContent('#lab-title'), 'Conexión remota');
+    await page.click('#lab-back');
+    await page.waitForSelector('#home:not([hidden])');
+    await page.click('#page-settings'); await page.click('#menu-connection');
     await page.waitForSelector('#settings:not([hidden])');
     await page.click('#settings-cancel');
     await page.waitForSelector('#home:not([hidden])');
 
-    // Barra flotante: minimiza a la barra.
+    // Barra flotante: minimizar lleva a la barra.
     const opened = app.waitForEvent('window');
-    await page.click('#home-widget');
+    await page.click('#window-minimize');
     const widget = await opened;
     await widget.waitForSelector('#bar');
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html')).isVisible()), false);

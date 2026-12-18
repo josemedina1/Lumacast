@@ -67,8 +67,9 @@ function placeName(reverse) {
 class WeatherService {
   // provider: cliente de OpenWeather (src/openweather.js). Si tiene clave se usa primero; si no
   // hay clave, se agotó el tope diario o falla, se usa Open-Meteo.
-  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation, provider = null }) {
-    Object.assign(this, { fetch, onUpdate, locate, provider });
+  // manual: lugar elegido por el usuario ({ name, region, country, lat, lon }); sin él, la ubicación es automática.
+  constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation, provider = null, manual = null }) {
+    Object.assign(this, { fetch, onUpdate, locate, provider, manual: validPlace(manual) });
     this.providerError = '';
     this.place = null; this.placeAt = 0; this.timer = null; this.last = null;
   }
@@ -93,6 +94,11 @@ class WeatherService {
   }
   // 1) Ubicación de Windows (GPS/Wi-Fi). 2) Si está desactivada, ubicación aproximada por la red.
   async resolvePlace() {
+    if (this.manual) return { lat: this.manual.lat, lon: this.manual.lon, city: this.manual.name, country: this.manual.country, source: 'manual' };
+    return this.autoPlace();
+  }
+  // Ubicación real del equipo (sin el lugar elegido a mano): también la usa «Internet y conexiones».
+  async autoPlace() {
     if (this.place && Date.now() - this.placeAt < 20 * 60 * 1000) return this.place;
     let place = await this.locate().catch(() => null);
     let denied = place?.error === 'denied';
@@ -130,15 +136,32 @@ class WeatherService {
         catch (error) { note = error.code === 'budget' ? 'OpenWeather: consultas de hoy agotadas' : error.code === 'key' ? 'OpenWeather rechazó la clave' : 'OpenWeather no disponible'; this.providerError = error.message; }
       }
       if (!result) result = await this.openMeteo(place);
-      this.last = { ...result, source: place.source, note };
+      this.last = { ...result, city: place.source === 'manual' ? place.city : (result.city || place.city), country: place.country || '', source: place.source, note, updatedAt: result.updatedAt || Date.now() };
     } catch { this.last = { ok: false, text: 'Clima no disponible', icon: 'cloud', city: 'Sin conexión o ubicación' }; }
     this.onUpdate(this.last);
     return this.last;
   }
+  // Busca comunas, ciudades o países (geocodificación de Open-Meteo, sin clave).
+  async searchPlaces(query) {
+    const text = String(query || '').trim().slice(0, 80);
+    if (text.length < 2) return [];
+    const data = await this.json('https://geocoding-api.open-meteo.com/v1/search?count=8&language=es&format=json&name=' + encodeURIComponent(text));
+    return (data.results || []).map(item => validPlace({ name: item.name, region: item.admin1 || '', country: item.country || '', lat: item.latitude, lon: item.longitude })).filter(Boolean);
+  }
+  // Lugar elegido (o null para volver a la ubicación automática): se consulta de nuevo enseguida.
+  async setManual(place) { this.manual = validPlace(place); this.place = null; return this.refresh(); }
+  // Clima al abrir la ventana del clima: el último si es reciente; si no, uno nuevo.
+  async current() { return this.last?.ok && Date.now() - (this.last.updatedAt || 0) < 10 * 60 * 1000 ? this.last : this.refresh(); }
   // Clave guardada o quitada: se consulta de nuevo enseguida.
   async reload() { this.providerError = ''; this.provider?.resume(); return this.refresh(); }
   start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 5 * 60 * 1000); }
   stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { NetworkMonitor, WeatherService, networkRate, describeWeather, placeName, compass };
+function validPlace(place) {
+  if (!place || !Number.isFinite(Number(place.lat)) || !Number.isFinite(Number(place.lon))) return null;
+  const text = value => String(value || '').slice(0, 80);
+  return { name: text(place.name), region: text(place.region), country: text(place.country), lat: Number(place.lat), lon: Number(place.lon) };
+}
+
+module.exports = { NetworkMonitor, WeatherService, validPlace, networkRate, describeWeather, placeName, compass };

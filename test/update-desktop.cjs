@@ -45,21 +45,21 @@ const root = path.resolve(__dirname, '..');
     await page.waitForSelector('#choose-send:enabled');
     // Sin versión nueva: sin punto rojo y el texto invita a buscar.
     await page.waitForTimeout(800);
-    await page.click('#settings-button');
+    await page.click('#nav-toggle'); await page.waitForSelector('#menu-update:visible');
     assert.equal(await page.textContent('#menu-update-label'), 'Buscar actualización');
-    assert.equal(await page.evaluate(() => document.getElementById('settings-button').classList.contains('has-update')), false);
+    assert.equal(await page.evaluate(() => document.getElementById('nav-toggle').classList.contains('has-update')), false);
     assert.match(await page.textContent('#menu-update-hint'), /^Versión .+ instalada$/);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape'); await page.waitForSelector('#nav-drawer', { state: 'hidden' });
     // Se publica una versión con la app abierta: la consulta automática la detecta sola.
     published = true;
-    await page.waitForFunction(() => document.getElementById('settings-button').classList.contains('has-update'), null, { timeout: 10000 });
-    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('settings-button'), '::after').backgroundColor), 'rgb(255, 59, 78)', 'Punto rojo');
-    await page.click('#settings-button');
+    await page.waitForFunction(() => document.getElementById('nav-toggle').classList.contains('has-update'), null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('nav-toggle'), '::after').backgroundColor), 'rgb(255, 59, 78)', 'Punto rojo');
+    await page.click('#nav-toggle'); await page.waitForSelector('#menu-update:visible');
     assert.equal(await page.textContent('#menu-update-label'), 'Actualización disponible');
     assert.equal(await page.textContent('#menu-update-hint'), 'Versión 0.99.0 lista para instalar');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#menu-update .update-icon'), '::after').backgroundColor), 'rgb(255, 59, 78)');
     await page.waitForTimeout(250); await page.screenshot({ path: path.join(root, 'artifacts', 'menu-actualizacion.png') });
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape'); await page.waitForSelector('#nav-drawer', { state: 'hidden' });
     // La barra flotante también lo indica.
     const opened = app.waitForEvent('window');
     await page.click('#window-minimize');
@@ -76,7 +76,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.evaluate(() => document.getElementById('update-dialog').open), false);
     assert.equal(downloads, 0);
     // El modal pide confirmación; «Ahora no» no descarga.
-    await page.click('#settings-button'); await page.click('#menu-update');
+    await page.click('#nav-toggle'); await page.click('#menu-update');
     await page.waitForSelector('#update-confirm:visible');
     assert.match(await page.textContent('#update-title'), /¿Actualizar a LumaCast 0\.99\.0\?/);
     await page.screenshot({ path: path.join(root, 'artifacts', 'update-modal.png') });
@@ -84,7 +84,7 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.evaluate(() => document.getElementById('update-dialog').open), false);
     assert.equal(downloads, 0, 'Cancelar no debe descargar');
     // Confirmar descarga, verifica e inicia la instalación sin más clics.
-    await page.click('#settings-button'); await page.click('#menu-update');
+    await page.click('#nav-toggle'); await page.click('#menu-update');
     await page.click('#update-confirm');
     assert.equal(await page.isVisible('#update-cancel'), false, 'Durante la instalación no se puede cerrar el modal');
     await page.waitForFunction(() => /Instalando LumaCast 0\.99\.0/.test(document.getElementById('update-title').textContent), null, { timeout: 60000 });

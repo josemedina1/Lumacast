@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const stage = $('stage'), bar = $('bar'), bubbles = $('bubbles');
 const tools = [...bubbles.querySelectorAll('.bubble')];
 const dockEnd = $('dock-end'), logo = $('logo');
-const HINT = 'Clic: herramientas · Doble clic: abrir LumaCast · Mantén y arrastra para mover';
+const HINT = 'LumaCast: clic izquierdo, herramientas; clic derecho, más opciones; doble clic, abrir LumaCast';
 let open = false, busy = false, docked = false, editing = false, state = { role: 'sender', sending: false, update: null };
 const DOCK_HINT = 'Menú fijado arriba · Arrástralo para moverlo por el borde o soltarlo en otro lugar · Doble clic: abrir LumaCast';
 
@@ -20,8 +20,6 @@ function renderNetwork(net) {
   const kind = net.kind === 'wifi' ? (net.signal != null ? `Wi-Fi ${net.signal}%` : 'Wi-Fi') : net.kind === 'ethernet' ? 'Cable' : 'Desconectado';
   $('net-detail').textContent = net.kind === 'none' ? kind : `↑ ${speed(net.up)} MB/s · ${kind}`;
   bar.dataset.ping = Number.isFinite(net.ping) ? net.ping : '';
-  const hint = docked ? DOCK_HINT : HINT;
-  bar.title = Number.isFinite(net.ping) ? `Latencia hacia ${net.via === 'receiver' ? 'el receptor' : 'el router'}: ${net.ping} ms\n${hint}` : hint;
 }
 function renderWeather(weather) {
   if (!weather) return;
@@ -44,6 +42,59 @@ function renderTheme() {
   $('tool-theme').dataset.next = next;
   $('tool-theme-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
 }
+// Avatar flotante junto a un costado: el menú no lo mueve; las burbujas se abren en abanico hacia
+// el lado libre. orbX: posición del avatar en la ventana (160 = centro, abanico normal hacia arriba).
+// Menús del avatar: clic izquierdo = herramientas; clic derecho = configuración.
+// «Inicio» (la opción principal, al centro) abre LumaCast en su pantalla de inicio.
+const MENU_SETS = { tools: ['tool-cast', 'tool-net', 'tool-home', 'tool-vpn'], settings: ['tool-theme', 'tool-update', 'tool-weather', 'tool-menu'] };
+const ALL_BUBBLES = ['tool-cast', 'tool-net', 'tool-home', 'tool-vpn', 'tool-menu', 'tool-theme', 'tool-update', 'tool-weather'];
+let menuSet = 'tools', lastOrbX = null;
+// Abanico de burbujas alrededor del avatar (orbX: dónde está en la ventana; 160 = centro).
+// Siempre separadas por igual (nunca se tocan) y enteras dentro de la ventana de 320 × 232:
+// se prueba un radio y se gira hacia el lado libre hasta que todas caben.
+function placeBubbles(orbX = lastOrbX) {
+  lastOrbX = Number.isFinite(orbX) ? orbX : null;
+  const center = lastOrbX ?? 160;
+  stage.style.setProperty('--ox', center + 'px');
+  const ids = MENU_SETS[menuSet] || MENU_SETS.tools;
+  for (const id of ALL_BUBBLES) {
+    $(id).classList.toggle('off-set', !ids.includes(id));
+    for (const name of ['--x', '--b', '--r']) $(id).style.removeProperty(name);
+  }
+  const side = Math.abs(center - 160) > 6, toLeft = center > 160, n = ids.length;
+  stage.classList.toggle('side-fan', side);
+  // Centro de cada burbuja medido desde el borde del contenedor (el avatar queda 20 px más allá).
+  // «Inicio» e «Ir a LumaCast» son más grandes (54 px, con margen) que las demás (44 px).
+  const big = id => id === 'tool-menu' || id === 'tool-home';
+  const half = id => big(id) ? 30 : 22;
+  // Atribución obligatoria de OpenWeather (arriba al centro si flota; sobre la barra a la derecha
+  // en la barra de tareas): ninguna burbuja la tapa.
+  const zone = stage.classList.contains('floating') ? { x0: 55, x1: 265, c0: 148, c1: 178 } : { x0: 100, x1: 318, c0: 0, c1: 29 };
+  const credit = p => p.x + half(p.id) > zone.x0 && p.x - half(p.id) < zone.x1 && p.cy + half(p.id) > zone.c0 && p.cy - half(p.id) < zone.c1;
+  const fits = p => p.x - half(p.id) >= 5 && p.x + half(p.id) <= 315 && p.cy - half(p.id) >= -36 && p.cy + half(p.id) <= 156 && !credit(p);
+  const deg = Math.PI / 180;
+  let best = null;
+  for (const radius of [86, 98, 110, 122, 134, 148]) {
+    // Separación mínima de 62 px entre centros: las burbujas nunca se tocan.
+    const step = Math.max(2 * Math.asin(31 / radius) / deg, n <= 2 ? 52 : 0);
+    const span = step * (n - 1);
+    const turns = [];
+    for (let t = 0; t <= 180; t += 2) side ? turns.push(toLeft ? t : -t) : turns.push(t, -t);
+    for (const turn of turns) {
+      const from = 90 + turn + span / 2;
+      const points = ids.map((id, i) => { const a = from - step * i; return { id, a, x: center + radius * Math.cos(a * deg), cy: -20 + radius * Math.sin(a * deg) }; });
+      if (points.every(fits)) { best = points; break; }
+      if (!best && radius === 148 && turn === 0) best = points; // respaldo (no debería usarse)
+    }
+    if (best && best.every(fits)) break;
+  }
+  for (const p of best || []) {
+    $(p.id).style.setProperty('--x', Math.round(p.x) + 'px');
+    $(p.id).style.setProperty('--b', Math.round(p.cy - (big(p.id) ? 27 : 22)) + 'px');
+    $(p.id).style.setProperty('--r', Math.round((90 - p.a) * 0.55) + 'deg');
+  }
+  for (const tool of tools) tool.tabIndex = open && ids.includes(tool.id) ? 0 : -1;
+}
 function renderVpnProgress(value) {
   const pct = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
   $('tool-vpn-pct').textContent = pct + '%';
@@ -52,7 +103,7 @@ function renderVpnProgress(value) {
 function renderTools() {
   const sender = state.role !== 'receiver';
   $('tool-cast').classList.toggle('is-stop', sender && state.sending);
-  $('tool-cast-label').textContent = !sender ? 'Solo en emisor' : state.sending ? 'Detener' : 'Transmitir';
+  $('tool-cast-label').textContent = !sender ? 'Solo en emisor' : state.sending ? 'Detener' : docked ? 'Transmitir' : 'Transmitir pantalla';
   $('tool-cast').disabled = !sender;
   $('tool-cast').setAttribute('aria-label', !sender ? 'Transmitir (solo en el notebook emisor)' : state.sending ? 'Detener la transmisión' : 'Transmitir pantalla');
   // VPN conectada: burbuja verde; al pasar el mouse se pone roja y ofrece desconectar.
@@ -67,7 +118,9 @@ function renderTools() {
   $('tool-vpn-label').textContent = vpnBusy && !docked ? (vpnBusy === 'disconnect' ? 'Desconectando…' : 'Conectando…') : state.vpn && !docked ? 'Desconectar VPN' : docked ? 'VPN' : 'Conectar VPN';
   $('tool-vpn').title = vpnBusy ? (vpnBusy === 'disconnect' ? 'Desconectando la VPN…' : 'Conectando la VPN…') : state.vpn ? 'Desconectar VPN' : '';
   $('tool-vpn').setAttribute('aria-label', vpnBusy ? $('tool-vpn').title : state.vpn ? 'VPN conectada: desconectar' : 'Conectar la VPN');
-  $('tool-menu').setAttribute('aria-label', 'Abrir el menú principal de LumaCast');
+  $('tool-menu').setAttribute('aria-label', 'Ir a LumaCast');
+  $('tool-home').setAttribute('aria-label', 'Inicio de LumaCast');
+  $('tool-menu').querySelector('.bubble-label').textContent = docked ? 'Menú' : 'Ir a LumaCast';
   $('tool-theme').setAttribute('aria-label', $('tool-theme-label').textContent);
   $('tool-update').classList.toggle('has-update', !!state.update);
   $('tool-update-label').textContent = state.update ? 'Actualización disponible' : 'Buscar actualización';
@@ -90,7 +143,9 @@ function setDocked(value) {
   bubbles.setAttribute('aria-hidden', String(!docked && !open));
   for (const tool of tools) tool.tabIndex = docked ? 0 : -1;
   bar.setAttribute('aria-expanded', String(docked));
-  bar.title = docked ? DOCK_HINT : HINT;
+  // Sin «title»: la ayuda al pasar el mouse va en etiquetas propias (no parpadea).
+  bar.removeAttribute('title');
+  bar.setAttribute('aria-label', docked ? DOCK_HINT : HINT);
   if (docked) { stage.classList.remove('dock-in'); void stage.offsetWidth; stage.classList.add('dock-in'); }
 }
 // Editar: modo para ordenar y añadir herramientas (por ahora muestra el espacio «Añadir»).
@@ -112,8 +167,25 @@ function renderDrag(drag) {
   stage.style.setProperty('--stretch', String(1 + stretch));
   stage.style.setProperty('--squash', String(1 - stretch * 0.6));
   stage.classList.toggle('near-top', !!drag.nearTop);
+  setShaking(drag.shake > 0);
+}
+// Sacudidas: el avatar reclama con un globo de texto mientras lo sacuden y, si fueron más de 3 s
+// seguidos, al soltarlo queda mareado (parpadea rápido, se tambalea y le giran estrellas).
+// (el globo de texto lo muestra el proceso principal en una ventana aparte, sin mover la barra).
+function setShaking(value) { stage.classList.toggle('shaking', !!value); }
+function dizzy() {
+  stage.classList.remove('dizzy'); void stage.offsetWidth; stage.classList.add('dizzy');
+  // Parpadeos rápidos, como quien se recupera de un mareo.
+  for (let i = 0; i < 6; i++) setTimeout(() => { logo.classList.add('blink'); setTimeout(() => logo.classList.remove('blink'), 110); }, 150 + i * 330);
+  clearTimeout(dizzy.timer); dizzy.timer = setTimeout(() => stage.classList.remove('dizzy'), 2400);
+}
+// Lanzada contra un costado: vuela y queda pegada como chicle (left/right); null al despegarse.
+function setStuck(side) {
+  stage.classList.remove('stuck', 'stuck-left', 'stuck-right', 'flying');
+  if (side) stage.classList.add('stuck', 'stuck-' + side);
 }
 function resetDrag() {
+  setShaking(false);
   stage.classList.remove('dragging', 'near-top');
   for (const name of ['--tilt', '--stretch-angle', '--stretch', '--squash']) stage.style.removeProperty(name);
 }
@@ -122,11 +194,16 @@ function emerge() { stage.classList.remove('emerge'); void stage.offsetWidth; st
 function apply(data = {}) {
   if ('docked' in data) setDocked(data.docked);
   if (data.drag && dragging) renderDrag(data.drag);
+  if (data.flying) { setStuck(null); stage.classList.add('flying'); }
+  if ('stuck' in data) setStuck(data.stuck);
+  if (data.dizzy) dizzy();
   if (data.emerge) emerge();
   // Fondo de la pantalla detrás de la barra: claro, oscuro o mixto (lo decide el proceso principal).
   if (data.backdrop) stage.dataset.backdrop = data.backdrop;
   // Fuera de la barra de tareas (y sin fijar arriba) se muestra solo el avatar en su círculo.
   if ('floating' in data) stage.classList.toggle('floating', !!data.floating && !docked);
+  if ('orbX' in data) placeBubbles(data.orbX);
+  if ('flip' in data) stage.classList.toggle('flip', !!data.flip);
   if (data.look) lookAt(data.look);
   // Porcentaje de la VPN (cada 150 ms mientras conecta): solo el número y el arco de la burbuja.
   if ('vpnProgress' in data) renderVpnProgress(data.vpnProgress);
@@ -161,7 +238,7 @@ async function setOpen(value, { focus = false } = {}) {
       await frames(1);
       stage.classList.add('bloom');
       bubbles.setAttribute('aria-hidden', 'false'); bar.setAttribute('aria-expanded', 'true');
-      for (const tool of tools) tool.tabIndex = 0;
+      placeBubbles();
       if (focus) setTimeout(() => $('tool-menu').focus(), 120);
     } else {
       open = false; stage.classList.remove('bloom');
@@ -182,25 +259,51 @@ async function run(command) {
 
 // Clic: burbujas (con una breve espera para distinguirlo del doble clic). Doble clic: abre
 // LumaCast. Mantener el clic y mover: arrastra la barra a cualquier lugar de la pantalla.
-let clickTimer = null, press = null, dragging = false, suppressClick = false;
+let clickTimer = null, press = null, dragging = false, menuDragging = false, suppressClick = false;
+// Abre el menú pedido; si ya está abierto ese menú, lo cierra; si está abierto el otro, lo cambia.
+async function toggleMenu(set, options = {}) {
+  if (docked) return;
+  if (open && menuSet === set) { void setOpen(false); return; }
+  if (open) {
+    menuSet = set; stage.classList.remove('bloom'); placeBubbles(); await frames(1); stage.classList.add('bloom');
+    return;
+  }
+  menuSet = set; placeBubbles();
+  await setOpen(true, options);
+}
 bar.addEventListener('click', event => {
   if (suppressClick) { suppressClick = false; return; }
   if (docked) return;
-  if (event.detail === 0) { void setOpen(!open, { focus: true }); return; }
+  if (event.detail === 0) { void toggleMenu('tools', { focus: true }); return; }
   if (event.detail > 1) return;
+  // Clic sostenido (sin moverlo): no abre ni cierra el menú.
+  if (pressedFor > 450) return;
   clearTimeout(clickTimer);
-  clickTimer = setTimeout(() => { void setOpen(!open); }, 240);
+  clickTimer = setTimeout(() => { void toggleMenu('tools'); }, 240);
 });
+bar.addEventListener('contextmenu', event => {
+  event.preventDefault();
+  if (docked || dragging) return;
+  clearTimeout(clickTimer);
+  void toggleMenu('settings');
+});
+let pressedFor = 0;
 bar.addEventListener('dblclick', () => { clearTimeout(clickTimer); void run('menu'); });
 bar.addEventListener('pointerdown', event => {
   if (event.button !== 0) return;
-  press = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  press = { x: event.clientX, y: event.clientY, id: event.pointerId, at: performance.now() };
   bar.setPointerCapture(event.pointerId);
 });
 bar.addEventListener('pointermove', event => {
   if (!press || dragging || event.pointerId !== press.id) return;
   if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) return;
-  dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed', 'emerge'); stage.classList.add('dragging');
+  // Con el menú abierto (avatar flotante) se mueve todo junto y el menú sigue abierto.
+  if (open && stage.classList.contains('floating')) {
+    dragging = true; menuDragging = true; clearTimeout(clickTimer); stage.classList.add('menu-drag');
+    void api.dragStart().then(() => requestAnimationFrame(dragFrame));
+    return;
+  }
+  dragging = true; clearTimeout(clickTimer); stage.classList.remove('landed', 'emerge', 'dizzy'); setStuck(null); stage.classList.add('dragging');
   // Con el menú de burbujas abierto también se arrastra: se cierra al instante y queda el círculo.
   if (open) {
     open = false; stage.classList.remove('open', 'bloom', 'flip', 'swapping');
@@ -234,13 +337,29 @@ setTimeout(blink, 1800);
 function dragFrame() { if (!dragging) return; api.dragTick(); requestAnimationFrame(dragFrame); }
 async function endPress(event) {
   if (!press || event.pointerId !== press.id) return;
+  pressedFor = performance.now() - press.at;
   press = null;
   if (bar.hasPointerCapture(event.pointerId)) bar.releasePointerCapture(event.pointerId);
   if (!dragging) return;
+  if (menuDragging) {
+    dragging = false; menuDragging = false; suppressClick = true; stage.classList.remove('menu-drag');
+    setTimeout(() => { suppressClick = false; }, 400);
+    const result = await api.dragEnd();
+    // Soltado arriba: se fija como fila y el menú de burbujas se cierra.
+    if (result?.docked) {
+      open = false; stage.classList.remove('open', 'bloom', 'flip');
+      bubbles.setAttribute('aria-hidden', 'true'); bar.setAttribute('aria-expanded', 'false');
+      setDocked(true);
+    } else if (result) { stage.classList.toggle('flip', !!result.flip); placeBubbles(); }
+    return;
+  }
   dragging = false; suppressClick = true; resetDrag();
   setTimeout(() => { suppressClick = false; }, 400);
   const result = await api.dragEnd();
   if (result) setDocked(result.docked);
+  // Lanzada: el vuelo y el «chicle» llegan después (stuck); si no, mareo al soltarla.
+  if (result?.thrown) return;
+  if (result?.dizzy) dizzy();
   // Pequeño rebote del pingüino al soltarlo.
   stage.classList.remove('landed'); void stage.offsetWidth; stage.classList.add('landed');
   setTimeout(() => stage.classList.remove('landed'), 700);
@@ -253,10 +372,24 @@ document.addEventListener('pointerup', event => { if (dragging) void endPress(ev
 // Clic en la zona transparente sobre las burbujas: se cierra el menú.
 stage.addEventListener('click', event => { if (open && event.target === bubbles) void setOpen(false); });
 $('tool-cast').onclick = () => { void run(state.sending ? 'stop' : 'transmit'); };
+$('tool-net').onclick = () => { void run('internet'); };
+// Ayuda al pasar el mouse (tras una pausa breve): «Herramientas» y «Más opciones».
+let hintTimer = null;
+const hideHint = () => { clearTimeout(hintTimer); hintTimer = null; void api.hint(false); };
+bar.addEventListener('pointerenter', () => {
+  clearTimeout(hintTimer);
+  if (open || docked || dragging) return;
+  hintTimer = setTimeout(() => { if (!open && !docked && !dragging) void api.hint(true); }, 450);
+});
+bar.addEventListener('pointerleave', hideHint);
+bar.addEventListener('pointerdown', hideHint);
+bar.addEventListener('contextmenu', hideHint);
 // Mientras conecta o desconecta, otro clic no hace nada (la burbuja muestra la carga).
 $('tool-vpn').onclick = () => { if (!state.vpnBusy) void run(state.vpn ? 'vpn-disconnect' : 'vpn-connect'); };
 $('tool-menu').onclick = () => { void run('menu'); };
 $('tool-update').onclick = () => { void run('updates'); };
+$('tool-weather').onclick = () => { void run('weather'); };
+$('tool-home').onclick = () => { void run('home'); };
 $('weather-credit').onclick = () => { void api.command('weather-source'); };
 $('dock-edit').onclick = () => setEditing(!editing);
 $('dock-more').onclick = () => {

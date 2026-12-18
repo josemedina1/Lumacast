@@ -20,22 +20,23 @@ const assert = require('node:assert/strict');
   await save(sender,'sender');await sender.waitForSelector('#home:not([hidden])');
   await sender.reload();await sender.waitForSelector('#home:not([hidden])');
   const saved=await sender.evaluate(()=>tsg.configuration());assert.equal(saved.receiverHost,'127.0.0.1');assert.equal(saved.role,'sender');assert.equal(saved.needsSetup,false);
-  await sender.click('#settings-button');await sender.click('#menu-connection');await sender.fill('#receiver-ip','999.1.2.3');await sender.click('#settings-form button[type="submit"]');await sender.waitForFunction(()=>document.querySelector('#status').classList.contains('error'));assert.equal((await sender.evaluate(()=>tsg.configuration())).receiverHost,'127.0.0.1');await sender.click('#settings-cancel');
+  await sender.click('#page-settings');await sender.click('#menu-connection');await sender.fill('#receiver-ip','999.1.2.3');await sender.click('#settings-form button[type="submit"]');await sender.waitForFunction(()=>document.querySelector('#status').classList.contains('error'));assert.equal((await sender.evaluate(()=>tsg.configuration())).receiverHost,'127.0.0.1');await sender.click('#settings-cancel');
   await sender.click('#choose-send');await sender.uncheck('#share-audio');await sender.waitForSelector('.source-card');assert.equal(await sender.isDisabled('#start-selected'),true);
   // App o ventana es la primera opción y la que se abre por defecto.
   assert.deepEqual(await sender.$$eval('.source-tabs [data-kind]',b=>b.map(x=>x.dataset.kind)),['window','screen','extended']);
   assert.equal(await sender.getAttribute('[data-kind="window"]','aria-pressed'),'true');
-  // Tuerca del selector: modal con la configuración de la conexión; guardar mantiene el selector.
-  await sender.click('#picker-connection');await sender.waitForSelector('#connection-dialog[open]');
+  // Tuerca de arriba (la única en el selector): modal con la configuración de la conexión; guardar mantiene el selector.
+  assert.equal(await sender.$('#picker .head-actions'),null,'Sin tuerca ni ? repetidos abajo');
+  await sender.click('#page-settings');await sender.waitForSelector('#connection-dialog[open]');
   assert.equal(await sender.inputValue('#receiver-ip'),'127.0.0.1');assert.equal(await sender.textContent('#save-settings'),'Guardar');
   assert.equal(await sender.evaluate(()=>document.getElementById('connection-dialog').contains(document.getElementById('settings-form'))),true);
   await sender.keyboard.press('Escape');await sender.waitForSelector('#connection-dialog',{state:'hidden'});assert.equal(await sender.isVisible('#picker'),true,'Escape cierra el modal');
-  await sender.click('#picker-connection');await sender.selectOption('#quality','smooth');await sender.click('#save-settings');
+  await sender.click('#page-settings');await sender.selectOption('#quality','smooth');await sender.click('#save-settings');
   await sender.waitForSelector('#connection-dialog',{state:'hidden'});assert.equal(await sender.isVisible('#picker'),true,'Sigue en el selector');
   assert.equal((await sender.evaluate(()=>tsg.configuration())).quality,'smooth');assert.match(await sender.textContent('#status'),/Conexión guardada/);
-  await sender.click('#picker-connection');await sender.selectOption('#quality','balanced');await sender.click('#save-settings');await sender.waitForSelector('#connection-dialog',{state:'hidden'});
+  await sender.click('#page-settings');await sender.selectOption('#quality','balanced');await sender.click('#save-settings');await sender.waitForSelector('#connection-dialog',{state:'hidden'});
   assert.equal(await sender.evaluate(()=>document.querySelector('#video').srcObject),null);assert.equal(await receiver.isVisible('#receiver'),true);
-  await sender.click('[data-kind="extended"]');await sender.click('#picker-help');await sender.waitForSelector('#help-dialog[open]');assert.match(await sender.textContent('.help-item.is-current'),/controlador de pantalla virtual/);assert.equal(await sender.evaluate(()=>document.querySelectorAll('.help-item.is-current').length),1);await sender.keyboard.press('Escape');await sender.waitForSelector('#help-dialog',{state:'hidden'});assert.equal(await sender.evaluate(()=>document.activeElement.id),'picker-help');assert.equal(await sender.evaluate(()=>document.getElementById('refresh-sources').closest('.source-row')!==null&&document.getElementById('refresh-sources').textContent.trim()===''),true,'Refrescar es un icono junto a las pestañas');
+  await sender.click('[data-kind="extended"]');await sender.click('#page-help');await sender.waitForSelector('#help-dialog[open]');assert.match(await sender.textContent('.help-item.is-current'),/controlador de pantalla virtual/);assert.equal(await sender.evaluate(()=>document.querySelectorAll('.help-item.is-current').length),1);await sender.keyboard.press('Escape');await sender.waitForSelector('#help-dialog',{state:'hidden'});assert.equal(await sender.evaluate(()=>document.activeElement.id),'page-help');assert.equal(await sender.evaluate(()=>document.getElementById('refresh-sources').closest('.source-row')!==null&&document.getElementById('refresh-sources').textContent.trim()===''),true,'Refrescar es un icono junto a las pestañas');
   await sender.click('#cancel-picker');assert.equal(await sender.isVisible('#home'),true);
   const fixture = await senderApp.evaluate(async ({BrowserWindow})=>{const w=new BrowserWindow({width:640,height:360,webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true}});await w.loadURL('data:text/html,'+encodeURIComponent('<!doctype html><title>Contenido elegido de prueba</title><body style="margin:0;background:rgb(32,204,128)">Solo esta ventana</body>'));return {id:w.getMediaSourceId(),windowId:w.id};});
   assert.equal(await sender.locator('[data-kind="web"],#web-form').count(),0);
@@ -48,7 +49,7 @@ const assert = require('node:assert/strict');
   assert.match(await sender.textContent('#view-title'),/Contenido elegido/);
   await senderApp.evaluate(({BrowserWindow},id)=>BrowserWindow.fromId(id).destroy(),fixture.windowId);await sender.waitForSelector('#home:not([hidden])',{timeout:20000});await receiver.waitForSelector('#receiver:not([hidden])');
   assert.equal(await sender.evaluate(()=>document.querySelector('#video').srcObject),null);
-  await sender.click('#settings-button');await sender.click('#menu-connection');await save(sender,'receiver');await sender.waitForFunction(()=>document.querySelector('#status').textContent.includes('reintentará'));
+  await sender.click('#page-settings');await sender.click('#menu-connection');await save(sender,'receiver');await sender.waitForFunction(()=>document.querySelector('#status').textContent.includes('reintentará'));
   await senderApp.evaluate(({app})=>app.quit());
   assert.deepEqual(errors,[]);console.log('OK: primera ejecución, persistencia, IP inválida, cancelar sin transmitir, ayuda de extensión, captura real de ventana, cerrar fuente detiene la sesión.');
  } finally{

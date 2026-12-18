@@ -55,6 +55,56 @@ function orbBounds(point, display) {
     width: ORB_SIZE, height: ORB_SIZE
   };
 }
+// ---- Sacudidas y lanzamientos (juego) ----
+// Sacudir: cambios de dirección rápidos y seguidos mientras se arrastra. Nivel 1 = el avatar
+// reclama («¡Suéltame!»); nivel 2 = más de 3 s seguidos: al soltarlo queda mareado.
+const SHAKE_SPEED = 8, SHAKE_WINDOW = 700, SHAKE_GRACE = 500, SHAKE_TALK = 2000, SHAKE_DIZZY = 3000;
+// Globo de texto: ventana aparte, transparente y sin clics, que acompaña al avatar (así el círculo
+// nunca cambia de tamaño mientras se arrastra: sin parpadeos ni saltos).
+const SHOUT_WIDTH = 190, SHOUT_HEIGHT = 46, SHOUT_TEXTS = ['¡Suéltame!', '¡No me sacudas!', '¡Ayudaaa!', '¡Me mareo!'];
+// Ayuda al pasar el mouse (dos etiquetas blancas).
+const HINT_WIDTH = 210, HINT_HEIGHT = 74;
+const SHOUT_PAD = 0;
+function shakeTracker() {
+  let sign = { x: 0, y: 0 }, flips = [], since = 0, lastFlip = 0, peak = 0;
+  return {
+    step(velocity, now) {
+      for (const axis of ['x', 'y']) {
+        const value = axis === 'x' ? velocity.vx : velocity.vy;
+        if (Math.abs(value) < SHAKE_SPEED) continue;
+        const next = Math.sign(value);
+        if (sign[axis] && next !== sign[axis]) { flips.push(now); lastFlip = now; }
+        sign[axis] = next;
+      }
+      flips = flips.filter(time => now - time <= SHAKE_WINDOW);
+      const shaking = flips.length >= 2;
+      if (shaking && !since) since = now;
+      if (!shaking && since && now - lastFlip > SHAKE_GRACE) since = 0;
+      const level = !since ? 0 : now - since >= SHAKE_DIZZY ? 2 : now - since >= SHAKE_TALK ? 1 : 0;
+      peak = Math.max(peak, level);
+      return level;
+    },
+    // Mareado al soltar: llegó a 3 s y seguía sacudiendo hace poco.
+    dizzy(now) { return peak >= 2 && now - lastFlip <= 900; }
+  };
+}
+// Lanzamiento: velocidad del cursor en los últimos ~120 ms (px/ms). Si va rápido hacia un costado,
+// el avatar vuela hasta ese borde y queda pegado como un chicle.
+const THROW_SPEED = 1.3, THROW_WINDOW = 120;
+function throwSide(samples, now, display) {
+  // Últimos ~120 ms antes de la última lectura (soltar justo después de moverla). Mientras se
+  // arrastra se lee en cada cuadro aunque el cursor no se mueva: si se detuvo, la velocidad es 0.
+  const end = samples[samples.length - 1];
+  if (!end || now - end.t > 150) return null;
+  const recent = samples.filter(sample => end.t - sample.t <= THROW_WINDOW);
+  if (recent.length < 2) return null;
+  const first = recent[0], last = recent[recent.length - 1], dt = Math.max(16, last.t - first.t);
+  const vx = (last.x - first.x) / dt, vy = (last.y - first.y) / dt;
+  if (Math.abs(vx) < THROW_SPEED || Math.abs(vx) < Math.abs(vy) * 0.9) return null;
+  const { bounds } = display;
+  if (last.x <= bounds.x || last.x >= bounds.x + bounds.width) return null;
+  return { side: vx > 0 ? 'right' : 'left', vx, vy };
+}
 function orbNearTop(point, display) { return point.y <= display.bounds.y + DOCK_ZONE; }
 // Dónde queda al soltar el círculo en `point` (el cursor): menú arriba, centrado en ese punto;
 // sobre la barra de tareas, la barra queda completa dentro de ella; en otro lugar, la barra con
@@ -118,6 +168,19 @@ function alignToPixels(rect, display) {
   const snap = (value, origin, size, limit) => Math.min(Math.max(origin + Math.round((value - origin) / step) * step, origin), origin + Math.floor((limit - size) / step) * step);
   return { ...rect, x: snap(rect.x, bounds.x, rect.width, bounds.width), y: snap(rect.y, bounds.y, rect.height, bounds.height) };
 }
+// Menú de burbujas del avatar flotante: el avatar no se mueve de donde está. La ventana se acomoda
+// dentro de la pantalla y orbX dice dónde queda el avatar en ella; junto a un costado, las burbujas
+// se abren hacia el lado libre (widget.js).
+function floatingMenuBounds(bar, display, width) {
+  const orb = orbBounds({ x: bar.x + AVATAR_X, y: bar.y + BAR_HEIGHT / 2 }, display), { bounds } = display;
+  const cx = orb.x + ORB_SIZE / 2, cy = orb.y + ORB_SIZE / 2;
+  const x = Math.round(Math.min(Math.max(cx - width / 2, bounds.x), bounds.x + bounds.width - width));
+  const flip = cy + BAR_HEIGHT / 2 + FLOAT_PAD - EXPANDED_HEIGHT < bounds.y;
+  // El avatar (42 px) queda a 11 px del borde de abajo (o de arriba si se abre hacia abajo): widget.css.
+  const edge = 21 + FLOAT_PAD - 1;
+  const y = Math.round(flip ? cy - edge : cy + edge - EXPANDED_HEIGHT);
+  return { x, y, width, height: EXPANDED_HEIGHT, flip, floating: true, orbX: cx - x };
+}
 function widgetBounds(display, expanded = false, bar = defaultBar(display), docked = false) {
   if (docked) {
     const width = dockWidth(display), { bounds } = display;
@@ -130,6 +193,7 @@ function widgetBounds(display, expanded = false, bar = defaultBar(display), dock
   const { x, y } = clampBar(bar, display);
   const width = Math.min(BAR_WIDTH, display.bounds.width);
   if (!expanded) return { x, y, width, height: BAR_HEIGHT, flip: false };
+  if (floating) return floatingMenuBounds(bar, display, width);
   const pad = floating ? FLOAT_PAD : 0;
   const flip = y + BAR_HEIGHT + pad - EXPANDED_HEIGHT < display.bounds.y;
   return { x, y: flip ? Math.max(display.bounds.y, y - pad) : y + BAR_HEIGHT + pad - EXPANDED_HEIGHT, width, height: EXPANDED_HEIGHT, flip, ...(floating ? { floating: true } : {}) };
@@ -194,6 +258,7 @@ class FloatingWidget {
     guard('widget-command', command => this.onCommand(String(command)));
     guard('widget-drag-start', () => this.dragStart());
     guard('widget-drag-end', () => this.dragEnd());
+    guard('widget-hint', on => this.setHint(!!on));
     // Pulso del arrastre desde la barra en cada cuadro de la pantalla (requestAnimationFrame):
     // mueve el círculo al ritmo del monitor. El temporizador de dragStart queda de respaldo.
     this.onDragTick = event => { if (this.alive && event.sender === this.window.webContents && this.dragging) this.dragStep?.(true); };
@@ -217,13 +282,15 @@ class FloatingWidget {
   }
   displayFor(bar) { return bar ? screen.getDisplayMatching({ x: bar.x, y: bar.y, width: BAR_WIDTH, height: BAR_HEIGHT }) : screen.getPrimaryDisplay(); }
   place() {
-    if (this.dragging) return;
+    if (this.dragging || this.flying) return;
     const display = this.displayFor(this.bar);
-    const { flip, docked, floating = false, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked);
+    const { flip, docked, floating = false, orbX, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked);
     this.flip = flip; this.floating = floating;
     // Todo en reposo va a la rejilla de píxeles del escalado (barra, menú y círculo flotante).
-    this.window.setBounds(alignToPixels(bounds, display));
-    this.send('widget-data', { docked: this.docked, floating });
+    const aligned = alignToPixels(bounds, display);
+    this.window.setBounds(aligned);
+    // Dónde queda el avatar dentro del menú abierto (el ajuste a píxeles puede correr la ventana).
+    this.send('widget-data', { docked: this.docked, floating, orbX: orbX === undefined ? null : orbX + bounds.x - aligned.x });
   }
   // Arrastre: mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo con
   // el avatar que sigue al cursor; la posición se lee en el proceso principal, así no se pierde
@@ -231,8 +298,10 @@ class FloatingWidget {
   // y el círculo se estire) y si está en la zona superior (para avisar que se fijará el menú).
   dragStart() {
     if (!this.alive) return false;
+    this.setHint(false);
     clearInterval(this.dragTimer);
-    // Con el menú de burbujas abierto también se puede arrastrar: se cierra y se vuelve círculo.
+    // Avatar flotante con el menú de burbujas abierto: se mueve todo junto y el menú sigue abierto.
+    if (this.expanded && this.floating && !this.docked) return this.menuDragStart();
     this.expanded = false;
     this.dragging = true;
     if (this.docked) { this.docked = false; this.send('widget-data', { docked: false }); }
@@ -242,6 +311,13 @@ class FloatingWidget {
     };
     const first = follow();
     this.window.setBounds(first.orb);
+    // Por si estaba pegada a un costado o volando: se despega al tomarla.
+    clearInterval(this.flight); this.flight = null; this.flying = false;
+    if (this.stuck) { this.stuck = null; this.send('widget-data', { stuck: null }); }
+    const shake = shakeTracker(); let shout = 0;
+    this.ensureShout();
+    this.throwSamples = [{ t: performance.now(), x: first.cursor.x, y: first.cursor.y }];
+    this.shake = shake;
     let last = first.orb, lastAt = performance.now(), velocity = { vx: 0, vy: 0 }, sent = { vx: 0, vy: 0, top: null }, lastSend = 0;
     let lastTick = 0;
     this.dragStep = (fromFrame = false) => {
@@ -253,9 +329,12 @@ class FloatingWidget {
       const elapsed = Math.max(1, now - lastAt);
       const { cursor, display, orb } = follow();
       const moved = orb.x !== last.x || orb.y !== last.y;
+      this.throwSamples.push({ t: now, x: cursor.x, y: cursor.y });
+      if (this.throwSamples.length > 24) this.throwSamples.shift();
       // setBounds con tamaño fijo: con el escalado de Windows (125 %, 150 %) setPosition agranda
       // la ventana un píxel en cada paso y la barra se «alargaba sola» al moverla.
       if (moved) this.window.setBounds(orb);
+      if (shout) this.moveShout(orb, display);
       // Velocidad suavizada en px por cuadro de 16 ms (no depende de cuántas veces se llame):
       // el avatar se inclina y el círculo se estira con ella.
       const decay = Math.pow(0.9, elapsed / 16), gain = 16 / elapsed * 0.5;
@@ -263,23 +342,144 @@ class FloatingWidget {
       last = orb; lastAt = now;
       const vx = Math.round(velocity.vx), vy = Math.round(velocity.vy);
       const top = orbNearTop(cursor, display);
+      const level = shake.step(velocity, now);
+      if (level !== shout) {
+        const was = shout; shout = level;
+        if (shout && !was) this.showShout(orb, display); else if (!shout) this.hideShout();
+        sent.top = null; // fuerza el envío con el nivel nuevo
+      }
       if (top !== sent.top || (now - lastSend > 32 && (Math.abs(vx - sent.vx) > 1 || Math.abs(vy - sent.vy) > 1))) {
         sent = { vx, vy, top }; lastSend = now;
-        this.send('widget-data', { drag: { vx, vy, nearTop: top } });
+        this.send('widget-data', { drag: { vx, vy, nearTop: top, shake: shout } });
       }
     };
     this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(false); }, 16);
     this.send('widget-data', { drag: { vx: 0, vy: 0, nearTop: orbNearTop(first.cursor, first.display) } });
     return true;
   }
+  // Arrastre con el menú abierto: la ventana del menú sigue al cursor (el avatar queda bajo el
+  // puntero) y las burbujas se reacomodan si se acerca a un borde. Mismo tamaño: sin parpadeos.
+  menuDragStart() {
+    this.dragging = true; this.menuDrag = true;
+    let lastTick = 0, key = '';
+    // Dónde se tomó el avatar: así no salta bajo el puntero al empezar.
+    const startCursor = screen.getCursorScreenPoint(), startDisplay = this.displayFor(this.bar);
+    const start = floatingMenuBounds(this.bar || defaultBar(startDisplay), startDisplay, Math.min(BAR_WIDTH, startDisplay.bounds.width));
+    const edge = 21 + FLOAT_PAD - 1;
+    const orbCenter = { x: start.x + start.orbX, y: start.flip ? start.y + edge : start.y + EXPANDED_HEIGHT - edge };
+    const grab = { x: startCursor.x - orbCenter.x, y: startCursor.y - orbCenter.y };
+    this.menuGrab = grab;
+    this.dragStep = (fromFrame = false) => {
+      if (!this.alive || !this.dragging) return;
+      const now = performance.now();
+      if (fromFrame) lastTick = now; else if (now - lastTick < 40) return;
+      const cursor = screen.getCursorScreenPoint(), display = screen.getDisplayNearestPoint(cursor);
+      const bar = { x: Math.round(cursor.x - grab.x - AVATAR_X), y: Math.round(cursor.y - grab.y - BAR_HEIGHT / 2) };
+      const { flip, orbX, floating, ...bounds } = floatingMenuBounds(bar, display, Math.min(BAR_WIDTH, display.bounds.width));
+      this.window.setBounds(bounds);
+      this.bar = bar; this.flip = flip;
+      const next = flip + ':' + Math.round(orbX);
+      if (next !== key) { key = next; this.send('widget-data', { orbX, flip }); }
+    };
+    this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(false); }, 16);
+    return true;
+  }
+  // ---- Ayuda al pasar el mouse: «Herramientas · clic izquierdo» y «Más opciones · clic derecho» ----
+  // Va en la misma ventana aparte del globo (transparente y sin clics): así no parpadea ni
+  // cambia el tamaño de la barra.
+  setHint(on) {
+    const blocked = this.dragging || this.shouting || this.expanded || this.docked || this.flying || !this.visible;
+    if (!on || blocked) {
+      if (this.hinting) { this.hinting = false; if (!this.shouting && this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.hide(); }
+      return;
+    }
+    this.ensureShout();
+    const anchor = this.window.getBounds(), display = screen.getDisplayMatching(anchor), area = display.bounds;
+    const below = anchor.y - HINT_HEIGHT < area.y;
+    const x = Math.round(Math.min(Math.max(anchor.x + anchor.width / 2 - HINT_WIDTH / 2, area.x), area.x + area.width - HINT_WIDTH));
+    const rect = { x, y: below ? anchor.y + anchor.height - 2 : anchor.y - HINT_HEIGHT + 2, width: HINT_WIDTH, height: HINT_HEIGHT };
+    this.hinting = true;
+    void this.shoutReady.then(() => {
+      const win = this.shoutWindow;
+      if (!this.hinting || this.shouting || !win || win.isDestroyed()) return;
+      win.setBounds(rect); win.webContents.send('shout-hint', { below });
+      win.showInactive(); win.moveTop();
+    });
+  }
+  // ---- Globo de texto al sacudirlo ----
+  shoutRect(orb, display) {
+    const { bounds } = display, below = orb.y - SHOUT_HEIGHT < bounds.y;
+    const x = Math.round(Math.min(Math.max(orb.x + orb.width / 2 - SHOUT_WIDTH / 2, bounds.x), bounds.x + bounds.width - SHOUT_WIDTH));
+    return { below, rect: { x, y: below ? orb.y + orb.height - 4 : orb.y - SHOUT_HEIGHT + 4, width: SHOUT_WIDTH, height: SHOUT_HEIGHT } };
+  }
+  // La ventana del globo se crea por adelantado (oculta): tarda en cargar y debe estar lista al sacudir.
+  ensureShout() {
+    if (!this.shoutWindow || this.shoutWindow.isDestroyed()) {
+      const win = new BrowserWindow({
+        width: SHOUT_WIDTH, height: SHOUT_HEIGHT, show: false, title: 'LumaCast · Globo',
+        frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, skipTaskbar: true, focusable: false,
+        resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true,
+        webPreferences: { preload: path.join(__dirname, 'shout-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true }
+      });
+      win.setAlwaysOnTop(true, 'screen-saver'); win.setContentProtection(true); win.setIgnoreMouseEvents(true);
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.webContents.on('will-navigate', event => event.preventDefault());
+      this.shoutReady = new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+      void win.loadFile(path.join(__dirname, 'shout.html'));
+      this.shoutWindow = win;
+    }
+  }
+  showShout(orb, display) {
+    this.ensureShout(); this.hinting = false;
+    let index = 0;
+    const say = () => {
+      const win = this.shoutWindow; if (!win || win.isDestroyed()) return;
+      win.webContents.send('shout-text', { text: SHOUT_TEXTS[index++ % SHOUT_TEXTS.length], below: this.shoutBelow });
+    };
+    this.moveShout(orb, display);
+    void this.shoutReady.then(() => {
+      if (!this.shouting) return;
+      say(); this.shoutWindow.showInactive(); this.shoutWindow.moveTop();
+      clearInterval(this.shoutTimer); this.shoutTimer = setInterval(say, 1100);
+    });
+    this.shouting = true;
+  }
+  moveShout(orb, display) {
+    const win = this.shoutWindow; if (!win || win.isDestroyed()) return;
+    const { below, rect } = this.shoutRect(orb, display);
+    if (below !== this.shoutBelow) { this.shoutBelow = below; win.webContents.send('shout-text', { text: '', below }); }
+    win.setBounds(rect);
+  }
+  hideShout() {
+    this.shouting = false; clearInterval(this.shoutTimer); this.shoutTimer = null;
+    if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.hide();
+  }
   dragEnd() {
     clearInterval(this.dragTimer); this.dragTimer = null;
     const wasDragging = this.dragging; this.dragging = false;
+    this.hideShout();
     if (!this.alive) return null;
+    if (this.menuDrag) {
+      this.menuDrag = false;
+      const cursor = screen.getCursorScreenPoint(), grab = this.menuGrab || { x: 0, y: 0 };
+      const point = { x: cursor.x - grab.x, y: cursor.y - grab.y };
+      const display = screen.getDisplayNearestPoint(point), drop = dropAt(point, display);
+      this.bar = drop.bar; this.docked = drop.docked;
+      if (drop.docked) this.expanded = false;
+      this.place(); this.savePosition();
+      this.forceNextBackdrop = true; this.startBackdrop();
+      return { ...this.bar, docked: this.docked, menu: true, expanded: this.expanded, flip: this.flip };
+    }
+    let dizzy = false;
     if (wasDragging) {
       // Se usa el cursor (no el centro del círculo) para poder dejarla pegada al borde inferior.
       const point = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(point), drop = dropAt(point, display);
+      const now = performance.now();
+      dizzy = !!this.shake?.dizzy(now);
+      const thrown = !drop.docked && !onTaskbar(drop.bar, display) && throwSide(this.throwSamples || [], now, display);
+      this.throwSamples = null; this.shake = null;
+      if (thrown) { this.throwTo(thrown, point, display, dizzy); return { ...drop.bar, docked: false, thrown: thrown.side, dizzy }; }
       // Posición final sobre la rejilla de píxeles (ver alignToPixels): lo guardado es lo que se ve.
       const rect = drop.docked
         ? alignToPixels({ x: drop.bar.x, y: display.bounds.y + DOCK_TOP, width: dockWidth(display), height: DOCK_HEIGHT }, display)
@@ -289,7 +489,34 @@ class FloatingWidget {
     this.place(); this.savePosition();
     // Lugar nuevo: se lee el fondo enseguida y se aplica sin esperar la confirmación.
     this.forceNextBackdrop = true; this.startBackdrop();
-    return { ...this.bar, docked: this.docked };
+    return { ...this.bar, docked: this.docked, dizzy };
+  }
+  // Vuelo hasta el borde y «chicle» pegado a la pared. Sigue la dirección del lanzamiento y se
+  // frena un poco; al llegar, el renderer aplasta el círculo contra el borde (stuck).
+  throwTo({ side, vx, vy }, point, display, dizzy) {
+    const { bounds } = display, half = ORB_SIZE / 2;
+    const start = { x: point.x, y: point.y };
+    const endX = side === 'right' ? bounds.x + bounds.width - half : bounds.x + half;
+    const distance = Math.abs(endX - start.x);
+    const duration = Math.max(110, Math.min(420, distance / Math.abs(vx)));
+    const endY = Math.min(Math.max(start.y + vy * duration * 0.6, bounds.y + half), bounds.y + bounds.height - half);
+    this.flying = true; this.expanded = false;
+    this.send('widget-data', { flying: side });
+    const began = performance.now();
+    clearInterval(this.flight);
+    this.flight = setInterval(() => {
+      if (!this.alive) { clearInterval(this.flight); this.flight = null; return; }
+      const t = Math.min(1, (performance.now() - began) / duration);
+      const ease = 1 - Math.pow(1 - t, 1.6);
+      this.window.setBounds(orbBounds({ x: start.x + (endX - start.x) * ease, y: start.y + (endY - start.y) * ease }, display));
+      if (t < 1) return;
+      clearInterval(this.flight); this.flight = null; this.flying = false;
+      this.bar = { x: Math.round(endX - AVATAR_X), y: Math.round(endY - BAR_HEIGHT / 2) }; this.docked = false;
+      this.stuck = side;
+      this.place(); this.savePosition();
+      this.send('widget-data', { stuck: side, dizzy });
+      this.forceNextBackdrop = true; this.startBackdrop();
+    }, 16);
   }
   // Fondo adaptativo en tiempo real: cada ~1 s (más seguido al arrastrar) se mira la pantalla
   // detrás de la barra. La barra está excluida de las capturas (setContentProtection), así que
@@ -392,6 +619,8 @@ class FloatingWidget {
     window.webContents.on('render-process-gone', rebuild);
     window.on('unresponsive', rebuild);
     void window.loadFile(path.join(__dirname, 'widget.html'));
+    // Globo de las sacudidas, listo de antemano (oculto).
+    setTimeout(() => { if (this.window === window && !window.isDestroyed()) this.ensureShout(); }, 4000);
     return window;
   }
   show() {
@@ -428,8 +657,12 @@ class FloatingWidget {
   }
   setExpanded(value) {
     if (!this.alive) return { expanded: false, flip: false };
+    if (value) this.setHint(false);
     if (this.docked) return { expanded: false, flip: false, docked: true };
-    this.expanded = !!value; this.place();
+    this.expanded = !!value;
+    // Al abrir el menú se despega de la pared.
+    if (this.expanded && this.stuck) { this.stuck = null; this.send('widget-data', { stuck: null }); }
+    this.place();
     if (this.expanded) this.window.focus();
     return { expanded: this.expanded, flip: this.flip };
   }
@@ -440,7 +673,7 @@ class FloatingWidget {
   pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, floating: !!this.floating && !this.docked, ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
   dispose() {
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
-    clearInterval(this.keepTop); clearInterval(this.dragTimer);
+    clearInterval(this.keepTop); clearInterval(this.dragTimer); clearInterval(this.flight); this.hideShout(); if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.destroy();
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.removeListener(event, this.reposition);
     for (const name of ['widget-state', 'widget-expand', 'widget-collapse', 'widget-command', 'widget-drag-start', 'widget-drag-end']) ipcMain.removeHandler(name);
     ipcMain.removeListener('widget-drag-tick', this.onDragTick);
@@ -448,4 +681,4 @@ class FloatingWidget {
   }
 }
 
-module.exports = { FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
+module.exports = { shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
