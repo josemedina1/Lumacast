@@ -1,4 +1,4 @@
-# LumaCast 0.23.0
+# LumaCast 0.23.1
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 

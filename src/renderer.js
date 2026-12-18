@@ -863,6 +863,8 @@ function renderVpn(info, message = '', error = false) {
   // Lista para conectar: solo el botón redondo (la tarjeta queda para conectado, errores y avisos).
   $('vpn-hero').hidden = loading || state === 'ready';
   $('vpn-hero').classList.toggle('is-connected', state === 'connected');
+  // Distribución de la página según lo que se ve (lista, cargando, conectada u otro aviso).
+  $('vpn').dataset.view = loading ? 'loading' : state === 'connected' ? 'connected' : state === 'ready' || (state === 'error' && config?.configured) ? 'ready' : 'other';
   $('vpn-methods').hidden = loading || !!connection?.connected || state === 'setup' || state === 'missing' || state === 'checking';
   $('vpn-main-title').textContent = 'Conexión VPN ' + (config?.name || 'TSG Quilicura');
   $('vpn-main-help').textContent = config?.configured ? 'Conexión «' + config.name + '»' + (vpnInfo?.savedUser ? ' · usuario ' + vpnInfo.savedUser : ' · la primera vez te pedirá usuario y contraseña') + '.' : '';
@@ -885,6 +887,7 @@ function renderVpn(info, message = '', error = false) {
   $('vpn-open-forti').hidden = !(state === 'missing');
   $('vpn-open-forti').textContent = 'Instalar FortiClient';
   $('vpn-facts').hidden = state !== 'connected' || loading;
+  $('vpn-connect').closest('.vpn-actions').hidden = loading;
   clearInterval(vpnClock);
   if (state === 'connected') {
     $('vpn-ip').textContent = connection.ip || '—';

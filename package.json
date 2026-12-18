@@ -1,6 +1,6 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "description": "Transmisión de pantalla en red local, sin control remoto",
   "author": "LumaCast",
   "private": true,
@@ -58,8 +58,14 @@
       "src/native/vpn-service-setup.ps1"
     ],
     "extraResources": [
-      { "from": "vendor/openconnect", "to": "vpn/openconnect" },
-      { "from": "vendor/vpn-service/LumaCastVpnService.exe", "to": "vpn/LumaCastVpnService.exe" }
+      {
+        "from": "vendor/openconnect",
+        "to": "vpn/openconnect"
+      },
+      {
+        "from": "vendor/vpn-service/LumaCastVpnService.exe",
+        "to": "vpn/LumaCastVpnService.exe"
+      }
     ]
   }
 }

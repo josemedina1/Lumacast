@@ -428,7 +428,7 @@ body.on-home #status:not(.error){display:none}
 .avatar-onyx .o-eyes{translate:calc(var(--look-x,0) * 6px) calc(var(--look-y,0) * 3px);transition:translate .2s ease-out}
 
 /* ---- Herramienta VPN (FortiClient VPN) ---- */
-.vpn-page{display:flex;flex-direction:column;gap:16px;max-width:640px}
+.vpn-page{display:flex;flex-direction:column;gap:16px;max-width:none;width:100%;flex:1 1 auto;min-height:0;overflow:auto}
 .vpn-card{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:16px;border:1px solid var(--line);background:#ffffff06}
 .vpn-icon{position:relative;flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#3fc4ff1a;color:#7fd3ff;transition:background-color .3s,color .3s}
 .vpn-icon svg{width:30px;height:30px}
@@ -647,3 +647,81 @@ body.on-home #status:not(.error){display:none}
 .vpn-actions:has(.vpn-connect[hidden]){display:none}
 @media(prefers-reduced-motion:reduce){.vh-arcs,.vh-dash{animation:none}}
 .app-search input,.app-search input:focus{border:0!important;background:none!important;box-shadow:none!important;height:auto;outline:none}
+
+/* ---- La VPN usa todo el ancho de LumaCast ---- */
+#vpn[data-view=ready] .vpn-methods{flex:1;align-content:center;padding:clamp(8px,3vh,32px) 0}
+#vpn[data-view=ready] .vpn-round{width:clamp(180px,36vh,300px);border-width:5px}
+#vpn[data-view=ready] .vpn-round-label{font-size:clamp(14px,2.2vh,18px)}
+#vpn[data-view=ready] .vpn-main-lead{font-size:clamp(16px,2.6vh,22px)}
+#vpn[data-view=ready] .vpn-main-detail{font-size:13.5px}
+#vpn[data-view=loading] .vpn-loader{flex:1;justify-content:center;min-height:0}
+#vpn[data-view=loading] .vl-stage{width:clamp(220px,46vh,380px)}
+#vpn[data-view=loading] .vl-title{font-size:clamp(16px,2.4vh,20px)}
+#vpn[data-view=other] .vpn-hero{max-width:760px}
+#vpn[data-view=connected] .vpn-hero.is-connected{min-height:clamp(170px,38vh,400px)}
+#vpn[data-view=connected] .vpn-hero.is-connected .vpn-halo{width:clamp(170px,38vh,400px)}
+#vpn[data-view=connected] .vpn-facts dd{font-size:clamp(15px,2.2vh,19px)}
+#vpn[data-view=connected] .vpn-facts dt{font-size:11px}
+#vpn[data-view=connected] .vpn-facts{justify-self:center;width:100%;max-width:900px}
+/* Ventana ancha y conectada: anillo con la tarjeta a la izquierda; datos y «Desconectar» a la derecha. */
+@media(min-width:700px){
+  #vpn[data-view=connected]{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr);column-gap:clamp(28px,5vw,80px);row-gap:clamp(10px,2.4vh,22px)}
+  #vpn[data-view=connected]>*{grid-column:1/-1}
+  #vpn[data-view=connected]>.vpn-hero{grid-column:1;grid-row:2/6;align-self:center}
+  #vpn[data-view=connected]>.vpn-facts{grid-column:2;grid-row:3;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,2.2vh,22px) 32px;max-width:none}
+  #vpn[data-view=connected]>.vpn-facts .vpn-facts-wide{grid-column:1/-1}
+  #vpn[data-view=connected]>.vpn-actions{grid-column:2;grid-row:4;justify-content:flex-start}
+  #vpn[data-view=connected]>.vpn-actions .vpn-connect{min-width:min(300px,100%)}
+}
+main:has(>#vpn:not([hidden])){max-width:1440px}
+
+/* ---- Ajustes: sin recuadros, todo dentro de los círculos y sin barra de desplazamiento ---- */
+.vpn-page{scrollbar-width:none}.vpn-page::-webkit-scrollbar{display:none}
+.vpn-loader,:root[data-theme=light] .vpn-loader{border:0;background:none;padding:4px 0}
+#vpn[data-view=loading] .vl-stage{width:clamp(180px,44vh,380px)}
+#vpn[data-view=ready] .vpn-round{width:clamp(130px,30vh,280px)}
+#vpn[data-view=ready] .vpn-methods{padding:0;gap:4px}
+#vpn[data-view=ready] .vpn-main-lead{margin-top:clamp(4px,1.4vh,12px)}
+@media(max-height:520px){#vpn[data-view=ready] .vpn-main-detail,#vpn[data-view=ready] .vpn-main-status{display:none}.vpn-page>.page-head h1{font-size:22px}}
+/* Conectada: el estado va dentro del anillo verde, sin tarjeta. */
+.vpn-hero{--ring:clamp(180px,46vh,420px)}
+#vpn[data-view=connected] .vpn-hero.is-connected,.vpn-hero.is-connected{min-height:var(--ring)}
+#vpn[data-view=connected] .vpn-hero.is-connected .vpn-halo,.vpn-hero.is-connected .vpn-halo{width:var(--ring)}
+.vpn-hero.is-connected .vpn-card,:root[data-theme=light] .vpn-hero.is-connected .vpn-card{flex-direction:column;justify-content:center;text-align:center;gap:clamp(6px,1.4vh,12px);width:calc(var(--ring) * .68);max-width:calc(var(--ring) * .68);padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none}
+.vpn-hero.is-connected .vpn-info{flex:none}
+.vpn-hero.is-connected .vpn-state{font-size:clamp(14px,2.3vh,19px);line-height:1.25}
+.vpn-hero.is-connected .footnote{font-size:clamp(11px,1.6vh,13px)}
+.vpn-hero.is-connected .vpn-icon{width:clamp(40px,7vh,60px);height:clamp(40px,7vh,60px)}
+/* Avatar de la carga: sin burbuja, trabajando con una llave en la conexión. */
+.vl-avatar .lava-orb,.vl-avatar .lava-orb:has(.mascot){background:none!important;box-shadow:none!important;border:0!important;overflow:visible!important}
+.vl-avatar .lava-orb .mascot{width:100%!important;height:100%!important;filter:drop-shadow(0 4px 10px #0009) drop-shadow(0 0 10px var(--vl-soft))}
+.vl-worker{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px}
+.vl-worker .vl-avatar{position:absolute;inset:0;margin:0;width:60px;height:60px;transform-origin:50% 85%;animation:vl-work .9s ease-in-out infinite}
+.vl-avatar .lava-orb{--orb:60px;width:60px;height:60px}
+/* Llave: golpes cortos hacia el anillo, con chispas en la punta. */
+.vl-tool{position:absolute;right:-16px;top:6px;width:24px;height:24px;color:#dfe8f2;transform-origin:20% 80%;animation:vl-wrench .45s ease-in-out infinite alternate;filter:drop-shadow(0 0 4px var(--vl))}
+.vl-tool svg{width:100%;height:100%}
+.vl-tool i{position:absolute;right:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:var(--vl);box-shadow:0 0 6px var(--vl);opacity:0;animation:vl-spark-pop .9s ease-out infinite}
+.vl-tool i:nth-child(3){animation-delay:.3s;--dx:7px;--dy:-9px}.vl-tool i:nth-child(4){animation-delay:.6s;--dx:10px;--dy:2px}
+@keyframes vl-work{0%{transform:translateY(0) rotate(-5deg) scale(1,1)}18%{transform:translateY(-7px) rotate(7deg) scale(.95,1.06)}34%{transform:translateY(0) rotate(-2deg) scale(1.07,.93)}52%{transform:translateY(-4px) rotate(-9deg) scale(1,1.03)}70%{transform:translateY(0) rotate(5deg) scale(1.05,.95)}100%{transform:translateY(0) rotate(-5deg) scale(1,1)}}
+@keyframes vl-wrench{from{transform:rotate(-35deg)}to{transform:rotate(25deg)}}
+@keyframes vl-spark-pop{0%,40%{opacity:0;transform:translate(0,0) scale(.5)}50%{opacity:1;transform:translate(0,0) scale(1.2)}100%{opacity:0;transform:translate(var(--dx,-6px),var(--dy,-8px)) scale(.4)}}
+/* Recorre el anillo y se da vuelta según hacia dónde va (reacciona al movimiento). */
+@keyframes vl-wander{
+  0%{transform:translate(16.7%,-26.7%) rotate(14deg) scaleX(1)}
+  14%{transform:translate(30.8%,-3.3%) rotate(26deg) scaleX(1)}
+  28%{transform:translate(19.2%,25%) rotate(10deg) scaleX(1)}
+  36%{transform:translate(5.8%,30.8%) rotate(0) scaleX(-1)}
+  46%{transform:translate(-10%,30%) rotate(-12deg) scaleX(-1)}
+  58%{transform:translate(-30.8%,9.2%) rotate(-24deg) scaleX(-1)}
+  72%{transform:translate(-25.8%,-19.2%) rotate(-12deg) scaleX(-1)}
+  82%{transform:translate(-8.3%,-30%) rotate(0) scaleX(1)}
+  100%{transform:translate(16.7%,-26.7%) rotate(14deg) scaleX(1)}}
+.vpn-loader.is-done .vl-tool{animation:none;transform:rotate(-20deg) translateY(-4px)}
+.vpn-loader.is-done .vl-worker .vl-avatar{animation:vl-cheer .7s cubic-bezier(.3,1.6,.5,1) both}
+@media(prefers-reduced-motion:reduce){.vl-worker .vl-avatar,.vl-tool,.vl-tool i{animation:none}}
+/* Avatar proporcional al anillo. */
+.vl-stage{--av:clamp(56px,10vh,88px)}
+.vl-worker{width:var(--av);height:var(--av);margin:calc(var(--av) / -2) 0 0 calc(var(--av) / -2)}
+.vl-worker .vl-avatar,.vl-avatar .lava-orb{--orb:var(--av);width:var(--av);height:var(--av)}
+.vl-tool{width:calc(var(--av) * .4);height:calc(var(--av) * .4);right:calc(var(--av) * -.26)}
