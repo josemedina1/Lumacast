@@ -1,6 +1,6 @@
 // Animaciones decorativas sin saturar el equipo (pensado para PCs de gama media-baja).
 // Las animaciones que se repiten sin fin (la lava y el vuelo del avatar, brillos, giros) se pausan
-// y avanzan a pocos cuadros por segundo en vez de 60: el avatar usa filtros SVG (desenfoque) que
+// y avanzan a 30 cuadros por segundo (15 en gama baja y en la burbuja) en vez de 60: el avatar usa filtros SVG (desenfoque) que
 // se vuelven a dibujar en cada cuadro, y a 60 cuadros eso ocupaba más de 2 núcleos del procesador.
 // Las transiciones y animaciones cortas (abrir menús, botones) siguen siendo fluidas.
 // Con la ventana oculta o minimizada no avanza nada. Y si no se está usando LumaCast (la ventana
@@ -9,7 +9,7 @@
 (function () {
   // En equipos de gama baja (≤ 4 núcleos o ≤ 4 GB de memoria) avanzan aún más lento.
   const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-  const FPS = lowEnd ? 8 : 15, STEP = 1000 / FPS;
+  let FPS = lowEnd ? 15 : 30, STEP = 1000 / FPS;
   const managed = new Set();
   const IDLE_AFTER = 12000;
   let timer = 0, last = 0, active = true, awake = true, idleTimer = 0, focused = document.hasFocus();
@@ -31,8 +31,19 @@
     }
     if (!managed.size) stop();
   }
-  function start() { if (timer || !active || !awake) return; last = performance.now(); timer = setInterval(tick, STEP); }
-  function stop() { clearInterval(timer); timer = 0; }
+  // Cuadros alineados con la pantalla (requestAnimationFrame), saltando los que sobran para la tasa
+  // elegida: avanzan parejo, sin tirones, y el resto del tiempo no se dibuja nada.
+  let due = 0;
+  function frame(now) {
+    if (!timer) return;
+    timer = requestAnimationFrame(frame);
+    if (now < due) return;
+    due = Math.max(due + STEP, now - STEP / 2);
+    tick();
+  }
+  function start() { if (timer || !active || !awake) return; last = performance.now(); due = 0; timer = requestAnimationFrame(frame); }
+  function stop() { cancelAnimationFrame(timer); timer = 0; }
+  function setFps(value) { FPS = Math.max(4, Math.min(60, Number(value) || FPS)); STEP = 1000 / FPS; }
   function setActive(value) {
     active = !!value;
     if (active) { adopt(document.getAnimations()); start(); } else stop();
@@ -58,5 +69,5 @@
   document.addEventListener('visibilitychange', () => setActive(document.visibilityState === 'visible'));
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
   if (lowEnd) document.documentElement.classList.add('low-end');
-  window.LumaMotion = { setActive, setFocused, scan, wake, get count() { return managed.size; }, get running() { return !!timer; }, FPS, lowEnd };
+  window.LumaMotion = { setActive, setFocused, scan, wake, setFps, get count() { return managed.size; }, get running() { return !!timer; }, get FPS() { return FPS; }, lowEnd };
 })();

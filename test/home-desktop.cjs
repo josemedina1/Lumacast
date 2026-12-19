@@ -36,9 +36,9 @@ const root = path.resolve(__dirname, '..');
     assert.ok(lava.running >= 12, 'Animaciones en curso: ' + lava.running);
     // Las animaciones sin fin avanzan a pocos cuadros por segundo (motion.js) para no saturar el equipo.
     const progress = () => page.evaluate(() => document.querySelector('#home .lava-orb .lv').getAnimations()[0].currentTime);
-    const lavaStart = await progress(); await page.waitForTimeout(600);
+    await page.waitForTimeout(1500); const lavaStart = await progress(); await page.waitForTimeout(1000);
     assert.ok(await progress() - lavaStart > 400, 'La lava sigue moviéndose');
-    assert.ok(await page.evaluate(() => LumaMotion.count >= 12 && LumaMotion.FPS <= 20), 'Animación limitada');
+    assert.ok(await page.evaluate(() => LumaMotion.count >= 12 && LumaMotion.FPS <= 30), 'Animación limitada');
     assert.equal(await page.evaluate(() => document.querySelectorAll('#title-avatar *').length > 0 && document.querySelector('#title-avatar .lv').getAnimations().length), 0, 'Avatar mini quieto');
     assert.equal(lava.orb, '50%');
     const orbBg = theme => page.evaluate(th => { document.documentElement.dataset.theme = th; return getComputedStyle(document.querySelector('#home .lava-orb')).backgroundImage; }, theme);

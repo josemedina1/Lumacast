@@ -4,7 +4,7 @@
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 
-const SERVICE_VERSION = '1.2.0'; // igual que UpdatesService.Version
+const SERVICE_VERSION = '1.3.0'; // igual que UpdatesService.Version
 const PIPE = '\\\\.\\pipe\\LumaCastUpdates';
 const powershell = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 

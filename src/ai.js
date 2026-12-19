@@ -7,10 +7,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+// Dirección del servidor de Gemini de LumaCast (server/gemini). Vacío = aún no publicado.
+const GEMINI_SERVER = 'https://lumacast-gemini.lumacast.workers.dev';
 const PROVIDERS = {
+  lumacast: {
+    name: 'Gemini', base: GEMINI_SERVER ? GEMINI_SERVER.replace(/\/?$/, '/') + 'v1/' : '', keyless: true, server: true, preferred: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.5-flash-lite'],
+    privacy: 'Listo para usar: sin cuenta ni clave. Usa el servidor de Gemini de LumaCast; el cupo gratis es compartido entre todos y Google puede usar lo que se escribe para mejorar sus productos. No escribas contraseñas ni datos sensibles.'
+  },
   gemini: {
-    name: 'Google Gemini', company: true, base: 'https://generativelanguage.googleapis.com/v1beta/openai/', keyUrl: 'https://aistudio.google.com/apikey',
-    keyPattern: /^AIza[0-9A-Za-z_-]{30,45}$/, keyHint: 'empieza con «AIza»', preferred: ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'],
+    name: 'Gemini con tu clave', company: true, base: 'https://generativelanguage.googleapis.com/v1beta/openai/', keyUrl: 'https://aistudio.google.com/apikey',
+    keyPattern: /^(AIza[0-9A-Za-z_-]{30,45}|AQ\.[0-9A-Za-z_.-]{30,200})$/, keyHint: 'empieza con «AIza» o «AQ.»', preferred: ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite'],
     privacy: 'Los usuarios no necesitan cuenta: TI crea una sola clave gratis en Google AI Studio con la cuenta de la empresa y la pega aquí, una vez por equipo. En el plan gratis, Google puede usar lo que se escribe para mejorar sus productos: no escribas contraseñas ni datos de clientes.'
   },
   groq: {
@@ -48,6 +54,23 @@ class AiKeys {
 
 // ---- Registro de uso (solo números) ----
 const DAY = 86400000;
+// Tope de uso por equipo (solicitudes al proveedor), diario y semanal (la semana parte el lunes).
+// Con Gemini de LumaCast el cupo gratis es compartido: el tope evita que un equipo lo agote.
+const LIMITS = { lumacast: { day: 250, week: 1200 }, default: { day: 250, week: 1200 } };
+const dayStart = time => { const date = new Date(time); date.setHours(0, 0, 0, 0); return date.getTime(); };
+const weekStart = time => { const date = new Date(dayStart(time)); date.setDate(date.getDate() - ((date.getDay() + 6) % 7)); return date.getTime(); };
+function budgetOf(entries, limits, id, now) {
+  const cap = LIMITS[id] || LIMITS.default;
+  const count = since => entries.filter(item => item.provider === id && !item.tool && item.time >= since).length;
+  const nextDay = new Date(dayStart(now)); nextDay.setDate(nextDay.getDate() + 1);
+  const day = { used: count(dayStart(now)), limit: cap.day, resetsAt: nextDay.getTime() };
+  const week = { used: count(weekStart(now)), limit: cap.week, resetsAt: new Date(new Date(weekStart(now)).setDate(new Date(weekStart(now)).getDate() + 7)).getTime() };
+  // Groq informa su propio límite diario de solicitudes: se usa ese si es de hoy.
+  const own = limits?.[id];
+  if (own?.requestsLimit && own.at >= dayStart(now) && own.requestsRemaining != null) { day.limit = own.requestsLimit; day.used = Math.max(day.used, own.requestsLimit - own.requestsRemaining); day.provider = true; }
+  for (const part of [day, week]) part.percent = Math.min(100, Math.round(part.used / Math.max(1, part.limit) * 100));
+  return { day, week, percent: Math.max(day.percent, week.percent), reached: day.used >= day.limit || week.used >= week.limit };
+}
 class UsageLog {
   constructor({ file, now = () => Date.now() }) { Object.assign(this, { file, now }); this.state = this.load(); }
   load() {
@@ -72,7 +95,9 @@ class UsageLog {
     for (const id of Object.keys(PROVIDERS)) providers[id] = { today: totals(today.filter(item => item.provider === id)), week: totals(week.filter(item => item.provider === id)), limits: this.state.limits[id] || null };
     const actions = {};
     for (const item of today) { const key = item.action || 'chat'; actions[key] = actions[key] || { requests: 0, input: 0, output: 0, tool: !!item.tool }; actions[key].requests++; actions[key].input += item.input || 0; actions[key].output += item.output || 0; }
-    return { today: totals(today), week: totals(week), providers, actions, recent: this.state.entries.slice(-40).reverse() };
+    const budget = {};
+    for (const id of Object.keys(PROVIDERS)) budget[id] = budgetOf(this.state.entries, this.state.limits, id, this.now());
+    return { today: totals(today), week: totals(week), providers, actions, budget, recent: this.state.entries.slice(-40).reverse() };
   }
 }
 
@@ -88,6 +113,7 @@ function readLimits(headers) {
 function filterModels(id, data) {
   const list = Array.isArray(data?.data) ? data.data : [];
   if (id === 'gemini') return list.map(model => String(model.id).replace(/^models\//, '')).filter(name => /^gemini-/.test(name) && !/embedding|image|tts|audio|live|vision|aqa|learnlm|robotics/i.test(name)).map(name => ({ id: name, name: name.replace(/^gemini-/, 'Gemini ').replace(/-/g, ' '), tools: true }));
+  if (id === 'lumacast') return list.map(model => String(model.id).replace(/^models\//, '')).filter(name => /^gemini-/.test(name)).map(name => ({ id: name, name: ({ 'gemini-flash-latest': 'Gemini Flash (el más nuevo)', 'gemini-flash-lite-latest': 'Gemini Flash Lite (más rápido)' }[name] || name.replace(/^gemini-/, 'Gemini ').replace(/-/g, ' ')), tools: true }));
   if (id === 'local') return list.map(model => ({ id: model.id, name: model.id, tools: /^(qwen|llama3\.[123]|mistral|granite|command-r)/i.test(model.id) }));
   if (id === 'groq') return list.filter(model => model.active !== false && !/whisper|tts|guard|playai|orpheus|distil|prompt-guard/i.test(model.id)).map(model => ({ id: model.id, name: model.id, tools: true, context: model.context_window }));
   return list.filter(model => model.pricing && Number(model.pricing.prompt) === 0 && Number(model.pricing.completion) === 0 && /:free$/.test(model.id))
@@ -102,6 +128,27 @@ function sortModels(id, models) {
 // ---- Herramientas del agente (las ejecuta main.js) ----
 const TOOL_PAGES = { internet: 'Internet y conexiones', osupdates: 'Actualizaciones S.O', fixall: 'Arregla todo', tpm: 'TPM', drivers: 'Controladores', diag: 'Diagnóstico del PC', vpn: 'VPN' };
 const REPAIR_IDS = ['network', 'printer', 'audio', 'windows-update', 'system-files', 'cleanup', 'time'];
+const QUICK_REPAIRS = ['printer', 'audio', 'time', 'cleanup'];
+const SERVICES = ['Spooler', 'Audiosrv', 'AudioEndpointBuilder', 'W32Time', 'WlanSvc', 'bthserv', 'wuauserv', 'BITS', 'WSearch', 'Dnscache', 'NlaSvc', 'netprofm'];
+const none = { type: 'object', properties: {} };
+// Nivel de cada herramienta: revisar (solo lee), arreglar (cambio seguro, lo hace la IA) o proponer.
+const TOOL_LEVEL = { ver_procesos: 'revisar', ver_red: 'revisar', ver_impresoras: 'revisar', ver_sonido: 'revisar', ver_espacio: 'revisar', ver_errores_recientes: 'revisar', ver_programas_inicio: 'revisar', ver_estado_equipo: 'revisar', hacer_diagnostico: 'revisar', ver_tpm: 'revisar', renovar_ip: 'arreglar', reconectar_wifi: 'arreglar', reiniciar_servicio: 'arreglar', vaciar_cola_impresion: 'arreglar', cerrar_programa: 'arreglar', reiniciar_explorador: 'arreglar', reparacion_rapida: 'arreglar', abrir_herramienta: 'abrir', proponer_reparacion: 'proponer' };
+const MORE_TOOLS = [
+  { type: 'function', function: { name: 'ver_procesos', description: 'Programas que más usan procesador y memoria ahora, y la RAM libre. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'ver_red', description: 'Adaptadores de red, IP, puerta de enlace, DNS, Wi-Fi (red y señal), ping a la puerta de enlace y a internet, y si el DNS resuelve. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'ver_impresoras', description: 'Impresoras instaladas, la predeterminada, su estado, trabajos en cola y con error, y el servicio de impresión. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'ver_sonido', description: 'Dispositivos y salidas de audio con su estado y los servicios de audio. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'ver_espacio', description: 'Espacio libre de cada disco y tamaño de los archivos temporales. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'ver_errores_recientes', description: 'Errores críticos de Windows y de programas de las últimas 48 horas, agrupados. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'ver_programas_inicio', description: 'Programas que se abren al iniciar Windows. Solo lee.', parameters: none } },
+  { type: 'function', function: { name: 'renovar_ip', description: 'Pide una IP nueva al router y limpia la caché DNS (corta internet unos segundos). Arreglo rápido para «sin internet» o «no carga páginas».', parameters: none } },
+  { type: 'function', function: { name: 'reconectar_wifi', description: 'Desconecta y vuelve a conectar la red Wi-Fi actual.', parameters: none } },
+  { type: 'function', function: { name: 'reiniciar_servicio', description: 'Reinicia un servicio de Windows: Spooler=impresión, Audiosrv y AudioEndpointBuilder=sonido, W32Time=hora, WlanSvc=Wi-Fi, bthserv=Bluetooth, wuauserv y BITS=Windows Update, WSearch=búsqueda, Dnscache, NlaSvc y netprofm=red.', parameters: { type: 'object', properties: { servicio: { type: 'string', enum: SERVICES } }, required: ['servicio'] } } },
+  { type: 'function', function: { name: 'vaciar_cola_impresion', description: 'Borra los trabajos de impresión atascados y reinicia el servicio de impresión.', parameters: none } },
+  { type: 'function', function: { name: 'cerrar_programa', description: 'Cierra un programa colgado o que consume demasiado, por su número de proceso (pid de ver_procesos). No cierra procesos de Windows ni de seguridad.', parameters: { type: 'object', properties: { pid: { type: 'integer' }, nombre: { type: 'string' } }, required: ['pid'] } } },
+  { type: 'function', function: { name: 'reiniciar_explorador', description: 'Reinicia el Explorador de Windows (barra de tareas, escritorio y menú Inicio) cuando están congelados.', parameters: none } },
+  { type: 'function', function: { name: 'reparacion_rapida', description: 'Ejecuta reparaciones rápidas de «Arregla todo» sin reinicio: printer=impresoras, audio=sonido, time=hora, cleanup=liberar espacio (temporales de más de 2 días).', parameters: { type: 'object', properties: { reparaciones: { type: 'array', items: { type: 'string', enum: QUICK_REPAIRS } } }, required: ['reparaciones'] } } }
+];
 const TOOLS = [
   { type: 'function', function: { name: 'ver_estado_equipo', description: 'Resultado del último diagnóstico del PC de LumaCast (disco, RAM, red, sonido, dispositivos, estabilidad, seguridad). Solo lee.', parameters: { type: 'object', properties: {} } } },
   { type: 'function', function: { name: 'hacer_diagnostico', description: 'Ejecuta el diagnóstico rápido del PC (tarda cerca de 1 minuto, solo lee) y devuelve el resultado. Úsalo cuando no haya un diagnóstico reciente o el usuario describa un problema.', parameters: { type: 'object', properties: {} } } },
@@ -109,18 +156,25 @@ const TOOLS = [
   { type: 'function', function: { name: 'abrir_herramienta', description: 'Abre una herramienta de LumaCast en la ventana.', parameters: { type: 'object', properties: { herramienta: { type: 'string', enum: Object.keys(TOOL_PAGES) } }, required: ['herramienta'] } } },
   { type: 'function', function: { name: 'proponer_reparacion', description: 'Muestra al usuario un botón para ejecutar reparaciones de «Arregla todo». No repara nada por sí solo: el usuario decide. network=red e internet (pide reiniciar), printer=impresoras, audio=sonido, windows-update, system-files=archivos de Windows (15-40 min), cleanup=liberar espacio, time=hora.', parameters: { type: 'object', properties: { reparaciones: { type: 'array', items: { type: 'string', enum: REPAIR_IDS } }, motivo: { type: 'string' } }, required: ['reparaciones'] } } }
 ];
-const SYSTEM_PROMPT = `Eres el asistente de soporte TI de LumaCast, una app de escritorio para Windows 10 y 11 de una empresa. Responde siempre en español de Chile, breve y en palabras simples, para usuarios no técnicos.
-Puedes usar las herramientas de LumaCast: revisar el diagnóstico del PC, el TPM, abrir herramientas y proponer reparaciones (el usuario las confirma con un botón).
-Reglas: nunca pidas ni aceptes contraseñas, claves o datos personales. No inventes resultados: si necesitas datos del equipo, usa una herramienta. No puedes ejecutar comandos ni programas fuera de estas herramientas. Si algo requiere a TI (BIOS, hardware dañado, permisos), dilo claro.`;
+TOOLS.push(...MORE_TOOLS);
+const SYSTEM_PROMPT = `Eres el técnico de soporte TI de LumaCast, integrado en el PC del usuario (Windows 10 y 11 de una empresa). Atiendes en tiempo real: diagnosticas y resuelves problemas del equipo tú mismo con tus herramientas, que funcionan con permisos de administrador a través del servicio de LumaCast. Responde en español de Chile, breve y en palabras simples.
+Cómo trabajas:
+1. Revisa primero (ver_procesos, ver_red, ver_impresoras, ver_sonido, ver_espacio, ver_errores_recientes, ver_programas_inicio, ver_estado_equipo, hacer_diagnostico, ver_tpm). Úsalas sin pedir permiso.
+2. Si encuentras la causa y hay un arreglo rápido (renovar_ip, reconectar_wifi, reiniciar_servicio, vaciar_cola_impresion, cerrar_programa, reiniciar_explorador, reparacion_rapida), aplícalo tú mismo sin preguntar y luego vuelve a revisar para confirmar que quedó bien. Antes de cerrar un programa que el usuario podría estar usando (Word, Excel, navegador, Teams), avisa que se pueden perder cambios sin guardar y pide su confirmación.
+3. Los arreglos grandes (red completa con reinicio, Windows Update, archivos del sistema) se ofrecen con proponer_reparacion: el usuario confirma con un botón. Para drivers, actualizaciones de Windows, TPM o VPN usa abrir_herramienta.
+4. Al final di en una o dos frases qué encontraste, qué hiciste y si quedó resuelto.
+Reglas: nunca pidas ni aceptes contraseñas, claves o datos personales. No inventes resultados: todo dato del equipo sale de una herramienta. No ejecutas comandos fuera de tus herramientas. Nunca borras archivos personales ni tocas cuentas, antivirus, firewall, BIOS ni políticas de la empresa: eso lo deriva a TI. Para ofrecer una reparación grande usa siempre proponer_reparacion (ella muestra el botón).`;
 
 // Llamada a /chat/completions con medición de uso.
 async function complete({ provider, key, model, messages, tools, fetch, usage, action = 'chat', timeoutMs = 60000 }) {
   const info = providerOf(provider), started = Date.now();
+  if (info.server) timeoutMs = Math.max(timeoutMs, 90000);
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
   let response, data = null;
   try {
     const headers = { 'Content-Type': 'application/json' };
-    if (key) headers.Authorization = 'Bearer ' + key;
+    if (key && info.server) headers['X-LumaCast-Install'] = key;
+    else if (key) headers.Authorization = 'Bearer ' + key;
     if (provider === 'openrouter') Object.assign(headers, { 'HTTP-Referer': 'https://github.com/josemedina1/Lumacast', 'X-Title': 'LumaCast' });
     const body = { model, messages, temperature: 0.3, max_tokens: 900 };
     if (tools?.length) body.tools = tools;
@@ -149,7 +203,7 @@ async function runAgent({ provider, key, model, history, fetch, usage, runTool, 
   const messages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history.slice(-16)];
   const steps = [];
   let tools = useTools ? TOOLS : null;
-  for (let round = 0; round < 5; round++) {
+  for (let round = 0; round < 8; round++) {
     let reply;
     try { reply = await complete({ provider, key, model, messages, tools, fetch, usage, action: round === 0 ? 'chat' : 'chat (tras herramienta)' }); }
     catch (error) {
@@ -158,7 +212,7 @@ async function runAgent({ provider, key, model, history, fetch, usage, runTool, 
       throw error;
     }
     const calls = Array.isArray(reply.tool_calls) ? reply.tool_calls.filter(call => call?.function?.name) : [];
-    if (!calls.length || round === 4) return { text: String(reply.content || '').trim() || 'No tengo una respuesta para eso.', steps, tools: !!tools };
+    if (!calls.length || round === 7) return { text: String(reply.content || '').trim() || 'No tengo una respuesta para eso.', steps, tools: !!tools };
     messages.push({ role: 'assistant', content: reply.content || '', tool_calls: calls });
     for (const call of calls) {
       let args = {};
@@ -205,4 +259,4 @@ function openRouterLogin({ openExternal, fetch, http = require('node:http'), tim
   });
 }
 
-module.exports = { PROVIDERS, AiKeys, UsageLog, readLimits, filterModels, sortModels, complete, runAgent, openRouterLogin, pkce, TOOLS, TOOL_PAGES, REPAIR_IDS, SYSTEM_PROMPT };
+module.exports = { PROVIDERS, AiKeys, UsageLog, readLimits, filterModels, sortModels, complete, runAgent, openRouterLogin, pkce, TOOLS, TOOL_PAGES, REPAIR_IDS, QUICK_REPAIRS, SERVICES, TOOL_LEVEL, SYSTEM_PROMPT, LIMITS };

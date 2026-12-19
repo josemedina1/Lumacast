@@ -426,7 +426,8 @@ $out | ConvertTo-Json -Compress";
     Dictionary<string, object> RunPowerShellJson(string script, int timeoutMinutes)
     {
       // El script se escribe en la carpeta del servicio (solo administradores pueden escribir ahí).
-      var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lumacast-tool.ps1");
+      // Nombre único: pueden correr varias tareas a la vez (diagnóstico y acciones de la IA).
+      var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lumacast-tool-" + Guid.NewGuid().ToString("N") + ".ps1");
       try
       {
         File.WriteAllText(file, script, new UTF8Encoding(true));

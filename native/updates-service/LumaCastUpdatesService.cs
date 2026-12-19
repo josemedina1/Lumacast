@@ -28,7 +28,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("LumaCast Actualizaciones")]
 [assembly: System.Reflection.AssemblyProduct("LumaCast")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 [assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace LumaCast
@@ -55,7 +55,7 @@ namespace LumaCast
 
   public partial class UpdatesService : ServiceBase
   {
-    public const string Version = "1.2.0";
+    public const string Version = "1.3.0";
     readonly object gate = new object();
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     readonly List<StreamWriter> clients = new List<StreamWriter>();

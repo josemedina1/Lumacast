@@ -205,8 +205,87 @@ let driverStatus = null, diagStatus = null, devicesList = null, driverWasBusy = 
 const windows11 = () => Number(require('node:os').release().split('.')[2] || 0) >= 22000;
 function driversState() { return { job: driverStatus, devices: devicesList && drivers.groupDevices(devicesList.devices), os: devicesList?.os || '' }; }
 function diagState() { return { ...(diagStatus || {}), diagnosis: diagStatus?.report ? diagnostics.diagnose(diagStatus.report) : null, report: undefined }; }
-// Esperas del agente de IA: diagnóstico pedido por la IA.
-const diagWaiters = [];
+// Esperas del agente de IA: diagnóstico y reparaciones pedidas por la IA.
+const diagWaiters = [], repairWaiters = [];
+// ---- Acciones de la IA sobre el equipo ----
+// Revisiones (solo leen) en el contexto del usuario con scripts fijos de PowerShell; los arreglos que
+// necesitan administrador los hace el servicio de LumaCast (acciones fijas, ver AiActions.cs).
+const AI_READ = {
+  ver_procesos: "$cores=(Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors; $c=Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -notin '_Total','Idle' -and $_.IDProcess -gt 4 } | Sort-Object PercentProcessorTime -Descending | Select-Object -First 8; $m=Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8; $os=Get-CimInstance Win32_OperatingSystem; @{ cpu_total=[math]::Round((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average); por_procesador=@($c | ForEach-Object { @{ nombre=($_.Name -replace '#\\d+$',''); pid=$_.IDProcess; cpu=[math]::Round($_.PercentProcessorTime/$cores,1) } }); por_memoria=@($m | ForEach-Object { @{ nombre=$_.ProcessName; pid=$_.Id; mb=[math]::Round($_.WorkingSet64/1MB); ventana=$_.MainWindowTitle } }); ram_libre_gb=[math]::Round($os.FreePhysicalMemory/1MB,1); ram_total_gb=[math]::Round($os.TotalVisibleMemorySize/1MB,1) }",
+  ver_red: "$a=@(Get-NetIPConfiguration | Where-Object { $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 4); $w=(netsh wlan show interfaces) -join \"`n\"; $ssid=[regex]::Match($w,'(?m)^\\s*SSID\\s*:\\s*(.+)$').Groups[1].Value.Trim(); $sig=[regex]::Match($w,'(?m)^\\s*(Signal|Se.al)\\s*:\\s*(\\d+)').Groups[2].Value; $gw=@($a | ForEach-Object { $_.IPv4DefaultGateway.NextHop } | Where-Object { $_ })[0]; $ping=@{}; foreach ($h in @($gw,'1.1.1.1')) { if ($h) { $r=Test-Connection -ComputerName $h -Count 2 -ErrorAction SilentlyContinue; $ping[$h]=if ($r) { [math]::Round(($r | Measure-Object ResponseTime -Average).Average) } else { 'sin respuesta' } } }; $dns=$false; try { $dns=[bool](Resolve-DnsName www.microsoft.com -QuickTimeout -ErrorAction Stop) } catch {}; @{ adaptadores=@($a | ForEach-Object { @{ nombre=$_.InterfaceAlias; descripcion=$_.NetAdapter.InterfaceDescription; ip=($_.IPv4Address.IPAddress -join ','); puerta=[string]$_.IPv4DefaultGateway.NextHop; dns=($_.DNSServer.ServerAddresses -join ',') } }); wifi=@{ red=$ssid; senal_pct=$sig }; ping_ms=$ping; dns_funciona=$dns }",
+  ver_impresoras: "$p=@(Get-CimInstance Win32_Printer); @{ servicio=[string](Get-Service Spooler).Status; impresoras=@($p | ForEach-Object { $j=@(Get-PrintJob -PrinterName $_.Name -ErrorAction SilentlyContinue); @{ nombre=$_.Name; predeterminada=$_.Default; sin_conexion=$_.WorkOffline; estado=@{1='otro';2='desconocido';3='lista';4='imprimiendo';5='calentando';6='detenida';7='sin conexión'}[[int]$_.PrinterStatus]; error=[string]$_.DetectedErrorState; trabajos=$j.Count; trabajos_con_error=@($j | Where-Object { [string]$_.JobStatus -match 'Error|Blocked' }).Count } }) }",
+  ver_sonido: "@{ servicios=@{ Audiosrv=[string](Get-Service Audiosrv).Status; AudioEndpointBuilder=[string](Get-Service AudioEndpointBuilder).Status }; tarjetas=@(Get-CimInstance Win32_SoundDevice | ForEach-Object { @{ nombre=$_.Name; estado=$_.Status } }); salidas=@(Get-PnpDevice -Class AudioEndpoint -ErrorAction SilentlyContinue | ForEach-Object { @{ nombre=$_.FriendlyName; estado=[string]$_.Status } }) }",
+  ver_espacio: "$t=0; foreach ($f in @($env:TEMP)) { $t+=(Get-ChildItem $f -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }; @{ discos=@(Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Fixed' } | ForEach-Object { @{ unidad=[string]$_.DriveLetter; libre_gb=[math]::Round($_.SizeRemaining/1GB,1); total_gb=[math]::Round($_.Size/1GB,1) } }); temporales_mb=[math]::Round($t/1MB) }",
+  ver_errores_recientes: "$ev=@(Get-WinEvent -FilterHashtable @{ LogName='System','Application'; Level=1,2; StartTime=(Get-Date).AddHours(-48) } -MaxEvents 300 -ErrorAction SilentlyContinue); @{ total=$ev.Count; grupos=@($ev | Group-Object ProviderName,Id | Sort-Object Count -Descending | Select-Object -First 10 | ForEach-Object { $f=$_.Group[0]; $m=([string]$f.Message -split \"`n\")[0]; if ($m.Length -gt 180) { $m=$m.Substring(0,180) }; @{ origen=$f.ProviderName; id=$f.Id; veces=$_.Count; ultimo=$f.TimeCreated.ToString('yyyy-MM-dd HH:mm'); mensaje=$m.Trim() } }) }",
+  ver_programas_inicio: "@{ programas=@(Get-CimInstance Win32_StartupCommand | Select-Object -First 30 | ForEach-Object { @{ nombre=$_.Name; ubicacion=$_.Location } }) }"
+};
+function aiPowerShell(body, timeout = 45000) {
+  const script = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + body + " | ConvertTo-Json -Depth 5 -Compress";
+  return new Promise(resolve => {
+    require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      const text = String(stdout || '').trim(); const start = text.lastIndexOf('\n{');
+      try { resolve(JSON.parse(start >= 0 ? text.slice(start + 1) : text)); } catch { resolve({ error: error?.killed ? 'La revisión tardó demasiado.' : 'No se pudo leer esa información del equipo.' }); }
+    });
+  });
+}
+const aiActionWaiters = new Map();
+// ¿Puede el servicio hacer arreglos de la IA? Activo, versión 1.3.0 o más nueva y, en pruebas, solo
+// el servicio de prueba (nunca el instalado de verdad).
+async function aiServiceProblem() {
+  if (testMode && !process.env.LUMACAST_UPDATES_PIPE) return 'El servicio de LumaCast no está activo (modo de prueba).';
+  if (!updatesClient?.available) return 'El servicio de LumaCast no está activo: hay que activarlo en Diagnóstico del PC (una vez, como administrador).';
+  try { if (!updatesSetup) await updatesState(false); } catch {}
+  if (osUpdates.outdated(updatesSetup)) return 'El servicio de LumaCast debe actualizarse para que la IA pueda hacer arreglos: ábrelo en Diagnóstico del PC y presiona «Actualizar servicio».';
+  return '';
+}
+async function aiServiceAction(action, extra = {}) {
+  const problem = await aiServiceProblem();
+  if (problem) return { ok: false, message: problem };
+  const id = require('node:crypto').randomUUID();
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { aiActionWaiters.delete(id); resolve({ ok: false, message: 'El servicio de LumaCast no respondió a tiempo.' }); }, 180000);
+    aiActionWaiters.set(id, result => { clearTimeout(timer); aiActionWaiters.delete(id); resolve(result); });
+    updatesClient.send({ cmd: 'ai-action', id, action, ...extra });
+  });
+}
+// Registro de lo que hizo la IA en el equipo (fecha, acción y resultado), visible en Configuraciones.
+const aiActionsFile = () => path.join(app.getPath('userData'), 'ai-acciones.json');
+function aiActionsLog() { try { return JSON.parse(fs.readFileSync(aiActionsFile(), 'utf8')) || []; } catch { return []; } }
+function aiActionRecord(entry) {
+  const list = [...aiActionsLog(), { time: Date.now(), ...entry }].slice(-300);
+  try { fs.writeFileSync(aiActionsFile(), JSON.stringify(list)); } catch {}
+  sendToApp({ type: 'ai-action-done', entry: list[list.length - 1] });
+}
+async function aiFix(name, args) {
+  let result;
+  if (name === 'renovar_ip') result = await aiServiceAction('renew-ip');
+  else if (name === 'reiniciar_servicio') result = ai.SERVICES.includes(args?.servicio) ? await aiServiceAction('restart-service', { service: args.servicio }) : { ok: false, message: 'Servicio no permitido.' };
+  else if (name === 'vaciar_cola_impresion') result = await aiServiceAction('clear-print-queue');
+  else if (name === 'cerrar_programa') result = Number.isInteger(Number(args?.pid)) && Number(args.pid) > 4 && Number(args.pid) !== process.pid ? await aiServiceAction('kill-process', { pid: String(Number(args.pid)) }) : { ok: false, message: 'Programa no válido.' };
+  else if (name === 'reconectar_wifi') {
+    const data = await aiPowerShell("$w=(netsh wlan show interfaces) -join \"`n\"; $p=[regex]::Match($w,'(?m)^\\s*(Profile|Perfil)\\s*:\\s*(.+)$').Groups[2].Value.Trim(); if (-not $p) { @{ ok=$false; message='No hay una red Wi-Fi conectada.' } } else { netsh wlan disconnect | Out-Null; Start-Sleep -Seconds 2; netsh wlan connect name=\"$p\" | Out-Null; Start-Sleep -Seconds 6; $s=[regex]::Match(((netsh wlan show interfaces) -join \"`n\"),'(?m)^\\s*(State|Estado)\\s*:\\s*(.+)$').Groups[2].Value.Trim(); @{ ok=($s -match 'conect|connected'); message=('Wi-Fi «' + $p + '»: ' + $s) } }");
+    result = { ok: !!data.ok, message: data.message || data.error || 'No se pudo reconectar el Wi-Fi.' };
+  } else if (name === 'reiniciar_explorador') {
+    const data = await aiPowerShell("Stop-Process -Name explorer -Force; Start-Sleep -Seconds 2; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep -Seconds 2 }; @{ ok=[bool](Get-Process explorer -ErrorAction SilentlyContinue) }");
+    result = { ok: !!data.ok, message: data.ok ? 'Se reinició el Explorador de Windows.' : 'No se pudo reiniciar el Explorador.' };
+  } else if (name === 'reparacion_rapida') {
+    const ids = (Array.isArray(args?.reparaciones) ? args.reparaciones : []).filter(id => ai.QUICK_REPAIRS.includes(id));
+    if (!ids.length) result = { ok: false, message: 'Reparaciones no válidas.' };
+    else if (await aiServiceProblem()) result = { ok: false, message: await aiServiceProblem() };
+    else {
+      const done = new Promise(resolve => { const timer = setTimeout(() => resolve(null), 300000); repairWaiters.push({ seen: false, resolve: status => { clearTimeout(timer); resolve(status); } }); });
+      updatesClient.send({ cmd: 'repair', ids });
+      const status = await done;
+      const steps = Array.isArray(status?.steps) ? status.steps : [];
+      result = { ok: !!status && !steps.some(step => step.state !== 'done'), message: status ? steps.map(step => (step.title || step.id) + ': ' + (step.state === 'done' ? 'listo' : 'con problemas') + (step.detail ? ' (' + String(step.detail).slice(0, 120) + ')' : '')).join(' · ') || 'Reparación terminada.' : 'La reparación sigue en curso; el avance se ve en Arregla todo.' };
+    }
+  }
+  result = result || { ok: false, message: 'Acción desconocida.' };
+  aiActionRecord({ tool: name, args: args || {}, ok: !!result.ok, message: result.message });
+  sendToApp({ type: 'ai-note', text: (result.ok ? 'Hecho: ' : 'No resultó: ') + result.message, role: result.ok ? 'action' : 'error' });
+  return { data: { resultado: result.ok ? 'ok' : 'error', detalle: result.message } };
+}
+
 // ---- Asistente de IA ----
 let aiKeys = null, aiUsage = null, aiModels = {};
 function aiSetup() {
@@ -244,8 +323,14 @@ async function aiCompanySave(next) {
   } catch (error) { throw new Error(/EPERM|EACCES/.test(error.code || '') ? 'La clave de empresa la guardó otro usuario de este equipo: solo esa persona o un administrador puede cambiarla.' : error.message); }
   aiCompany = next;
 }
-const aiKey = id => aiKeys.get(id) || aiCompany?.[id] || null;
-const aiConnected = id => !!ai.PROVIDERS[id]?.keyless ? (id !== 'local' || aiLocal.running) : aiKeys.has(id) || !!aiCompany?.[id];
+// Identificador anónimo de esta instalación (para el límite por equipo del servidor de Gemini).
+function aiInstallId() {
+  const file = path.join(app.getPath('userData'), 'ai-install.id');
+  try { const id = fs.readFileSync(file, 'utf8').trim(); if (/^[0-9a-f-]{36}$/.test(id)) return id; } catch {}
+  const id = require('node:crypto').randomUUID(); fs.writeFileSync(file, id); return id;
+}
+const aiKey = id => (ai.PROVIDERS[id]?.server ? aiInstallId() : aiKeys.get(id) || aiCompany?.[id] || null);
+const aiConnected = id => !!ai.PROVIDERS[id]?.keyless ? (ai.PROVIDERS[id].server ? !!ai.PROVIDERS[id].base : id !== 'local' || aiLocal.running) : aiKeys.has(id) || !!aiCompany?.[id];
 // IA local (Ollama): se detecta si está instalada y funcionando, y qué modelos tiene.
 const aiLocal = { running: false, installed: false, models: [], pull: null };
 async function aiLocalCheck() {
@@ -260,12 +345,22 @@ async function aiLocalCheck() {
 }
 const aiLocalModel = () => (require('node:os').totalmem() >= 12 * 1024 ** 3 ? { id: 'qwen3:4b', size: '2,5 GB' } : { id: 'qwen3:1.7b', size: '1,4 GB' });
 const aiPrefsFile = () => path.join(app.getPath('userData'), 'ai.json');
+// Conversaciones guardadas solo en este equipo, cifradas para el usuario de Windows (safeStorage).
+const aiChatsFile = () => path.join(app.getPath('userData'), 'ai-chats.dat');
+function aiChatsLoad() {
+  try { const data = fs.readFileSync(aiChatsFile()); return JSON.parse(safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(data) : data.toString()).chats || []; } catch { return []; }
+}
+function aiChatsSave(chats) {
+  const text = JSON.stringify({ chats: chats.sort((a, b) => b.updated - a.updated).slice(0, 40) });
+  fs.writeFileSync(aiChatsFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : text);
+}
+const aiChatList = () => aiChatsLoad().map(({ id, title, updated, messages }) => ({ id, title, updated, count: messages.length }));
 function aiPrefsSelect(provider, model) { fs.writeFileSync(aiPrefsFile(), JSON.stringify({ ...aiPrefs(), selected: { provider, model } })); }
 function aiPrefs() { try { return JSON.parse(fs.readFileSync(aiPrefsFile(), 'utf8')) || {}; } catch { return {}; } }
 async function aiState() {
   aiSetup(); await aiCompanyLoad(); await aiLocalCheck();
   const prefs = aiPrefs();
-  return { providers: Object.entries(ai.PROVIDERS).map(([id, info]) => ({ id, name: info.name, connected: aiConnected(id), company: !!aiCompany[id] && !aiKeys.has(id), companyCapable: !!info.company, keyless: !!info.keyless, privacy: info.privacy, oauth: !!info.oauth, keyHint: info.keyHint })),
+  return { providers: Object.entries(ai.PROVIDERS).filter(([, info]) => !info.server || info.base).map(([id, info]) => ({ id, name: info.name, connected: aiConnected(id), company: !!aiCompany[id] && !aiKeys.has(id), companyCapable: !!info.company, keyless: !!info.keyless, privacy: info.privacy, oauth: !!info.oauth, keyHint: info.keyHint })),
     local: { installed: aiLocal.installed, running: aiLocal.running, models: aiLocal.models, pull: aiLocal.pull, recommended: aiLocalModel(), ramGb: Math.round(require('node:os').totalmem() / 1024 ** 3) },
     selected: prefs.selected || null, usage: aiUsage.summary() };
 }
@@ -292,6 +387,8 @@ function diagSummary(report) {
   return { resumen: result.title, fecha: diagStatus?.lastRun || '', areas: result.categories.map(cat => ({ area: cat.title, estado: cat.status, datos: Object.fromEntries(cat.facts.slice(0, 5)), hallazgos: cat.findings.filter(f => f.level !== 'ok').map(f => f.text) })) };
 }
 async function aiTool(name, args) {
+  if (AI_READ[name]) { const data = await aiPowerShell(AI_READ[name]); aiActionRecord({ tool: name, args: {}, ok: !data?.error, message: data?.error || 'Revisión' }); return { data }; }
+  if (ai.TOOL_LEVEL[name] === 'arreglar') return aiFix(name, args);
   if (name === 'ver_estado_equipo') return { data: diagSummary(diagStatus?.report) };
   if (name === 'hacer_diagnostico') {
     if (!updatesClient?.available) return { data: { error: 'El servicio de LumaCast no está activo; el usuario debe activarlo en Diagnóstico del PC.' } };
@@ -338,6 +435,8 @@ function startOsUpdates() {
     if (message.type === 'repair') {
       if (repairWasBusy && !message.busy && !win?.isVisible() && Notification.isSupported()) new Notification({ title: 'LumaCast · Arregla todo', body: String(message.message || 'Reparación terminada.') }).show();
       repairWasBusy = !!message.busy; repairStatus = message; sendToApp({ type: 'repairs', state: repairsState() });
+      // La IA espera el final de la reparación que pidió (después de verla en curso).
+      for (const waiter of [...repairWaiters]) { if (message.busy) waiter.seen = true; else if (waiter.seen) { repairWaiters.splice(repairWaiters.indexOf(waiter), 1); waiter.resolve(message); } }
     } else if (message.type === 'tpm') { tpmStatus = message; sendToApp({ type: 'repairs', state: repairsState() }); }
     else if (message.type === 'driver') {
       if (driverWasBusy && !message.busy) notifyHidden('LumaCast · Controladores', String(message.message || 'Instalación terminada.'));
@@ -349,7 +448,8 @@ function startOsUpdates() {
       if (diagWasBusy && !message.busy && message.report) notifyHidden('LumaCast · Diagnóstico', diagnostics.diagnose(message.report)?.title || 'Diagnóstico terminado.');
       diagWasBusy = !!message.busy; diagStatus = message; sendToApp({ type: 'diag', state: diagState() });
       if (!message.busy && message.report) for (const waiter of diagWaiters.splice(0)) waiter(message.report);
-    } else if (message.type === 'memory-test') sendToApp({ type: 'diag-memory', ok: !!message.ok, message: String(message.message || '') });
+    } else if (message.type === 'ai-action') aiActionWaiters.get(String(message.id))?.({ ok: !!message.ok, message: String(message.message || '') });
+    else if (message.type === 'memory-test') sendToApp({ type: 'diag-memory', ok: !!message.ok, message: String(message.message || '') });
     else if (message.type === 'error') sendToApp({ type: 'os-updates-error', message: String(message.message || '') });
   });
   updatesClient.on('status', async status => {
@@ -760,6 +860,8 @@ app.whenReady().then(() => {
     const selected = aiPrefs().selected;
     await aiCompanyLoad(); if (selected?.provider === 'local') await aiLocalCheck();
     if (!selected || !aiConnected(selected.provider)) throw new Error(selected?.provider === 'local' ? 'La IA local no está funcionando: ábrela de nuevo (Ollama).' : 'Elige un modelo de IA.');
+    const budget = aiUsage.summary().budget[selected.provider];
+    if (selected.provider === 'lumacast' && budget?.reached) throw new Error(`Llegaste al tope ${budget.day.used >= budget.day.limit ? 'diario' : 'semanal'} de Gemini en este equipo. Se restablece ${budget.day.used >= budget.day.limit ? 'mañana a las 00:00' : 'el lunes a las 00:00'}.`);
     const history = (Array.isArray(input?.history) ? input.history : []).filter(item => ['user', 'assistant'].includes(item?.role) && typeof item.content === 'string').map(item => ({ role: item.role, content: item.content.slice(0, 4000) })).slice(-16);
     if (!history.length || history[history.length - 1].role !== 'user') throw new Error('Escribe un mensaje.');
     const models = aiModels[selected.provider]?.models;
@@ -767,6 +869,17 @@ app.whenReady().then(() => {
     const result = await ai.runAgent({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool: aiTool, useTools });
     return { ...result, usage: aiUsage.summary() };
   });
+  handle('ai-chats', () => aiChatList());
+  handle('ai-actions-log', () => aiActionsLog().slice(-100).reverse());
+  handle('ai-chat-get', id => aiChatsLoad().find(chat => chat.id === String(id)) || null);
+  handle('ai-chat-save', input => {
+    const id = String(input?.id || ''); if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Chat no válido.');
+    const messages = (Array.isArray(input?.messages) ? input.messages : []).filter(item => ['user', 'assistant'].includes(item?.role) && typeof item.content === 'string').slice(-80).map(item => ({ role: item.role, content: item.content.slice(0, 8000), meta: String(item.meta || '').slice(0, 200) }));
+    const chats = aiChatsLoad().filter(chat => chat.id !== id);
+    if (messages.length) chats.push({ id, title: String(input?.title || messages[0].content).replace(/\s+/g, ' ').slice(0, 60), updated: Date.now(), messages });
+    aiChatsSave(chats); return aiChatList();
+  });
+  handle('ai-chat-delete', id => { aiChatsSave(aiChatsLoad().filter(chat => chat.id !== String(id))); return aiChatList(); });
   handle('ai-usage', () => { aiSetup(); return aiUsage.summary(); });
   handle('ai-usage-clear', () => { aiSetup(); aiUsage.clear(); return aiUsage.summary(); });
   handle('repairs-state', () => { updatesClient?.send({ cmd: 'repair-status' }); return repairsState(); });

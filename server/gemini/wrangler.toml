@@ -1,0 +1,16 @@
+# Servidor de Gemini para LumaCast. Publicar: ver server/gemini/README.md
+name = "lumacast-gemini"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Límite por equipo (20 por minuto) y por IP (40 por minuto; una oficina comparte IP).
+[[ratelimits]]
+name = "PER_INSTALL"
+namespace_id = "2401"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "2402"
+simple = { limit = 40, period = 60 }

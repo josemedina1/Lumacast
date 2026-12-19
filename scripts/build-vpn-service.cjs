@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 const csc = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
 const services = [
   { source: 'native/vpn-service/LumaCastVpnService.cs', output: 'vendor/vpn-service/LumaCastVpnService.exe', refs: ['System.ServiceProcess.dll', 'System.Web.Extensions.dll', 'System.Core.dll'] },
-  { source: 'native/updates-service/LumaCastUpdatesService.cs', output: 'vendor/updates-service/LumaCastUpdatesService.exe', extra: ['native/updates-service/Repairs.cs', 'native/updates-service/Drivers.cs'], refs: ['System.ServiceProcess.dll', 'System.Web.Extensions.dll', 'System.Core.dll', 'Microsoft.CSharp.dll', 'System.Management.dll'] }
+  { source: 'native/updates-service/LumaCastUpdatesService.cs', output: 'vendor/updates-service/LumaCastUpdatesService.exe', extra: ['native/updates-service/Repairs.cs', 'native/updates-service/Drivers.cs', 'native/updates-service/AiActions.cs'], refs: ['System.ServiceProcess.dll', 'System.Web.Extensions.dll', 'System.Core.dll', 'Microsoft.CSharp.dll', 'System.Management.dll'] }
 ];
 
 if (process.platform !== 'win32') { console.log('build-vpn-service: solo en Windows, se omite.'); process.exit(0); }

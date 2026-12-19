@@ -211,10 +211,15 @@
             <button id="ai-send" class="primary ai-send" type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
           </form>
           <div class="ai-bar">
+            <button id="ai-usage-open" class="ai-ring" type="button" aria-label="Consumo IA" data-tip="Consumo IA" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ai-ring-track" cx="18" cy="18" r="14"/><circle id="ai-ring-fill" class="ai-ring-fill" cx="18" cy="18" r="14" pathLength="100"/></svg><span id="ai-ring-text">0%</span></button>
             <select id="ai-model" aria-label="Modelo de IA"><option value="">Sin modelo</option></select>
-            <button id="ai-usage-open" class="ai-chip" type="button" title="Uso de la IA">Uso: 0</button>
-            <button id="ai-connect-open" class="ai-chip" type="button">Conectar IA</button>
-            <button id="ai-clear" class="ai-chip" type="button" hidden>Nueva</button>
+            <button id="ai-clear" class="ai-chip" type="button" title="Empezar un chat nuevo">Nuevo chat</button>
+            <button id="ai-connect-open" class="ai-chip ai-settings" type="button" aria-label="Configuraciones" data-tip="Configuraciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          </div>
+          <div id="ai-usage-pop" class="ai-usage-pop" role="dialog" aria-label="Límites de uso de la IA" hidden>
+            <div class="ai-pop-head"><span>Tus límites de uso · <b id="ai-pop-provider">IA</b></span><button id="ai-usage-all" type="button">Ver todo →</button></div>
+            <div class="ai-pop-row"><b>Límite diario</b><span id="ai-pop-day-text"></span><div class="ai-pop-bar"><span id="ai-pop-day-bar"></span></div></div>
+            <div class="ai-pop-row"><b>Semanal</b><span id="ai-pop-week-text"></span><div class="ai-pop-bar"><span id="ai-pop-week-bar"></span></div></div>
           </div>
         </section>
       </div>
@@ -637,9 +642,14 @@
     <div id="page-help-body" class="help-body"></div>
   </dialog>
   <dialog id="ai-dialog" class="connection-dialog ai-dialog" aria-labelledby="ai-dialog-title">
-    <div class="dialog-head"><div><p class="eyebrow">ASISTENTE DE IA</p><h2 id="ai-dialog-title">Conectar modelos de IA</h2></div><button id="ai-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
-    <p class="inet-note">Sin cuenta: la IA local. Gemini: TI pega una sola clave de empresa y la usan todos los usuarios del equipo, sin cuenta propia. Las claves se guardan cifradas. No escribas contraseñas ni datos de clientes en el chat.</p>
-    <div id="ai-providers" class="ai-providers"></div>
+    <div class="dialog-head"><div><p class="eyebrow">ASISTENTE DE IA</p><h2 id="ai-dialog-title">Configuraciones de la IA</h2></div><button id="ai-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="ai-tabs" role="tablist"><button id="ai-tab-chats" type="button" role="tab" aria-selected="true">Chats</button><button id="ai-tab-accounts" type="button" role="tab" aria-selected="false">Modelos y cuentas</button><button id="ai-tab-log" type="button" role="tab" aria-selected="false">Registro</button></div>
+    <div id="ai-log-panel" class="ai-actions-log" role="tabpanel" hidden></div>
+    <div id="ai-chats-panel" class="ai-chats" role="tabpanel"></div>
+    <div id="ai-accounts-panel" role="tabpanel" hidden>
+      <p class="inet-note">«Gemini» está listo para usar, sin cuenta ni clave. Opcional: la IA local, o Gemini, Groq u OpenRouter con tu propia clave. Las claves se guardan cifradas. No escribas contraseñas ni datos de clientes en el chat.</p>
+      <div id="ai-providers" class="ai-providers"></div>
+    </div>
     <p id="ai-dialog-message" class="inet-note" role="status"></p>
   </dialog>
   <dialog id="ai-usage-dialog" class="connection-dialog ai-dialog" aria-labelledby="ai-usage-title">
@@ -649,7 +659,7 @@
     <div id="ai-usage-actions" class="ai-usage-table"></div>
     <h3 class="ai-usage-h">Últimas interacciones</h3>
     <div id="ai-usage-recent" class="ai-usage-table"></div>
-    <p class="inet-note">Se guardan solo números (solicitudes, tokens y tiempos), nunca lo que escribes. Un token es cerca de ¾ de palabra.</p>
+    <p class="inet-note">El registro de uso guarda solo números (solicitudes, tokens y tiempos). Los chats se guardan cifrados solo en este equipo y puedes borrarlos en Configuraciones. Un token es cerca de ¾ de palabra.</p>
     <div class="dialog-actions"><button id="ai-usage-clear" class="secondary" type="button">Borrar historial de uso</button></div>
   </dialog>
   <footer><span>LUMACAST <span class="version" hidden></span></span><span>Red local · Una conexión a la vez</span></footer>

@@ -418,6 +418,7 @@ api.onData(apply);
 // La barra se muestra sin quitarle el foco a nadie, pero la página igual cree tenerlo: se cuenta como
 // «en uso» solo con el mouse encima, el arrastre o el menú abierto.
 window.LumaMotion?.setFocused(false);
+window.LumaMotion?.setFps(15);
 api.onClose(() => { void setOpen(false); });
 api.state().then(apply).catch(() => {});
 renderTools();

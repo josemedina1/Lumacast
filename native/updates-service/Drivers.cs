@@ -29,6 +29,7 @@ namespace LumaCast
 
     bool HandleDriverCommand(string cmd, Dictionary<string, object> request, StreamWriter writer)
     {
+      if (HandleAiCommand(cmd, request, writer)) return true;
       if (cmd == "drivers-status") { Send(writer, DriverMessage()); Send(writer, DiagMessage()); return true; }
       if (cmd == "drivers-list")
       {

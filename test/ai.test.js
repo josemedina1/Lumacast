@@ -64,3 +64,12 @@ test('OpenRouter: PKCE S256', () => {
   assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(challenge, require('node:crypto').createHash('sha256').update(verifier).digest('base64url'));
 });
+
+test('cada herramienta de la IA tiene nivel y los arreglos son de una lista cerrada', () => {
+  const ai = require('../src/ai');
+  for (const tool of ai.TOOLS) assert.ok(ai.TOOL_LEVEL[tool.function.name], 'sin nivel: ' + tool.function.name);
+  assert.ok(!ai.QUICK_REPAIRS.some(id => ['network', 'windows-update', 'system-files'].includes(id)), 'las reparaciones grandes siguen con botón');
+  const service = ai.TOOLS.find(tool => tool.function.name === 'reiniciar_servicio').function.parameters.properties.servicio.enum;
+  assert.ok(!service.some(name => /defend|firewall|mpssvc|sense/i.test(name)), 'nunca servicios de seguridad');
+  assert.match(ai.SYSTEM_PROMPT, /proponer_reparacion/);
+});

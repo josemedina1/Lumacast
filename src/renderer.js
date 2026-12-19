@@ -469,7 +469,7 @@ api.onEvent(message => {
   if (message.type === 'repairs') renderRepairs(message.state);
   if (message.type === 'drivers') { const hadDevices = !!drvView?.devices; drvView = message.state; renderDrivers(); if (!hadDevices && drvView.devices && currentPage === 'drivers') void drvCheckGpu(); }
   if (message.type === 'diag') { diagView = message.state; renderDiag(); }
-  if (message.type === 'ai-note') aiAdd('note', message.text);
+  if (message.type === 'ai-note') aiAdd(['action', 'error'].includes(message.role) ? message.role : 'note', message.text);
   if (message.type === 'ai-local') {
     if (aiView) aiView.local = { ...aiView.local, pull: message.pull };
     if (message.error && $('ai-dialog').open) $('ai-dialog-message').textContent = message.error;
@@ -1140,7 +1140,7 @@ function renderWeatherNow(info) {
       const box = document.createElement('div'), term = document.createElement('dt'), data = document.createElement('dd');
       term.textContent = label; data.textContent = value; box.append(term, data); details.append(box);
     }
-    const time = last.updatedAt ? new Date(last.updatedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '';
+    const time = last.updatedAt ? new Date(last.updatedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     $('weather-now-meta').textContent = [time && 'Actualizado a las ' + time, last.note].filter(Boolean).join(' · ');
   } else {
     $('weather-now-place').textContent = info ? 'No se pudo obtener el clima' : 'Buscando tu ubicación…';
@@ -1590,7 +1590,7 @@ async function runSpeedTest() {
     $('inet-up').textContent = fixed(result.upload); $('inet-up-mb').textContent = fixed(result.upload / 8) + ' MB/s';
     $('inet-server').textContent = result.server;
     setGauge('done', fixed(result.download), 'Mbps ↓', gaugeFill(result.download));
-    const time = new Date(result.at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+    const time = new Date(result.at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
     $('inet-test-state').textContent = `Medido a las ${time}${lastNetwork?.kind === 'wifi' ? ' por Wi-Fi: por cable suele ser más rápido.' : '.'}`;
     renderQuality();
   } catch (error) {
@@ -2095,14 +2095,38 @@ $('diag-memory').onclick = () => repairCommand('diag-tool-message', async () => 
 });
 
 // ---- Asistente de IA (bajo el avatar en Inicio) ----
-let aiView = null, aiHistory = [], aiBusy = false, aiReady = false;
+let aiView = null, aiHistory = [], aiBusy = false, aiReady = false, aiChatId = crypto.randomUUID(), aiUsageNow = null;
 const aiNumber = value => (value >= 1e6 ? (value / 1e6).toFixed(1).replace('.', ',') + ' M' : value >= 1000 ? (value / 1000).toFixed(1).replace('.', ',') + ' mil' : String(value || 0));
 const AI_PAGES = { internet: () => $('home-internet').click(), osupdates: () => openOsUpdates(), fixall: () => openRepairs('fixall'), tpm: () => openRepairs('tpm'), drivers: () => openDrivers(), diag: () => openDiag(), vpn: () => $('home-vpn').click() };
+// Formato simple de las respuestas (negritas, código y listas) armado con nodos, sin HTML.
+function aiInline(parent, text) {
+  for (const part of String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+    if (/^\*\*[^*]+\*\*$/.test(part)) parent.append(el('strong', '', part.slice(2, -2)));
+    else if (/^`[^`]+`$/.test(part)) parent.append(el('code', '', part.slice(1, -1)));
+    else if (part) parent.append(document.createTextNode(part));
+  }
+}
+function aiRich(text) {
+  const box = el('div', 'ai-text'); let list = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim(), bullet = line.match(/^[-*•]\s+(.*)$/), number = line.match(/^(\d+)[.)]\s+(.*)$/);
+    if (bullet || number) {
+      const tag = bullet ? 'ul' : 'ol';
+      if (!list || list.tagName.toLowerCase() !== tag) { list = el(tag); if (number && number[1] !== '1') list.start = Number(number[1]); box.append(list); }
+      const item = el('li'); aiInline(item, bullet ? bullet[1] : number[2]); list.append(item); continue;
+    }
+    list = null;
+    if (!line) continue;
+    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    const paragraph = el(heading ? 'b' : 'p'); aiInline(paragraph, heading ? heading[1] : line); box.append(paragraph);
+  }
+  return box;
+}
 function aiAdd(role, text, meta) {
-  const item = el('div', 'ai-msg', text); item.dataset.role = role;
+  const item = el('div', 'ai-msg'); item.dataset.role = role;
+  if (role === 'assistant') item.append(aiRich(text)); else item.append(document.createTextNode(text));
   if (meta) item.append(el('small', '', meta));
   $('ai-log').hidden = false; $('home').classList.add('ai-active'); $('ai-log').append(item); $('ai-log').scrollTop = $('ai-log').scrollHeight;
-  $('ai-clear').hidden = !aiHistory.length;
   return item;
 }
 function aiRepairCard(ui) {
@@ -2119,15 +2143,33 @@ function aiRepairCard(ui) {
   row.append(run, open); card.append(row);
   $('ai-log').append(card); $('ai-log').scrollTop = $('ai-log').scrollHeight;
 }
+// Aro de uso: se llena según el tope diario o semanal (el que vaya más alto) del modelo elegido.
+const aiProviderNow = () => $('ai-model').value.split('|')[0] || aiView?.selected?.provider || 'lumacast';
+const aiReset = (time, weekly) => { const date = new Date(time); return weekly ? 'Se restablece el ' + date.toLocaleDateString('es-CL', { weekday: 'long' }) + ' a las ' + date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Se restablece a las ' + date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }); };
 function aiUsageChip(usage) {
   if (!usage) return;
-  $('ai-usage-open').textContent = 'Uso hoy: ' + usage.today.requests + ' · ' + aiNumber(usage.today.input + usage.today.output) + ' tokens';
+  aiUsageNow = usage;
+  const id = aiProviderNow(), budget = usage.budget?.[id];
+  if (!budget) return;
+  const ring = $('ai-usage-open');
+  $('ai-ring-fill').style.setProperty('stroke-dasharray', budget.percent + ' 100');
+  $('ai-ring-text').textContent = budget.percent + '%';
+  ring.dataset.level = budget.percent >= 100 ? 'full' : budget.percent >= 80 ? 'high' : 'ok';
+  ring.setAttribute('aria-label', 'Consumo IA: ' + budget.percent + ' % del tope (' + budget.day.used + ' de ' + budget.day.limit + ' hoy, ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana)');
+  $('ai-pop-provider').textContent = aiView?.providers?.find(provider => provider.id === id)?.name || 'IA';
+  for (const [key, part, weekly] of [['day', budget.day, false], ['week', budget.week, true]]) {
+    $('ai-pop-' + key + '-text').textContent = aiReset(part.resetsAt, weekly) + ' · ' + part.percent + ' %';
+    $('ai-pop-' + key + '-bar').style.setProperty('width', part.percent + '%');
+    $('ai-pop-' + key + '-bar').dataset.level = part.percent >= 100 ? 'full' : part.percent >= 80 ? 'high' : 'ok';
+  }
 }
+const aiPopClose = () => { $('ai-usage-pop').hidden = true; $('ai-usage-open').setAttribute('aria-expanded', 'false'); };
+document.addEventListener('pointerdown', event => { if (!$('ai-usage-pop').hidden && !event.target.closest('#ai-usage-pop, #ai-usage-open')) aiPopClose(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('ai-usage-pop').hidden) aiPopClose(); });
 async function aiInit(refresh = false) {
   try {
     aiView = await api.aiState();
     const connected = aiView.providers.filter(provider => provider.connected);
-    $('ai-connect-open').textContent = connected.length ? 'Cuentas' : 'Conectar IA';
     aiUsageChip(aiView.usage);
     const select = $('ai-model'); select.replaceChildren();
     if (!connected.length) { select.append(new Option('Sin modelo: conecta una IA', '')); select.disabled = true; $('ai-input').placeholder = 'Conecta Gemini, Groq u OpenRouter (gratis) para hablar con la IA'; aiReady = true; return; }
@@ -2148,13 +2190,13 @@ async function aiInit(refresh = false) {
     aiReady = true;
   } catch (error) { $('ai-input').placeholder = cleanError(error); }
 }
-$('ai-model').onchange = () => { const [provider, ...rest] = $('ai-model').value.split('|'); if (provider) void api.aiSelect(provider, rest.join('|')).catch(error => aiAdd('error', cleanError(error))); };
+$('ai-model').onchange = () => { const [provider, ...rest] = $('ai-model').value.split('|'); aiUsageChip(aiUsageNow); if (provider) void api.aiSelect(provider, rest.join('|')).catch(error => aiAdd('error', cleanError(error))); };
 $('ai-form').onsubmit = async event => {
   event.preventDefault();
   const text = $('ai-input').value.trim();
   if (!text || aiBusy) return;
   if (!aiView) { try { aiView = await api.aiState(); } catch {} }
-  if (!aiView?.providers?.some(provider => provider.connected)) { void openAiDialog(); return; }
+  if (!aiView?.providers?.some(provider => provider.connected)) { void openAiDialog('accounts'); return; }
   aiHistory.push({ role: 'user', content: text }); $('ai-input').value = '';
   aiAdd('user', text);
   aiBusy = true; $('ai-send').disabled = true;
@@ -2162,28 +2204,73 @@ $('ai-form').onsubmit = async event => {
   const model = $('ai-model').selectedOptions[0]?.textContent || '';
   const started = performance.now();
   try {
-    const result = await api.aiSend(aiHistory);
+    const result = await api.aiSend(aiHistory.map(({ role, content }) => ({ role, content })));
     thinking.remove();
-    aiHistory.push({ role: 'assistant', content: result.text });
     const last = result.usage?.recent?.find(item => item.action === 'chat' || item.action === 'chat (tras herramienta)');
-    aiAdd('assistant', result.text, model + ' · ' + ((performance.now() - started) / 1000).toFixed(1).replace('.', ',') + ' s' + (last ? ' · ' + aiNumber(last.input + last.output) + ' tokens' : '') + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : ''));
     for (const step of result.steps) if (step.ui?.type === 'repair') aiRepairCard(step.ui);
+    const meta = model + ' · ' + ((performance.now() - started) / 1000).toFixed(1).replace('.', ',') + ' s' + (last ? ' · ' + aiNumber(last.input + last.output) + ' tokens' : '') + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
+    aiHistory.push({ role: 'assistant', content: result.text, meta });
+    aiAdd('assistant', result.text, meta);
     aiUsageChip(result.usage);
+    void api.aiChatSave({ id: aiChatId, messages: aiHistory }).catch(() => {});
   } catch (error) { thinking.remove(); aiHistory.pop(); aiAdd('error', cleanError(error)); }
   finally { aiBusy = false; $('ai-send').disabled = false; $('ai-input').focus(); }
 };
-$('ai-clear').onclick = () => { aiHistory = []; $('ai-log').replaceChildren(); $('ai-log').hidden = true; $('ai-clear').hidden = true; $('home').classList.remove('ai-active'); };
+function aiNewChat() { aiHistory = []; aiChatId = crypto.randomUUID(); $('ai-log').replaceChildren(); $('ai-log').hidden = true; $('home').classList.remove('ai-active'); }
+$('ai-clear').onclick = () => { aiNewChat(); $('ai-input').focus(); };
+async function aiOpenChat(id) {
+  const chat = await api.aiChatGet(id); if (!chat) return;
+  aiNewChat(); aiChatId = chat.id; aiHistory = chat.messages.map(({ role, content, meta }) => ({ role, content, meta }));
+  for (const message of aiHistory) aiAdd(message.role, message.content, message.meta);
+  $('ai-dialog').close(); show('home'); $('ai-input').focus();
+}
+async function renderAiChats() {
+  const chats = await api.aiChats().catch(() => []);
+  const panel = $('ai-chats-panel');
+  const fresh = el('button', 'primary', '+ Nuevo chat'); fresh.type = 'button'; fresh.onclick = () => { aiNewChat(); $('ai-dialog').close(); $('ai-input').focus(); };
+  if (!chats.length) { panel.replaceChildren(fresh, el('p', 'inet-note', 'Aún no hay chats guardados. Cada conversación se guarda sola, cifrada en este equipo.')); return; }
+  panel.replaceChildren(fresh, ...chats.map(chat => {
+    const row = el('div', 'ai-chat-row'); row.dataset.chat = chat.id; if (chat.id === aiChatId) row.dataset.current = 'true';
+    const open = el('button', 'ai-chat-open'); open.type = 'button';
+    open.append(el('b', '', chat.title), el('small', '', new Date(chat.updated).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + chat.count + ' mensajes'));
+    open.onclick = () => void aiOpenChat(chat.id);
+    const remove = el('button', 'icon-button', '✕'); remove.type = 'button'; remove.title = 'Borrar este chat'; remove.setAttribute('aria-label', 'Borrar el chat ' + chat.title);
+    remove.onclick = async () => { await api.aiChatDelete(chat.id); if (chat.id === aiChatId) aiNewChat(); void renderAiChats(); };
+    row.append(open, remove); return row;
+  }));
+}
+function aiTab(tab) {
+  const chats = tab === 'chats';
+  for (const name of ['chats', 'accounts', 'log']) { $('ai-tab-' + name).setAttribute('aria-selected', String(tab === name)); $('ai-' + name + '-panel').hidden = tab !== name; }
+  if (chats) void renderAiChats();
+  if (tab === 'log') void renderAiLog();
+}
+$('ai-tab-chats').onclick = () => aiTab('chats');
+$('ai-tab-accounts').onclick = () => aiTab('accounts');
+$('ai-tab-log').onclick = () => aiTab('log');
+const AI_TOOL_NAMES = { ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida' };
+async function renderAiLog() {
+  const list = await api.aiActionsLog().catch(() => []);
+  const panel = $('ai-log-panel');
+  if (!list.length) { panel.replaceChildren(el('p', 'inet-note', 'La IA todavía no ha revisado ni cambiado nada en este equipo.')); return; }
+  panel.replaceChildren(el('p', 'inet-note', 'Todo lo que la IA revisó o cambió en este equipo, lo más reciente primero.'), ...list.map(item => {
+    const row = el('div', 'ai-log-row'); row.dataset.ok = String(!!item.ok);
+    row.append(el('span', 'ai-log-time', new Date(item.time).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })), el('b', '', AI_TOOL_NAMES[item.tool] || item.tool), el('span', '', item.message === 'Revisión' ? 'Solo lectura' : String(item.message || '')));
+    return row;
+  }));
+}
 // Conectar proveedores
-async function openAiDialog() { try { const pull = aiView?.local?.pull; aiView = await api.aiState(); if (pull && !aiView.local.pull) aiView.local.pull = pull; } catch {} renderAiProviders(); $('ai-dialog-message').textContent = ''; $('ai-dialog').showModal(); }
+async function openAiDialog(tab = 'chats') { try { const pull = aiView?.local?.pull; aiView = await api.aiState(); if (pull && !aiView.local.pull) aiView.local.pull = pull; } catch {} renderAiProviders(); aiTab(tab); $('ai-dialog-message').textContent = ''; $('ai-dialog').showModal(); }
 function renderAiProviders() {
   $('ai-providers').replaceChildren(...(aiView?.providers || []).map(provider => {
     const box = el('div', 'ai-provider'); box.dataset.provider = provider.id;
     const local = provider.id === 'local' ? aiView.local : null;
-    const chipText = local ? (local.running ? (local.models.length ? 'Funcionando' : 'Falta el modelo') : local.installed ? 'Cerrada' : 'No instalada') : provider.company ? 'Clave de empresa' : provider.connected ? 'Conectado' : 'Sin conectar';
+    const chipText = provider.keyless && !local ? 'Listo para usar' : local ? (local.running ? (local.models.length ? 'Funcionando' : 'Falta el modelo') : local.installed ? 'Cerrada' : 'No instalada') : provider.company ? 'Clave de empresa' : provider.connected ? 'Conectado' : 'Sin conectar';
     const head = el('div', 'ai-provider-head'); const chip = el('span', 'osu-chip', chipText); chip.dataset.tone = provider.connected && (!local || local.models.length) ? 'ok' : 'none';
     head.append(el('b', '', provider.name), chip);
     box.append(head, el('small', '', provider.privacy));
     const row = el('div', 'ai-provider-row');
+    if (provider.keyless && !local) { box.append(row); return box; }
     if (local) {
       if (local.pull) { row.append(el('span', '', local.pull.status + '… ' + local.pull.percent + ' %')); const bar = el('div', 'osu-bar'), fill = el('span'); fill.style.setProperty('width', local.pull.percent + '%'); bar.append(fill); box.append(row, bar); return box; }
       if (!local.running) {
@@ -2239,6 +2326,8 @@ function renderAiUsage(usage) {
       card.append(el('span', '', 'Plan gratis: quedan ' + (limits.requestsRemaining ?? '?') + ' de ' + limits.requestsLimit + ' solicitudes' + (provider.id === 'groq' ? ' del día' : '')));
       const bar = el('div', 'osu-bar'), fill = el('span'); fill.style.setProperty('width', Math.min(100, Math.round(used / limits.requestsLimit * 100)) + '%'); bar.append(fill); card.append(bar);
     } else if (provider.connected) card.append(el('span', '', provider.id === 'gemini' ? 'Google no informa el límite en sus respuestas: revísalo en Google AI Studio.' : 'Límite: según el plan gratis del proveedor.'));
+    const budget = usage.budget?.[provider.id];
+    if (budget) card.append(el('span', '', 'Tope de LumaCast: ' + budget.day.used + ' de ' + budget.day.limit + ' hoy · ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana'));
     if (data.today.errors) card.append(el('span', '', data.today.errors + ' con error hoy'));
     return card;
   }));
@@ -2246,7 +2335,11 @@ function renderAiUsage(usage) {
   $('ai-usage-actions').replaceChildren(...table(Object.entries(usage.actions).map(([action, data]) => [action, data.tool ? data.requests + ' usos' : data.requests + ' solicitudes', aiNumber(data.input) + ' enviados', aiNumber(data.output) + ' recibidos']), ['Acción', 'Solicitudes', 'Tokens enviados', 'Tokens recibidos']));
   $('ai-usage-recent').replaceChildren(...table(usage.recent.map(item => [aiTime(item.time), (item.action || 'chat') + ' · ' + (item.model || ''), aiNumber((item.input || 0) + (item.output || 0)) + ' tokens', item.ok ? (item.ms ? (item.ms / 1000).toFixed(1).replace('.', ',') + ' s' : '') : 'error ' + (item.status || '')]), ['Hora', 'Acción y modelo', 'Tokens', 'Tiempo']));
 }
-$('ai-usage-open').onclick = async () => { try { aiView = aiView || await api.aiState(); renderAiUsage(await api.aiUsage()); $('ai-usage-dialog').showModal(); } catch (error) { aiAdd('error', cleanError(error)); } };
+$('ai-usage-open').onclick = async () => {
+  if (!$('ai-usage-pop').hidden) { aiPopClose(); return; }
+  try { aiView = aiView || await api.aiState(); aiUsageChip(await api.aiUsage()); $('ai-usage-pop').hidden = false; $('ai-usage-open').setAttribute('aria-expanded', 'true'); } catch (error) { aiAdd('error', cleanError(error)); }
+};
+$('ai-usage-all').onclick = async () => { aiPopClose(); try { renderAiUsage(await api.aiUsage()); $('ai-usage-dialog').showModal(); } catch (error) { aiAdd('error', cleanError(error)); } };
 $('ai-usage-close').onclick = () => $('ai-usage-dialog').close();
 $('ai-usage-clear').onclick = async () => { renderAiUsage(await api.aiUsageClear()); };
 setTimeout(() => { void aiInit(); }, 1200);
