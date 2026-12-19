@@ -64,11 +64,29 @@ async function waitFor(check, label, timeout = 8000) {
     assert.equal(await widget.textContent('#weather-city'), 'Santiago · OpenWeather');
     assert.match(await widget.getAttribute('.cell.weather', 'title'), /sensación 20°[\s\S]*Humedad 40%[\s\S]*Datos: OpenWeather/);
     await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-flotante.png') });
-    // Diseño: red en vivo a la izquierda, avatar pequeño al centro y clima a la derecha.
-    { const parts = await widget.evaluate(() => ['net-down', 'logo', 'weather-temp'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x + r.width / 2, w: r.width }; }));
-      assert.ok(parts[0].x < parts[1].x && parts[1].x < parts[2].x, 'Red · avatar · clima ' + JSON.stringify(parts));
-      assert.ok(Math.abs(parts[1].x - 160) <= 2, 'Avatar al centro ' + parts[1].x);
-      assert.ok(parts[1].w <= 30.5, 'Avatar pequeño ' + parts[1].w); }
+    // Diseño compacto: avatar a la izquierda; a su lado el clima unos segundos y luego la conexión
+    // (icono en verde, amarillo o rojo según la latencia, con los ms debajo).
+    { const logo = await widget.evaluate(() => { const r = document.getElementById('logo').getBoundingClientRect(); return { x: r.x + r.width / 2, w: r.width }; });
+      assert.ok(Math.abs(logo.x - 22) <= 2, 'Avatar a la izquierda ' + logo.x);
+      assert.ok(logo.w <= 30.5, 'Avatar pequeño ' + logo.w);
+      assert.ok(near(info.bounds.width, 196), 'Barra compacta ' + info.bounds.width);
+      const view = () => widget.evaluate(() => { const s = document.getElementById('stage'); const o = id => getComputedStyle(document.querySelector(id)).opacity; return { view: s.dataset.view, weather: o('.bar .weather'), net: o('.bar .net') }; });
+      assert.equal((await view()).view, 'weather', 'Primero el clima');
+      await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-clima.png') });
+      await waitFor(async () => (await view()).view === 'network', 'luego la conexión', 9000);
+      await waitFor(async () => (await view()).net === '1', 'conexión visible');
+      assert.equal(await widget.textContent('#net-ms'), '4 ms');
+      assert.equal(await widget.getAttribute('#net-icon', 'data-quality'), 'good', 'Verde con 4 ms');
+      assert.equal(await widget.evaluate(() => getComputedStyle(document.getElementById('net-icon')).color), 'rgb(61, 220, 132)');
+      assert.equal(await widget.textContent('#net-kind'), 'Wi-Fi');
+      await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-conexion.png') });
+      // Calidad según la latencia: 150 ms amarillo, 400 ms rojo, sin red rojo.
+      const quality = net => widget.evaluate(value => { window.__q = value; }, net).then(() => app.evaluate((_, value) => global.lumaTestWidget.update({ network: value }), net)).then(() => widget.getAttribute('#net-icon', 'data-quality'));
+      assert.equal(await quality({ kind: 'wifi', signal: 80, ping: 150, down: 1, up: 1 }), 'fair');
+      assert.equal(await quality({ kind: 'ethernet', ping: 400, down: 1, up: 1 }), 'bad');
+      assert.equal(await widget.evaluate(() => document.getElementById('net-icon').classList.contains('is-wired')), true, 'Icono de cable');
+      assert.equal(await quality({ kind: 'none' }), 'bad');
+      await app.evaluate(() => global.lumaTestWidget.update({ network: { kind: 'wifi', signal: 92, ping: 4, down: 1.2, up: 0.08 } })); }
 
     // Fondo adaptativo: se lee solo la pantalla real detrás de la barra (claro, oscuro o mixto)…
     await waitFor(async () => ['light', 'dark', 'mixed'].includes(await widget.evaluate(() => document.getElementById('stage').dataset.backdrop)), 'fondo leído automáticamente', 10000);
@@ -76,6 +94,7 @@ async function waitFor(check, label, timeout = 8000) {
     const look = () => widget.evaluate(() => { const bar = getComputedStyle(document.getElementById('bar')); return { bg: bar.backgroundColor, text: getComputedStyle(document.getElementById('net-down')).color }; });
     const alpha = color => { const m = color.match(/rgba?\(([^)]+)\)/)[1].split(',').map(Number); return m.length > 3 ? m[3] : 1; };
     const lightness = color => { const [r, g, b] = color.match(/rgba?\(([^)]+)\)/)[1].split(',').map(Number); return (r + g + b) / 3; };
+    cursor(info.display.x + 700, info.display.y + 300); // sin el mouse encima de la barra
     for (const mode of ['light', 'dark', 'mixed']) {
       await app.evaluate((_, value) => global.lumaTestWidget.forceBackdrop(value), mode);
       await waitFor(async () => (await widget.evaluate(() => document.getElementById('stage').dataset.backdrop)) === mode, 'modo ' + mode);
@@ -90,7 +109,7 @@ async function waitFor(check, label, timeout = 8000) {
     const stageHasNow = name => widget.evaluate(n => document.getElementById('stage').classList.contains(n), name);
     // Clic: la ventana crece y las burbujas aparecen animadas.
     await widget.click('#bar');
-    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'ventana expandida');
+    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 320), 'ventana expandida');
     await widget.waitForTimeout(800);
     assert.equal(await widget.getAttribute('#bar', 'aria-expanded'), 'true');
     // Atribución obligatoria de OpenWeather visible con las herramientas abiertas.
@@ -108,7 +127,7 @@ async function waitFor(check, label, timeout = 8000) {
     await widget.screenshot({ path: path.join(artifacts, 'burbujas-oscuro.png') });
     // Clic derecho: tema, actualizaciones, clima e «Ir a LumaCast».
     await widget.click('#bar', { button: 'right' });
-    await waitFor(async () => (await stageHasNow('open')) && (await stageHasNow('bloom')) && near((await widgetInfo(app)).bounds.height, 232), 'menú de configuración abierto ' + await widget.evaluate(() => document.getElementById('stage').className));
+    await waitFor(async () => (await stageHasNow('open')) && (await stageHasNow('bloom')) && near((await widgetInfo(app)).bounds.height, 320), 'menú de configuración abierto ' + await widget.evaluate(() => document.getElementById('stage').className));
     await widget.waitForTimeout(900);
     for (const id of ['tool-theme', 'tool-update', 'tool-weather', 'tool-menu']) assert.equal(await widget.isVisible('#' + id), true, id);
     assert.equal(await widget.isVisible('#tool-cast'), false);
@@ -117,7 +136,7 @@ async function waitFor(check, label, timeout = 8000) {
     // Separadas por igual y enteras dentro de la ventana.
     const spots = await widget.evaluate(() => ['tool-theme', 'tool-update', 'tool-weather', 'tool-menu'].map(id => { const r = document.getElementById(id).querySelector('.bubble-face').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }));
     for (let i = 1; i < spots.length; i++) assert.ok(Math.hypot(spots[i].x - spots[i - 1].x, spots[i].y - spots[i - 1].y) >= 50, 'Burbujas separadas ' + JSON.stringify(spots));
-    for (const s of spots) assert.ok(s.top >= 0 && s.bottom <= 232 && s.left >= 0 && s.right <= 320, 'Burbuja entera ' + JSON.stringify(s));
+    for (const s of spots) assert.ok(s.top >= 0 && s.bottom <= 320 && s.left >= 0 && s.right <= 320, 'Burbuja entera ' + JSON.stringify(s));
 
     // Tema desde la burbuja: cambia la barra y la ventana principal.
     await widget.click('#tool-theme');
@@ -134,7 +153,7 @@ async function waitFor(check, label, timeout = 8000) {
 
     // «Ir a LumaCast» (clic derecho) abre el menú principal de LumaCast y oculta la barra.
     await widget.click('#bar', { button: 'right' });
-    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'expandida otra vez');
+    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 320), 'expandida otra vez');
     await widget.waitForTimeout(600);
     await widget.click('#tool-menu');
     await waitFor(async () => (await mainState(app)).visible, 'app visible');
@@ -145,7 +164,7 @@ async function waitFor(check, label, timeout = 8000) {
     await waitFor(async () => (await widgetInfo(app))?.visible, 'barra visible para Inicio');
     await page.evaluate(() => openLab());
     await widget.click('#bar');
-    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'expandida para Inicio');
+    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 320), 'expandida para Inicio');
     await widget.waitForTimeout(600);
     await widget.click('#tool-home');
     await waitFor(async () => (await mainState(app)).visible, 'app visible en Inicio');
@@ -155,7 +174,7 @@ async function waitFor(check, label, timeout = 8000) {
     await page.click('#window-minimize');
     await waitFor(async () => (await widgetInfo(app))?.visible, 'barra visible otra vez');
     await widget.click('#bar');
-    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'expandida para transmitir');
+    await waitFor(async () => near((await widgetInfo(app)).bounds.height, 320), 'expandida para transmitir');
     await widget.waitForTimeout(600);
     await widget.click('#tool-cast');
     await waitFor(async () => (await mainState(app)).visible, 'app visible para transmitir');
@@ -238,7 +257,7 @@ async function waitFor(check, label, timeout = 8000) {
       const orbEnd = (await widgetInfo(app)).bounds;
       assert.ok(Math.abs(orbEnd.x + 30 - (area.x + 300)) <= 2 && Math.abs(orbEnd.y + 30 - (area.y + 112)) <= 2, 'El avatar queda donde se soltó ' + JSON.stringify(orbEnd));
       assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('.bar .weather')).display), 'none', 'Sin clima ni red a los costados');
-      const end = { x: area.x + 300 - 160, y: area.y + 112 - 20 };
+      const end = { x: area.x + 300 - 22, y: area.y + 112 - 20 }; // AVATAR_X: el avatar está a 22 px del borde de la barra
       const file = JSON.parse(await fsp.readFile(path.join(temp, 'widget-position.json'), 'utf8'));
       assert.deepEqual(file, { x: end.x, y: end.y, docked: false }, 'Posición recordada');
       // La mirada sigue al mouse: cursor a la derecha del avatar → ojos hacia la derecha.
@@ -248,9 +267,15 @@ async function waitFor(check, label, timeout = 8000) {
       await waitFor(async () => parseFloat(await widget.evaluate(() => document.getElementById('stage').style.getPropertyValue('--look-x'))) < -0.5, 'ojos hacia la izquierda');
       await widget.waitForTimeout(500);
       await widget.click('#bar');
-      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 232), 'expandida bajo el avatar');
-      assert.equal(await stageHas('flip'), true);
-      assert.ok(near((await widgetInfo(app)).bounds.y, end.y - 12), 'El avatar no se mueve al abrir hacia abajo (12 px de margen para el resplandor)');
+      await waitFor(async () => near((await widgetInfo(app)).bounds.height, 320), 'expandida bajo el avatar');
+      // Cerca del borde superior: el avatar no se mueve y las burbujas se abren hacia abajo y los lados.
+      {
+        const menuNow = (await widgetInfo(app)).bounds;
+        const avatar = await widget.evaluate(() => { const r = document.getElementById('logo').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        assert.ok(Math.abs(menuNow.y + avatar.y - (end.y + 20)) <= 3, 'El avatar no se mueve al abrir ' + JSON.stringify({ menuNow, avatar, end }));
+        const below = await widget.evaluate(y => [...document.querySelectorAll('.bubble:not(.off-set):not(.bubble-add) .bubble-face')].filter(n => n.getBoundingClientRect().y + 22 > y + 10).length, avatar.y);
+        assert.ok(below >= 2, 'Burbujas bajo el avatar: ' + below);
+      }
       await widget.waitForTimeout(700);
       await widget.screenshot({ path: path.join(artifacts, 'burbujas-abajo.png') });
       // Con el menú de burbujas abierto también se puede arrastrar: se mueve todo y sigue abierto.
@@ -264,7 +289,7 @@ async function waitFor(check, label, timeout = 8000) {
         cursor(cx + 120, cy + 140);
         await widget.waitForTimeout(300);
         const moved = (await widgetInfo(app)).bounds;
-        assert.ok(near(moved.height, 232) && Math.abs(moved.x - before.x - 120) <= 4, 'El menú se mueve junto al avatar ' + JSON.stringify({ before, moved }));
+        assert.ok(near(moved.height, 320) && Math.abs(moved.x - before.x - 120) <= 4, 'El menú se mueve junto al avatar ' + JSON.stringify({ before, moved }));
         await widget.mouse.up();
         await widget.waitForTimeout(150);
         if (await stageHas('menu-drag')) await widget.evaluate(() => document.getElementById('bar').dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true })));
@@ -356,7 +381,7 @@ async function waitFor(check, label, timeout = 8000) {
       cursor(area.x + 500, screenBottom.y + screenBottom.height - 2);
       await widget.waitForTimeout(250);
       await release();
-      await waitFor(async () => !(await stageHas('dragging')) && near((await widgetInfo(app)).bounds.width, 320), 'soltada abajo');
+      await waitFor(async () => !(await stageHas('dragging')) && near((await widgetInfo(app)).bounds.width, 196), 'soltada abajo');
       const bottomBar = (await widgetInfo(app)).bounds;
       assert.ok(bottomBar.y + bottomBar.height <= screenBottom.y + screenBottom.height && bottomBar.y >= area.y + area.height - 1, 'Abajo por completo, dentro de la barra de tareas ' + JSON.stringify(bottomBar));
     } finally { cursor(saved[0], saved[1]); }

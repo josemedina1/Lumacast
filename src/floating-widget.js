@@ -10,18 +10,35 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-// Barra: red en vivo a la izquierda, avatar pequeño al centro y clima a la derecha.
+// Barra compacta: avatar a la izquierda y, a su lado, el clima unos segundos y luego la conexión
+// (icono Wi-Fi o cable en verde, amarillo o rojo con los ms debajo).
 // AVATAR_X: centro del avatar dentro de la barra (para dejarla donde estaba el círculo).
-const BAR_WIDTH = 320, BAR_HEIGHT = 40, EXPANDED_HEIGHT = 232, AVATAR_X = 160;
+// MENU_WIDTH × EXPANDED_HEIGHT: ventana cuadrada del menú de burbujas abierto (= MENU_SIZE).
+const BAR_WIDTH = 196, BAR_HEIGHT = 40, EXPANDED_HEIGHT = 320, AVATAR_X = 22, MENU_WIDTH = 320;
+// Mini chat con la IA (burbuja de Gemini del menú de clic izquierdo): bajo el avatar si cabe o
+// sobre las burbujas si abajo no cabe.
+const CHAT_WIDTH = 300, CHAT_SMALL = 60, CHAT_FULL = 360;
+// Sin usar la burbuja (clic, arrastre o mouse encima) por este tiempo, vuelve sola a la esquina.
+const WIDGET_IDLE = 10 * 60 * 1000;
+const chatEntry = pathToFileURL(path.join(__dirname, 'widget-chat.html')).href;
 // Avatar flotante con el menú abierto: margen bajo (o sobre) el avatar para que su resplandor y su
 // sombra no queden cortados por el borde de la ventana. Múltiplo de 4 (rejilla de píxeles a 125 %).
 const FLOAT_PAD = 12;
+// Menú de burbujas: ventana cuadrada alrededor del avatar. Las burbujas forman un solo anillo en
+// orden (empieza por Inicio) y, junto a un costado o una esquina, un arco seguido hacia el lado libre.
+const MENU_SIZE = 320;
+const MENU_SETS = { tools: ['tool-home', 'tool-cast', 'tool-net', 'tool-vpn', 'tool-gemini'], settings: ['tool-menu', 'tool-theme', 'tool-update', 'tool-weather'] };
+const RING_RADII = [84, 92, 100, 110, 120, 132, 146, 160, 176, 194, 214];
+// Atribución de OpenWeather (tamaño aproximado): va en un rincón libre de la ventana.
+const CREDIT = { width: 180, height: 20 };
 // Menú horizontal fijado arriba: ancho completo con etiquetas o compacto (solo iconos) en
 // pantallas angostas. DOCK_EDGE: distancia al borde superior que activa el modo fijado.
 const DOCK_WIDTH = 840, DOCK_COMPACT_WIDTH = 500, DOCK_HEIGHT = 48, DOCK_EDGE = 30, DOCK_TOP = 4;
 // Círculo de arrastre (ventana cuadrada con el avatar al centro). DOCK_ZONE: si el centro del
 // círculo queda a esta distancia del borde superior, al soltarlo se fija el menú arriba.
 const ORB_SIZE = 60, DOCK_ZONE = 56;
+// Sin borde iluminado si el avatar queda a menos de esto (DIP) de un borde de la pantalla.
+const EDGE_GAP = 24;
 const widgetEntry = pathToFileURL(path.join(__dirname, 'widget.html')).href;
 
 // Posición predeterminada de la barra (esquina superior izquierda de la barra, en DIP): dentro
@@ -37,6 +54,7 @@ function defaultBar(display) {
 // Mantiene la barra completa dentro de la pantalla.
 function clampBar(bar, display) {
   const { bounds } = display, width = Math.min(BAR_WIDTH, bounds.width);
+  // (la barra es angosta: el menú abierto usa su propia ventana de MENU_WIDTH alrededor del avatar)
   return {
     x: Math.round(Math.min(Math.max(bar.x, bounds.x), bounds.x + bounds.width - width)),
     y: Math.round(Math.min(Math.max(bar.y, bounds.y), bounds.y + bounds.height - BAR_HEIGHT))
@@ -57,8 +75,9 @@ function orbBounds(point, display) {
 }
 // ---- Sacudidas y lanzamientos (juego) ----
 // Sacudir: cambios de dirección rápidos y seguidos mientras se arrastra. Nivel 1 = el avatar
-// reclama («¡Suéltame!»); nivel 2 = más de 3 s seguidos: al soltarlo queda mareado.
-const SHAKE_SPEED = 8, SHAKE_WINDOW = 700, SHAKE_GRACE = 500, SHAKE_TALK = 2000, SHAKE_DIZZY = 3000;
+// reclama («¡Suéltame!») al segundo de sacudirlo; nivel 2 = 2 s seguidos: al soltarlo queda mareado.
+// Reacciona en 1 a 2 s (detectar la sacudida + SHAKE_TALK) y cada mensaje queda SHOUT_READ a la vista.
+const SHAKE_SPEED = 8, SHAKE_WINDOW = 700, SHAKE_GRACE = 500, SHAKE_TALK = 1000, SHAKE_DIZZY = 2000, SHOUT_READ = 2000;
 // Globo de texto: ventana aparte, transparente y sin clics, que acompaña al avatar (así el círculo
 // nunca cambia de tamaño mientras se arrastra: sin parpadeos ni saltos).
 const SHOUT_WIDTH = 190, SHOUT_HEIGHT = 46, SHOUT_TEXTS = ['¡Suéltame!', '¡No me sacudas!', '¡Ayudaaa!', '¡Me mareo!'];
@@ -88,21 +107,26 @@ function shakeTracker() {
     dizzy(now) { return peak >= 2 && now - lastFlip <= 900; }
   };
 }
-// Lanzamiento: velocidad del cursor en los últimos ~120 ms (px/ms). Si va rápido hacia un costado,
-// el avatar vuela hasta ese borde y queda pegado como un chicle.
-const THROW_SPEED = 1.3, THROW_WINDOW = 120;
+// Lanzamiento: un golpe brusco del mouse hacia un costado al soltar. El avatar vuela hasta ese borde
+// y queda pegado como un chicle. Para no confundirlo con moverla de lugar:
+// - al soltar va muy rápido (THROW_SPEED px/ms en los últimos THROW_RECENT ms), casi en horizontal;
+// - no venía frenando (quien la acomoda en un lugar frena antes de soltar);
+// - recorrió al menos THROW_DISTANCE px en los últimos THROW_BEFORE ms.
+const THROW_SPEED = 2.2, THROW_RECENT = 60, THROW_BEFORE = 180, THROW_DISTANCE = 180;
 function throwSide(samples, now, display) {
-  // Últimos ~120 ms antes de la última lectura (soltar justo después de moverla). Mientras se
-  // arrastra se lee en cada cuadro aunque el cursor no se mueva: si se detuvo, la velocidad es 0.
+  // Mientras se arrastra se lee en cada cuadro aunque el cursor no se mueva: si se detuvo, la
+  // velocidad es 0.
   const end = samples[samples.length - 1];
-  if (!end || now - end.t > 150) return null;
-  const recent = samples.filter(sample => end.t - sample.t <= THROW_WINDOW);
-  if (recent.length < 2) return null;
-  const first = recent[0], last = recent[recent.length - 1], dt = Math.max(16, last.t - first.t);
-  const vx = (last.x - first.x) / dt, vy = (last.y - first.y) / dt;
-  if (Math.abs(vx) < THROW_SPEED || Math.abs(vx) < Math.abs(vy) * 0.9) return null;
+  if (!end || now - end.t > 120 || samples.length < 3) return null;
+  const at = ms => { let pick = samples[0]; for (const sample of samples) if (sample.t <= end.t - ms) pick = sample; return pick; };
+  const a = at(THROW_RECENT), b = at(THROW_BEFORE);
+  const dtA = Math.max(16, end.t - a.t), dtB = Math.max(16, a.t - b.t);
+  const vx = (end.x - a.x) / dtA, vy = (end.y - a.y) / dtA;
+  if (Math.abs(vx) < THROW_SPEED || Math.abs(vx) < Math.abs(vy) * 1.2) return null;
+  if (Math.hypot(vx, vy) < Math.hypot(a.x - b.x, a.y - b.y) / dtB * 0.85) return null; // venía frenando
+  if (Math.abs(end.x - b.x) < THROW_DISTANCE) return null;
   const { bounds } = display;
-  if (last.x <= bounds.x || last.x >= bounds.x + bounds.width) return null;
+  if (end.x <= bounds.x || end.x >= bounds.x + bounds.width) return null;
   return { side: vx > 0 ? 'right' : 'left', vx, vy };
 }
 function orbNearTop(point, display) { return point.y <= display.bounds.y + DOCK_ZONE; }
@@ -168,20 +192,68 @@ function alignToPixels(rect, display) {
   const snap = (value, origin, size, limit) => Math.min(Math.max(origin + Math.round((value - origin) / step) * step, origin), origin + Math.floor((limit - size) / step) * step);
   return { ...rect, x: snap(rect.x, bounds.x, rect.width, bounds.width), y: snap(rect.y, bounds.y, rect.height, bounds.height) };
 }
-// Menú de burbujas del avatar flotante: el avatar no se mueve de donde está. La ventana se acomoda
-// dentro de la pantalla y orbX dice dónde queda el avatar en ella; junto a un costado, las burbujas
-// se abren hacia el lado libre (widget.js).
-function floatingMenuBounds(bar, display, width) {
+// Anillo de burbujas alrededor del avatar (orb: centro del avatar dentro de la ventana size).
+// Todas en un solo anillo, separadas por igual y en orden (la primera es Inicio):
+// - si caben alrededor, rodean el avatar empezando arriba y siguiendo como el reloj;
+// - junto a un costado o una esquina, forman un arco seguido hacia el lado libre, empezando por el
+//   extremo más cercano a arriba.
+// Se usa el radio más chico en que las burbujas no se tocan (62 px entre centros, con margen).
+const deg = Math.PI / 180;
+const angleGap = (a, b) => { const d = Math.abs((((a - b) % 360) + 360) % 360); return Math.min(d, 360 - d); };
+function ringLayout(ids, orb, size) {
+  const n = ids.length, side = 32, top = 46; // arriba queda lugar para la etiqueta de la burbuja
+  const at = (r, a) => ({ x: orb.x + r * Math.cos(a * deg), y: orb.y - r * Math.sin(a * deg) });
+  const ok = (r, a) => { const p = at(r, a); return p.x >= side && p.x <= size.width - side && p.y >= top && p.y <= size.height - side; };
+  const build = (r, start, step) => ids.map((id, i) => { const a = start + step * i, p = at(r, a); return { id, x: Math.round(p.x), y: Math.round(p.y), a: Math.round(((a % 360) + 360) % 360) }; });
+  let fallback = null;
+  for (const r of RING_RADII) {
+    const min = 2 * Math.asin(Math.min(1, 32 / r)) / deg;
+    const valid = Array.from({ length: 360 }, (_, a) => ok(r, a));
+    if (valid.every(Boolean)) {
+      if (360 / n >= min) return { radius: r, points: build(r, 90, -360 / n) };
+      continue;
+    }
+    // Tramo libre más largo (puede pasar por 0°).
+    const blocked = valid.indexOf(false);
+    let best = null, run = 0, from = 0;
+    for (let k = 1; k <= 360; k++) {
+      const a = blocked + k;
+      if (valid[a % 360]) { if (!run) from = a; run++; if (!best || run > best.length) best = { from, length: run }; } else run = 0;
+    }
+    if (!best) continue;
+    const span = best.length - 1;
+    const step = n > 1 ? Math.min(span / (n - 1), 360 / n) : 0, used = step * (n - 1);
+    const low = best.from + (span - used) / 2, high = low + used;
+    const fits = n < 2 || span >= min * (n - 1);
+    // Empieza en el extremo más cercano a arriba (90°) y sigue hacia el otro.
+    const layout = angleGap(high, 90) <= angleGap(low, 90) ? build(r, high, -step) : build(r, low, step);
+    if (fits) return { radius: r, points: layout };
+    fallback = { radius: r, points: layout };
+  }
+  return fallback || { radius: RING_RADII[0], points: build(RING_RADII[0], 90, -360 / Math.max(1, n)) };
+}
+// Rincón libre para la atribución de OpenWeather (sin tapar burbujas, sus etiquetas ni el avatar).
+function creditSpot(points, orb, size) {
+  const { width: w, height: h } = CREDIT, m = 6;
+  const spots = [[(size.width - w) / 2, m], [(size.width - w) / 2, size.height - h - m], [m, m], [size.width - w - m, m], [m, size.height - h - m], [size.width - w - m, size.height - h - m]];
+  const items = [...points.map(p => ({ x: p.x, y: p.y, r: 32, label: 22 })), { x: orb.x, y: orb.y, r: 28, label: 0 }];
+  const free = ([x, y]) => !items.some(c => c.x + c.r > x && c.x - c.r < x + w && c.y + c.r > y && c.y - c.r - c.label < y + h);
+  const spot = spots.find(free) || spots[0];
+  return { x: Math.round(spot[0]), y: Math.round(spot[1]) };
+}
+// Menú de burbujas del avatar flotante: el avatar no se mueve de donde está. La ventana (cuadrada)
+// se centra en él dentro de la pantalla; orbX/orbY dicen dónde queda el avatar en ella.
+function floatingMenuBounds(bar, display, set = 'tools') {
   const orb = orbBounds({ x: bar.x + AVATAR_X, y: bar.y + BAR_HEIGHT / 2 }, display), { bounds } = display;
   const cx = orb.x + ORB_SIZE / 2, cy = orb.y + ORB_SIZE / 2;
+  const width = Math.min(MENU_SIZE, bounds.width), height = Math.min(MENU_SIZE, bounds.height);
   const x = Math.round(Math.min(Math.max(cx - width / 2, bounds.x), bounds.x + bounds.width - width));
-  const flip = cy + BAR_HEIGHT / 2 + FLOAT_PAD - EXPANDED_HEIGHT < bounds.y;
-  // El avatar (42 px) queda a 11 px del borde de abajo (o de arriba si se abre hacia abajo): widget.css.
-  const edge = 21 + FLOAT_PAD - 1;
-  const y = Math.round(flip ? cy - edge : cy + edge - EXPANDED_HEIGHT);
-  return { x, y, width, height: EXPANDED_HEIGHT, flip, floating: true, orbX: cx - x };
+  const y = Math.round(Math.min(Math.max(cy - height / 2, bounds.y), bounds.y + bounds.height - height));
+  const center = { x: cx - x, y: cy - y };
+  const ring = ringLayout(MENU_SETS[set] || MENU_SETS.tools, center, { width, height });
+  return { x, y, width, height, flip: false, floating: true, orbX: center.x, orbY: center.y, ring: ring.points, radius: ring.radius, credit: creditSpot(ring.points, center, { width, height }) };
 }
-function widgetBounds(display, expanded = false, bar = defaultBar(display), docked = false) {
+function widgetBounds(display, expanded = false, bar = defaultBar(display), docked = false, set = 'tools') {
   if (docked) {
     const width = dockWidth(display), { bounds } = display;
     const x = Math.round(Math.min(Math.max(bar.x, bounds.x), bounds.x + bounds.width - width));
@@ -193,10 +265,31 @@ function widgetBounds(display, expanded = false, bar = defaultBar(display), dock
   const { x, y } = clampBar(bar, display);
   const width = Math.min(BAR_WIDTH, display.bounds.width);
   if (!expanded) return { x, y, width, height: BAR_HEIGHT, flip: false };
-  if (floating) return floatingMenuBounds(bar, display, width);
-  const pad = floating ? FLOAT_PAD : 0;
-  const flip = y + BAR_HEIGHT + pad - EXPANDED_HEIGHT < display.bounds.y;
-  return { x, y: flip ? Math.max(display.bounds.y, y - pad) : y + BAR_HEIGHT + pad - EXPANDED_HEIGHT, width, height: EXPANDED_HEIGHT, flip, ...(floating ? { floating: true } : {}) };
+  // Menú abierto (en la barra de tareas o flotando): el avatar queda en su lugar y las burbujas se
+  // abren a su alrededor, hacia el lado libre.
+  return floatingMenuBounds(floating ? bar : { x, y }, display, set);
+}
+// Dónde va el mini chat: al lado del anillo de burbujas (a la derecha si cabe, si no a la izquierda),
+// a la altura del avatar; sin lugar a los lados, bajo o sobre el anillo.
+// avatar: centro del avatar en la pantalla; box: rectángulo que ocupan el avatar y las burbujas.
+function chatBounds(avatar, box, display, height) {
+  const { workArea } = display, gap = 10, w = CHAT_WIDTH, m = 4;
+  const clamp = (v, lo, hi) => Math.round(Math.min(Math.max(v, lo), Math.max(lo, hi)));
+  const y = clamp(avatar.y - height / 2, workArea.y + m, workArea.y + workArea.height - height - m);
+  const right = box.x + box.width + gap, left = box.x - gap - w;
+  if (right + w <= workArea.x + workArea.width - m) return { x: Math.round(right), y, width: w, height, side: 'right' };
+  if (left >= workArea.x + m) return { x: Math.round(left), y, width: w, height, side: 'left' };
+  const x = clamp(avatar.x - w / 2, workArea.x + m, workArea.x + workArea.width - w - m);
+  const below = box.y + box.height + gap;
+  if (below + height <= workArea.y + workArea.height - m) return { x, y: Math.round(below), width: w, height, side: 'below' };
+  return { x, y: Math.round(Math.max(workArea.y + m, box.y - gap - height)), width: w, height, side: 'above' };
+}
+// Rectángulo (en la pantalla) que ocupan el avatar y las burbujas del menú abierto.
+function ringBox(bounds, orb, ring) {
+  const items = [{ x: orb.x, y: orb.y, r: 24 }, ...(ring || []).map(p => ({ x: p.x, y: p.y, r: 30 }))];
+  const x0 = Math.min(...items.map(c => c.x - c.r)), x1 = Math.max(...items.map(c => c.x + c.r));
+  const y0 = Math.min(...items.map(c => c.y - c.r)), y1 = Math.max(...items.map(c => c.y + c.r));
+  return { x: bounds.x + x0, y: bounds.y + y0, width: x1 - x0, height: y1 - y0 };
 }
 
 // Proceso aparte que lee el brillo del fondo detrás de la barra (src/native/widget-helper.ps1,
@@ -215,8 +308,9 @@ class BackdropSampler {
 }
 
 class FloatingWidget {
-  constructor({ onCommand, getState, positionFile = null, adaptiveBackdrop = true }) {
-    Object.assign(this, { onCommand, getState, positionFile, adaptiveBackdrop });
+  constructor({ onCommand, getState, positionFile = null, adaptiveBackdrop = true, chat = null, idleMs = WIDGET_IDLE }) {
+    Object.assign(this, { onCommand, getState, positionFile, adaptiveBackdrop, chat, idleMs });
+    this.lastActivity = Date.now(); this.chatWindow = null; this.chatHeight = CHAT_SMALL; this.chatOpen = false;
     this.backdrop = null; this.backdropTimer = null; this.sampling = false; this.pendingMode = null; this.sampler = new BackdropSampler();
     this.window = null; this.expanded = false; this.flip = false; this.docked = false; this.keepTop = null; this.dragTimer = null; this.dragging = false; this.data = {};
     const saved = this.loadPosition();
@@ -228,18 +322,145 @@ class FloatingWidget {
       return handler(...args);
     });
     guard('widget-state', () => ({ ...this.getState(), ...this.data, expanded: this.expanded, docked: this.docked }));
-    guard('widget-expand', () => this.setExpanded(true));
+    guard('widget-expand', set => this.setExpanded(true, set === 'tools' ? 'tools' : 'settings'));
+    guard('widget-activity', () => { this.touch(); });
     guard('widget-collapse', () => this.setExpanded(false));
+    // Burbuja de Gemini: abre o cierra la mini ventana de chat (el menú queda abierto).
+    guard('widget-chat', () => this.toggleChat());
     guard('widget-command', command => this.onCommand(String(command)));
     guard('widget-drag-start', () => this.dragStart());
     guard('widget-drag-end', () => this.dragEnd());
     guard('widget-hint', on => this.setHint(!!on));
     // Pulso del arrastre desde la barra en cada cuadro de la pantalla (requestAnimationFrame):
     // mueve el círculo al ritmo del monitor. El temporizador de dragStart queda de respaldo.
+    // Mini chat: solo la ventana del chat puede usar estos canales.
+    const chatGuard = (name, handler) => ipcMain.handle(name, (event, ...args) => {
+      const win = this.chatWindow;
+      if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame?.url !== chatEntry) throw new Error('Origen no autorizado.');
+      this.touch();
+      return handler(...args);
+    });
+    chatGuard('wchat-grow', full => { this.chatHeight = full ? CHAT_FULL : CHAT_SMALL; this.placeChat(); return true; });
+    chatGuard('wchat-close', () => { this.send('widget-close'); return true; });
+    chatGuard('wchat-hide', () => { this.hideChat(); if (this.expanded) this.window.focus(); return true; });
+    chatGuard('wchat-send', input => this.chat?.send(input));
+    chatGuard('wchat-list', () => this.chat?.list() || []);
+    chatGuard('wchat-get', id => this.chat?.get(id) || null);
+    chatGuard('wchat-repair', ids => this.chat?.repair(ids));
+    chatGuard('wchat-open', page => { this.send('widget-close'); return this.chat?.open(page); });
+    // Vuelve sola a la esquina si nadie la usa (revisión cada 30 s).
+    this.idleTimer = setInterval(() => { if (this.visible && Date.now() - this.lastActivity >= this.idleMs) { this.lastActivity = Date.now(); this.goHome(); } }, Math.min(30000, Math.max(250, this.idleMs / 4)));
+    this.idleTimer.unref?.();
     this.onDragTick = event => { if (this.alive && event.sender === this.window.webContents && this.dragging) this.dragStep?.(true); };
     ipcMain.on('widget-drag-tick', this.onDragTick);
   }
   get alive() { return !!this.window && !this.window.isDestroyed(); }
+  // Clic, arrastre, mouse encima o uso del mini chat: la burbuja está en uso.
+  touch() { this.lastActivity = Date.now(); }
+  // ¿Ya está en su lugar de inicio (esquina inferior izquierda, sobre la barra de tareas)?
+  atHome() {
+    const display = this.displayFor(this.bar), home = defaultBar(display);
+    return !this.docked && (!this.bar || (Math.abs(this.bar.x - home.x) <= 2 && Math.abs(this.bar.y - home.y) <= 2));
+  }
+  // Vuelve sola a la esquina inferior izquierda: cierra el menú y el chat y vuela hasta allá.
+  goHome() {
+    if (!this.visible || this.dragging || this.flying || this.homing) return false;
+    if (this.atHome()) { if (this.expanded) this.send('widget-close'); return false; }
+    this.setHint(false); this.hideChat();
+    const display = this.displayFor(this.bar), home = defaultBar(display);
+    const now = this.window.getBounds();
+    const start = this.docked ? { x: now.x + 24, y: now.y + now.height / 2 } : this.floating && !this.expanded ? { x: now.x + now.width / 2, y: now.y + now.height / 2 } : { x: (this.bar?.x ?? home.x) + AVATAR_X, y: (this.bar?.y ?? home.y) + BAR_HEIGHT / 2 };
+    const end = { x: home.x + AVATAR_X, y: home.y + BAR_HEIGHT / 2 };
+    this.expanded = false; this.docked = false; this.stuck = null; this.homing = true;
+    this.send('widget-data', { homing: true, docked: false, floating: true, stuck: null });
+    const began = performance.now(), duration = 900;
+    clearInterval(this.flight);
+    this.flight = setInterval(() => {
+      if (!this.alive) { clearInterval(this.flight); this.flight = null; this.homing = false; return; }
+      const t = Math.min(1, (performance.now() - began) / duration);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      this.window.setBounds(orbBounds({ x: start.x + (end.x - start.x) * ease, y: start.y + (end.y - start.y) * ease }, display));
+      if (t < 1) return;
+      clearInterval(this.flight); this.flight = null; this.homing = false;
+      this.bar = null;
+      try { if (this.positionFile) fs.rmSync(this.positionFile, { force: true }); } catch {}
+      this.place();
+      this.send('widget-data', { homing: false, emerge: true });
+      this.forceNextBackdrop = true; this.startBackdrop();
+    }, 16);
+    return true;
+  }
+  // ---- Mini chat con la IA ----
+  ensureChat() {
+    if (this.chatWindow && !this.chatWindow.isDestroyed()) return this.chatWindow;
+    const win = new BrowserWindow({
+      width: CHAT_WIDTH, height: CHAT_SMALL, show: false, title: 'LumaCast · Chat',
+      frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, skipTaskbar: true,
+      resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true,
+      webPreferences: { preload: path.join(__dirname, 'widget-chat-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true }
+    });
+    win.setAlwaysOnTop(true, 'screen-saver'); win.setContentProtection(true);
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', event => event.preventDefault());
+    // Si el foco sale del chat y no vuelve a la burbuja, se cierra el menú (y con él el chat).
+    win.on('blur', () => setTimeout(() => { if (this.chatOpen && !this.focusInside()) this.send('widget-close'); }, 60));
+    win.on('closed', () => { if (this.chatWindow === win) { this.chatWindow = null; this.chatOpen = false; } });
+    this.chatReady = new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    void win.loadFile(path.join(__dirname, 'widget-chat.html'));
+    this.chatWindow = win;
+    return win;
+  }
+  focusInside() {
+    const focused = BrowserWindow.getFocusedWindow();
+    return !!focused && (focused === this.window || focused === this.chatWindow);
+  }
+  // Centro del avatar en la pantalla con el menú abierto (ver floatingMenuBounds).
+  avatarCenter() {
+    const bounds = this.window.getBounds();
+    const orbX = Number.isFinite(this.orbX) ? this.orbX : bounds.width / 2, orbY = Number.isFinite(this.orbY) ? this.orbY : bounds.height / 2;
+    return { x: bounds.x + orbX, y: bounds.y + orbY, menu: bounds };
+  }
+  placeChat() {
+    const win = this.chatWindow;
+    if (!this.chatOpen || !win || win.isDestroyed() || !this.alive) return;
+    const center = this.avatarCenter(), display = screen.getDisplayMatching(center.menu);
+    const box = ringBox(center.menu, { x: center.x - center.menu.x, y: center.y - center.menu.y }, this.ring);
+    const { side, ...rect } = chatBounds(center, box, display, this.chatHeight);
+    win.setBounds(rect);
+    win.webContents.send('wchat-place', { below: side !== 'above', side });
+  }
+  toggleChat() {
+    if (!this.expanded || this.docked) return false;
+    this.touch();
+    if (this.chatOpen) this.hideChat(); else this.showChat();
+    return this.chatOpen;
+  }
+  showChat() {
+    if (!this.chat || !this.alive) return;
+    const win = this.ensureChat();
+    this.chatOpen = true; this.chatHeight = CHAT_FULL;
+    this.send('widget-data', { chatOpen: true });
+    void this.chatReady.then(() => {
+      if (!this.chatOpen || win.isDestroyed()) return;
+      this.placeChat(); win.show(); win.moveTop(); win.focus();
+      win.webContents.send('wchat-show');
+    });
+  }
+  hideChat() {
+    const was = this.chatOpen;
+    this.chatOpen = false;
+    if (was) this.send('widget-data', { chatOpen: false });
+    if (this.chatWindow && !this.chatWindow.isDestroyed()) { this.chatWindow.webContents.send('wchat-hide'); this.chatWindow.hide(); }
+  }
+  // Borde iluminado: solo con el avatar flotando lejos de los bordes de la pantalla (no en la barra
+  // de tareas, ni fijado arriba, ni pegado o cerca de los costados).
+  nearEdge(display = this.displayFor(this.bar)) {
+    if (!this.floating || this.docked || !this.bar) return true;
+    const { bounds } = display, x = this.bar.x + AVATAR_X, y = this.bar.y + BAR_HEIGHT / 2, margin = ORB_SIZE / 2 + EDGE_GAP;
+    return x - bounds.x < margin || bounds.x + bounds.width - x < margin || y - bounds.y < margin || bounds.y + bounds.height - y < margin;
+  }
+  // Avisos de la IA (lo que hizo en el equipo) también en el mini chat.
+  chatNote(payload) { if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.webContents.send('wchat-note', payload); }
   get visible() { return this.alive && this.window.isVisible(); }
   // ---- Posición ----
   loadPosition() {
@@ -259,25 +480,31 @@ class FloatingWidget {
   place() {
     if (this.dragging || this.flying) return;
     const display = this.displayFor(this.bar);
-    const { flip, docked, floating = false, orbX, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked);
+    const { flip, docked, floating = false, orbX, orbY, ring, radius, credit, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked, this.menuSet);
     this.flip = flip; this.floating = floating;
     // Todo en reposo va a la rejilla de píxeles del escalado (barra, menú y círculo flotante).
     const aligned = alignToPixels(bounds, display);
     this.window.setBounds(aligned);
-    // Dónde queda el avatar dentro del menú abierto (el ajuste a píxeles puede correr la ventana).
-    this.send('widget-data', { docked: this.docked, floating, orbX: orbX === undefined ? null : orbX + bounds.x - aligned.x });
+    // Dónde quedan el avatar y las burbujas dentro del menú abierto (el ajuste a píxeles puede correr la ventana).
+    const dx = bounds.x - aligned.x, dy = bounds.y - aligned.y;
+    this.orbX = orbX === undefined ? null : orbX + dx;
+    this.orbY = orbY === undefined ? null : orbY + dy;
+    this.ring = ring ? ring.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })) : null;
+    this.placeChat();
+    this.send('widget-data', { docked: this.docked, floating, orbX: this.orbX, orbY: this.orbY, ...(this.ring ? { ring: this.ring, credit: { x: credit.x + dx, y: credit.y + dy } } : {}), edge: this.nearEdge(display) });
   }
   // Arrastre: mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo con
   // el avatar que sigue al cursor; la posición se lee en el proceso principal, así no se pierde
   // aunque el puntero salga de la ventana. Se envía la velocidad (para que el avatar se incline
   // y el círculo se estire) y si está en la zona superior (para avisar que se fijará el menú).
   dragStart() {
-    if (!this.alive) return false;
+    if (!this.alive || this.homing) return false;
+    this.touch();
     this.setHint(false);
     clearInterval(this.dragTimer);
     // Avatar flotante con el menú de burbujas abierto: se mueve todo junto y el menú sigue abierto.
     if (this.expanded && this.floating && !this.docked) return this.menuDragStart();
-    this.expanded = false;
+    this.expanded = false; this.hideChat();
     this.dragging = true;
     if (this.docked) { this.docked = false; this.send('widget-data', { docked: false }); }
     const follow = () => {
@@ -309,7 +536,7 @@ class FloatingWidget {
       // setBounds con tamaño fijo: con el escalado de Windows (125 %, 150 %) setPosition agranda
       // la ventana un píxel en cada paso y la barra se «alargaba sola» al moverla.
       if (moved) this.window.setBounds(orb);
-      if (shout) this.moveShout(orb, display);
+      if (this.shouting) this.moveShout(orb, display);
       // Velocidad suavizada en px por cuadro de 16 ms (no depende de cuántas veces se llame):
       // el avatar se inclina y el círculo se estira con ella.
       const decay = Math.pow(0.9, elapsed / 16), gain = 16 / elapsed * 0.5;
@@ -320,7 +547,7 @@ class FloatingWidget {
       const level = shake.step(velocity, now);
       if (level !== shout) {
         const was = shout; shout = level;
-        if (shout && !was) this.showShout(orb, display); else if (!shout) this.hideShout();
+        if (shout && !was) this.showShout(orb, display); else if (!shout) this.endShout();
         sent.top = null; // fuerza el envío con el nivel nuevo
       }
       if (top !== sent.top || (now - lastSend > 32 && (Math.abs(vx - sent.vx) > 1 || Math.abs(vy - sent.vy) > 1))) {
@@ -339,9 +566,8 @@ class FloatingWidget {
     let lastTick = 0, key = '';
     // Dónde se tomó el avatar: así no salta bajo el puntero al empezar.
     const startCursor = screen.getCursorScreenPoint(), startDisplay = this.displayFor(this.bar);
-    const start = floatingMenuBounds(this.bar || defaultBar(startDisplay), startDisplay, Math.min(BAR_WIDTH, startDisplay.bounds.width));
-    const edge = 21 + FLOAT_PAD - 1;
-    const orbCenter = { x: start.x + start.orbX, y: start.flip ? start.y + edge : start.y + EXPANDED_HEIGHT - edge };
+    const start = floatingMenuBounds(this.bar || defaultBar(startDisplay), startDisplay, this.menuSet);
+    const orbCenter = { x: start.x + start.orbX, y: start.y + start.orbY };
     const grab = { x: startCursor.x - orbCenter.x, y: startCursor.y - orbCenter.y };
     this.menuGrab = grab;
     this.dragStep = (fromFrame = false) => {
@@ -350,11 +576,12 @@ class FloatingWidget {
       if (fromFrame) lastTick = now; else if (now - lastTick < 40) return;
       const cursor = screen.getCursorScreenPoint(), display = screen.getDisplayNearestPoint(cursor);
       const bar = { x: Math.round(cursor.x - grab.x - AVATAR_X), y: Math.round(cursor.y - grab.y - BAR_HEIGHT / 2) };
-      const { flip, orbX, floating, ...bounds } = floatingMenuBounds(bar, display, Math.min(BAR_WIDTH, display.bounds.width));
+      const { flip, orbX, orbY, ring, radius, credit, floating, ...bounds } = floatingMenuBounds(bar, display, this.menuSet);
       this.window.setBounds(bounds);
-      this.bar = bar; this.flip = flip;
-      const next = flip + ':' + Math.round(orbX);
-      if (next !== key) { key = next; this.send('widget-data', { orbX, flip }); }
+      this.bar = bar; this.flip = flip; this.orbX = orbX; this.orbY = orbY; this.ring = ring;
+      this.placeChat();
+      const next = JSON.stringify([orbX, orbY, ring]);
+      if (next !== key) { key = next; this.send('widget-data', { orbX, orbY, ring, credit, flip }); }
     };
     this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(false); }, 16);
     return true;
@@ -410,12 +637,16 @@ class FloatingWidget {
     const say = () => {
       const win = this.shoutWindow; if (!win || win.isDestroyed()) return;
       win.webContents.send('shout-text', { text: SHOUT_TEXTS[index++ % SHOUT_TEXTS.length], below: this.shoutBelow });
+      this.shoutSaidAt = Date.now();
     };
     this.moveShout(orb, display);
+    clearTimeout(this.shoutHide); this.shoutHide = null;
+    // Ya visible (terminaba de leerse): sigue con el mensaje actual hasta su turno.
+    if (this.shouting && this.shoutWindow?.isVisible()) { clearInterval(this.shoutTimer); this.shoutTimer = setInterval(say, SHOUT_READ); return; }
     void this.shoutReady.then(() => {
       if (!this.shouting) return;
       say(); this.shoutWindow.showInactive(); this.shoutWindow.moveTop();
-      clearInterval(this.shoutTimer); this.shoutTimer = setInterval(say, 1100);
+      clearInterval(this.shoutTimer); this.shoutTimer = setInterval(say, SHOUT_READ);
     });
     this.shouting = true;
   }
@@ -425,14 +656,22 @@ class FloatingWidget {
     if (below !== this.shoutBelow) { this.shoutBelow = below; win.webContents.send('shout-text', { text: '', below }); }
     win.setBounds(rect);
   }
+  // Dejó de sacudirla (o la soltó): el último mensaje queda a la vista hasta completar SHOUT_READ.
+  endShout() {
+    if (!this.shouting) return;
+    clearInterval(this.shoutTimer); this.shoutTimer = null; clearTimeout(this.shoutHide);
+    const wait = Math.max(0, (this.shoutSaidAt || 0) + SHOUT_READ - Date.now());
+    this.shoutHide = setTimeout(() => { this.shoutHide = null; this.hideShout(); }, wait);
+  }
   hideShout() {
+    clearTimeout(this.shoutHide); this.shoutHide = null;
     this.shouting = false; clearInterval(this.shoutTimer); this.shoutTimer = null;
     if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.hide();
   }
   dragEnd() {
     clearInterval(this.dragTimer); this.dragTimer = null;
     const wasDragging = this.dragging; this.dragging = false;
-    this.hideShout();
+    this.endShout();
     if (!this.alive) return null;
     if (this.menuDrag) {
       this.menuDrag = false;
@@ -440,7 +679,7 @@ class FloatingWidget {
       const point = { x: cursor.x - grab.x, y: cursor.y - grab.y };
       const display = screen.getDisplayNearestPoint(point), drop = dropAt(point, display);
       this.bar = drop.bar; this.docked = drop.docked;
-      if (drop.docked) this.expanded = false;
+      if (drop.docked) { this.expanded = false; this.hideChat(); }
       this.place(); this.savePosition();
       this.forceNextBackdrop = true; this.startBackdrop();
       return { ...this.bar, docked: this.docked, menu: true, expanded: this.expanded, flip: this.flip };
@@ -453,8 +692,10 @@ class FloatingWidget {
       const now = performance.now();
       dizzy = !!this.shake?.dizzy(now);
       const thrown = !drop.docked && !onTaskbar(drop.bar, display) && throwSide(this.throwSamples || [], now, display);
+      // Últimas lecturas al soltar (para revisar en las pruebas por qué se lanzó o no).
+      this.lastDrop = { now, samples: (this.throwSamples || []).slice(-16), thrown: thrown ? thrown.side : null };
       this.throwSamples = null; this.shake = null;
-      if (thrown) { this.throwTo(thrown, point, display, dizzy); return { ...drop.bar, docked: false, thrown: thrown.side, dizzy }; }
+      if (thrown) { this.hideShout(); this.throwTo(thrown, point, display, dizzy); return { ...drop.bar, docked: false, thrown: thrown.side, dizzy }; }
       // Posición final sobre la rejilla de píxeles (ver alignToPixels): lo guardado es lo que se ve.
       const rect = drop.docked
         ? alignToPixels({ x: drop.bar.x, y: display.bounds.y + DOCK_TOP, width: dockWidth(display), height: DOCK_HEIGHT }, display)
@@ -582,7 +823,8 @@ class FloatingWidget {
     window.setContentProtection(true);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
-    window.on('blur', () => { if (this.expanded) this.send('widget-close'); });
+    // Al perder el foco se cierra el menú, salvo que el foco pase al mini chat.
+    window.on('blur', () => setTimeout(() => { if (this.expanded && !this.focusInside()) this.send('widget-close'); }, 60));
     window.on('closed', () => { if (this.window === window) { this.window = null; this.expanded = false; this.dragging = false; clearInterval(this.keepTop); clearInterval(this.dragTimer); } });
     // Si la vista de la barra se cae o se cuelga, se crea de nuevo para que no quede una ventana invisible.
     const rebuild = () => {
@@ -626,6 +868,7 @@ class FloatingWidget {
     if (window.webContents.isLoading()) window.webContents.once('did-finish-load', reveal); else reveal();
   }
   hide() {
+    this.hideChat();
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false;
     if (!this.alive) return;
@@ -641,13 +884,19 @@ class FloatingWidget {
     this.hideShout();
     if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.destroy();
     this.shoutWindow = null; this.shoutReady = null;
+    if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.destroy();
+    this.chatWindow = null; this.chatReady = null;
     if (this.alive && !this.window.isVisible()) this.window.destroy();
   }
-  setExpanded(value) {
-    if (!this.alive) return { expanded: false, flip: false };
+  setExpanded(value, set = 'tools') {
+    if (!this.alive || this.homing) return { expanded: false, flip: false };
+    this.touch();
     if (value) this.setHint(false);
     if (this.docked) return { expanded: false, flip: false, docked: true };
     this.expanded = !!value;
+    if (this.expanded) this.menuSet = set === 'settings' ? 'settings' : 'tools';
+    // El mini chat se abre con la burbuja de Gemini; al cerrar el menú (o cambiar al otro) se oculta.
+    if (!this.expanded || set !== 'tools') this.hideChat();
     // Al abrir el menú se despega de la pared.
     if (this.expanded && this.stuck) { this.stuck = null; this.send('widget-data', { stuck: null }); }
     this.place();
@@ -658,8 +907,11 @@ class FloatingWidget {
   update(part) { Object.assign(this.data, part); this.send('widget-data', part); }
   // Estado completo (también al cargar la vista): incluye si es el círculo flotante, para que no se
   // vea la barra completa apretada dentro del círculo.
-  pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, floating: !!this.floating && !this.docked, ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
+  pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, floating: !!this.floating && !this.docked, edge: this.nearEdge(), ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
   dispose() {
+    clearInterval(this.idleTimer); this.hideChat();
+    if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.destroy();
+    for (const name of ['wchat-grow', 'wchat-close', 'wchat-send', 'wchat-list', 'wchat-get', 'wchat-repair', 'wchat-open', 'widget-activity', 'widget-hint']) ipcMain.removeHandler(name);
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer); clearInterval(this.flight); this.hideShout(); if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.destroy();
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.removeListener(event, this.reposition);
@@ -669,4 +921,4 @@ class FloatingWidget {
   }
 }
 
-module.exports = { shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
+module.exports = { MENU_SIZE, MENU_SETS, ringLayout, creditSpot, ringBox, floatingMenuBounds, EDGE_GAP, chatBounds, CHAT_WIDTH, CHAT_SMALL, CHAT_FULL, MENU_WIDTH, WIDGET_IDLE, shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };

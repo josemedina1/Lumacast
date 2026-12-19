@@ -9,9 +9,21 @@ let open = false, busy = false, docked = false, editing = false, state = { role:
 const DOCK_HINT = 'Menú fijado arriba · Arrástralo para moverlo por el borde o soltarlo en otro lugar · Doble clic: abrir LumaCast';
 
 function speed(value) { return !Number.isFinite(value) ? '--' : value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toFixed(2); }
+// Calidad de la conexión según la latencia: verde (buena), amarillo (regular) o rojo (mala o sin red).
+function netQuality(net) {
+  if (!net || net.kind === 'none') return 'bad';
+  if (!Number.isFinite(net.ping)) return net.kind === 'wifi' && net.signal != null && net.signal < 40 ? 'fair' : 'unknown';
+  return net.ping <= 80 ? 'good' : net.ping <= 200 ? 'fair' : 'bad';
+}
 function renderNetwork(net) {
   if (!net) return;
   const icon = $('net-icon');
+  const quality = netQuality(net);
+  icon.dataset.quality = quality;
+  $('net-kind').textContent = net.kind === 'wifi' ? 'Wi-Fi' : net.kind === 'ethernet' ? 'Cable' : 'Sin red';
+  $('net-quality').textContent = { good: 'Buena', fair: 'Regular', bad: net.kind === 'none' ? 'Desconectado' : 'Lenta', unknown: 'Midiendo…' }[quality];
+  $('net-ms').textContent = net.kind === 'none' ? 'Sin red' : Number.isFinite(net.ping) ? `${net.ping} ms` : '-- ms';
+  $('net-ms').closest('.cell').title = net.kind === 'none' ? 'Sin conexión' : (net.kind === 'wifi' ? 'Wi-Fi' + (net.signal != null ? ` · señal ${net.signal}%` : '') : 'Cable') + (Number.isFinite(net.ping) ? ` · ${net.ping} ms` : '');
   icon.classList.toggle('is-wired', net.kind === 'ethernet');
   icon.classList.toggle('is-offline', net.kind === 'none');
   icon.dataset.level = net.kind !== 'wifi' ? '3' : net.signal == null ? '2' : net.signal >= 70 ? '3' : net.signal >= 40 ? '2' : '1';
@@ -42,57 +54,27 @@ function renderTheme() {
   $('tool-theme').dataset.next = next;
   $('tool-theme-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
 }
-// Avatar flotante junto a un costado: el menú no lo mueve; las burbujas se abren en abanico hacia
-// el lado libre. orbX: posición del avatar en la ventana (160 = centro, abanico normal hacia arriba).
-// Menús del avatar: clic izquierdo = herramientas; clic derecho = configuración.
-// «Inicio» (la opción principal, al centro) abre LumaCast en su pantalla de inicio.
-const MENU_SETS = { tools: ['tool-cast', 'tool-net', 'tool-home', 'tool-vpn'], settings: ['tool-theme', 'tool-update', 'tool-weather', 'tool-menu'] };
-const ALL_BUBBLES = ['tool-cast', 'tool-net', 'tool-home', 'tool-vpn', 'tool-menu', 'tool-theme', 'tool-update', 'tool-weather'];
-let menuSet = 'tools', lastOrbX = null;
-// Abanico de burbujas alrededor del avatar (orbX: dónde está en la ventana; 160 = centro).
-// Siempre separadas por igual (nunca se tocan) y enteras dentro de la ventana de 320 × 232:
-// se prueba un radio y se gira hacia el lado libre hasta que todas caben.
-function placeBubbles(orbX = lastOrbX) {
-  lastOrbX = Number.isFinite(orbX) ? orbX : null;
-  const center = lastOrbX ?? 160;
-  stage.style.setProperty('--ox', center + 'px');
+// Menús del avatar: clic izquierdo = herramientas; clic derecho = configuración. Las burbujas
+// rodean el avatar en un solo anillo y en orden, empezando por «Inicio» (o «Ir a LumaCast»); junto a
+// un costado o una esquina forman un arco seguido hacia el lado libre. Dónde va cada una lo calcula
+// el proceso principal (ringLayout en floating-widget.js) y llega en «ring».
+const MENU_SETS = { tools: ['tool-home', 'tool-cast', 'tool-net', 'tool-vpn', 'tool-gemini'], settings: ['tool-menu', 'tool-theme', 'tool-update', 'tool-weather'] };
+const ALL_BUBBLES = [...MENU_SETS.tools, ...MENU_SETS.settings];
+let menuSet = 'tools', lastRing = null;
+function placeBubbles(ring = lastRing) {
+  if (ring) lastRing = ring;
   const ids = MENU_SETS[menuSet] || MENU_SETS.tools;
+  const points = (lastRing || []).filter(p => ids.includes(p.id));
   for (const id of ALL_BUBBLES) {
     $(id).classList.toggle('off-set', !ids.includes(id));
-    for (const name of ['--x', '--b', '--r']) $(id).style.removeProperty(name);
+    for (const name of ['--r', '--b']) $(id).style.removeProperty(name);
   }
-  const side = Math.abs(center - 160) > 6, toLeft = center > 160, n = ids.length;
-  stage.classList.toggle('side-fan', side);
-  // Centro de cada burbuja medido desde el borde del contenedor (el avatar queda 20 px más allá).
-  // «Inicio» e «Ir a LumaCast» son más grandes (54 px, con margen) que las demás (44 px).
-  const big = id => id === 'tool-menu' || id === 'tool-home';
-  const half = id => big(id) ? 30 : 22;
-  // Atribución obligatoria de OpenWeather (arriba al centro si flota; sobre la barra a la derecha
-  // en la barra de tareas): ninguna burbuja la tapa.
-  const zone = stage.classList.contains('floating') ? { x0: 55, x1: 265, c0: 148, c1: 178 } : { x0: 100, x1: 318, c0: 0, c1: 29 };
-  const credit = p => p.x + half(p.id) > zone.x0 && p.x - half(p.id) < zone.x1 && p.cy + half(p.id) > zone.c0 && p.cy - half(p.id) < zone.c1;
-  const fits = p => p.x - half(p.id) >= 5 && p.x + half(p.id) <= 315 && p.cy - half(p.id) >= -36 && p.cy + half(p.id) <= 156 && !credit(p);
-  const deg = Math.PI / 180;
-  let best = null;
-  for (const radius of [86, 98, 110, 122, 134, 148]) {
-    // Separación mínima de 62 px entre centros: las burbujas nunca se tocan.
-    const step = Math.max(2 * Math.asin(31 / radius) / deg, n <= 2 ? 52 : 0);
-    const span = step * (n - 1);
-    const turns = [];
-    for (let t = 0; t <= 180; t += 2) side ? turns.push(toLeft ? t : -t) : turns.push(t, -t);
-    for (const turn of turns) {
-      const from = 90 + turn + span / 2;
-      const points = ids.map((id, i) => { const a = from - step * i; return { id, a, x: center + radius * Math.cos(a * deg), cy: -20 + radius * Math.sin(a * deg) }; });
-      if (points.every(fits)) { best = points; break; }
-      if (!best && radius === 148 && turn === 0) best = points; // respaldo (no debería usarse)
-    }
-    if (best && best.every(fits)) break;
-  }
-  for (const p of best || []) {
-    $(p.id).style.setProperty('--x', Math.round(p.x) + 'px');
-    $(p.id).style.setProperty('--b', Math.round(p.cy - (big(p.id) ? 27 : 22)) + 'px');
-    $(p.id).style.setProperty('--r', Math.round((90 - p.a) * 0.55) + 'deg');
-  }
+  // Brotan en orden (la primera es Inicio) y vuelven en orden inverso.
+  points.forEach((p, i) => {
+    const style = $(p.id).style;
+    style.setProperty('--x', p.x + 'px'); style.setProperty('--y', p.y + 'px');
+    style.setProperty('--d', i * 55 + 'ms'); style.setProperty('--c', (points.length - 1 - i) * 35 + 'ms');
+  });
   for (const tool of tools) tool.tabIndex = open && ids.includes(tool.id) ? 0 : -1;
 }
 function renderVpnProgress(value) {
@@ -191,7 +173,28 @@ function resetDrag() {
 }
 // Entrada al minimizar LumaCast: la barra emerge desde el avatar.
 function emerge() { stage.classList.remove('emerge'); void stage.offsetWidth; stage.classList.add('emerge'); setTimeout(() => stage.classList.remove('emerge'), 900); }
+// Barra en la barra de tareas: muestra el clima unos segundos y luego la conexión, en ciclo.
+const SHOW_WEATHER = 6000, SHOW_NETWORK = 24000;
+let cycleTimer = null;
+function cycle(view = 'weather') {
+  clearTimeout(cycleTimer);
+  stage.dataset.view = view;
+  cycleTimer = setTimeout(() => cycle(view === 'weather' ? 'network' : 'weather'), view === 'weather' ? SHOW_WEATHER : SHOW_NETWORK);
+}
+cycle('weather');
+// Uso de la burbuja (para que no vuelva sola a la esquina mientras se usa): como máximo un aviso cada 5 s.
+let lastActivity = 0;
+function activity() { const now = Date.now(); if (now - lastActivity > 5000) { lastActivity = now; void api.activity().catch(() => {}); } }
+for (const name of ['pointerenter', 'pointerdown', 'wheel', 'keydown']) document.addEventListener(name, activity, { passive: true });
 function apply(data = {}) {
+  // Vuelve sola a la esquina: el menú se cierra al instante y el avatar vuela en su círculo.
+  if (data.homing) {
+    open = false; stage.classList.remove('open', 'bloom', 'flip', 'swapping', 'docked'); docked = false; dockEnd.hidden = true;
+    bubbles.setAttribute('aria-hidden', 'true'); bar.setAttribute('aria-expanded', 'false');
+    for (const tool of tools) tool.tabIndex = -1;
+  }
+  if ('homing' in data) stage.classList.toggle('homing', !!data.homing);
+  if (data.emerge) cycle('weather');
   // Arrastre, vuelo, entrada o un aviso: el avatar se anima (si no, queda quieto para ahorrar).
   if (data.drag || data.flying || data.emerge || data.expanded || data.vpnProgress != null) window.LumaMotion?.wake();
   if ('docked' in data) setDocked(data.docked);
@@ -204,7 +207,15 @@ function apply(data = {}) {
   if (data.backdrop) stage.dataset.backdrop = data.backdrop;
   // Fuera de la barra de tareas (y sin fijar arriba) se muestra solo el avatar en su círculo.
   if ('floating' in data) stage.classList.toggle('floating', !!data.floating && !docked);
-  if ('orbX' in data) placeBubbles(data.orbX);
+  // Cerca de un borde de la pantalla (o en la barra de tareas) no se dibuja el borde iluminado.
+  if ('edge' in data) stage.classList.toggle('near-edge', !!data.edge);
+  // Mini ventana de chat abierta: la burbuja de Gemini queda marcada.
+  if ('chatOpen' in data) { $('tool-gemini').classList.toggle('is-on', !!data.chatOpen); $('tool-gemini').setAttribute('aria-pressed', String(!!data.chatOpen)); }
+  // Dónde queda el avatar en el menú abierto, el anillo de burbujas y la atribución del clima.
+  if (Number.isFinite(data.orbX)) stage.style.setProperty('--ox', data.orbX + 'px');
+  if (Number.isFinite(data.orbY)) stage.style.setProperty('--oy', data.orbY + 'px');
+  if (data.credit) { const credit = $('weather-credit').style; credit.setProperty('--kx', data.credit.x + 'px'); credit.setProperty('--ky', data.credit.y + 'px'); }
+  if (data.ring) placeBubbles(data.ring);
   if ('flip' in data) stage.classList.toggle('flip', !!data.flip);
   if (data.look) lookAt(data.look);
   // Porcentaje de la VPN (cada 150 ms mientras conecta): solo el número y el arco de la burbuja.
@@ -230,7 +241,7 @@ async function setOpen(value, { focus = false } = {}) {
   try {
     if (value) {
       await resizeQuietly(async () => {
-        const layout = await api.expand();
+        const layout = await api.expand(menuSet);
         // Cerca del borde superior las burbujas se despliegan bajo la barra.
         stage.classList.toggle('flip', !!layout?.flip);
         open = true; renderTools();
@@ -267,7 +278,9 @@ async function toggleMenu(set, options = {}) {
   if (docked) return;
   if (open && menuSet === set) { void setOpen(false); return; }
   if (open) {
-    menuSet = set; stage.classList.remove('bloom'); placeBubbles(); await frames(1); stage.classList.add('bloom');
+    menuSet = set; stage.classList.remove('bloom');
+    await new Promise(resolve => setTimeout(resolve, 220)); // vuelven al avatar
+    await api.expand(set); placeBubbles(); await frames(1); stage.classList.add('bloom');
     return;
   }
   menuSet = set; placeBubbles();
@@ -392,6 +405,8 @@ $('tool-menu').onclick = () => { void run('menu'); };
 $('tool-update').onclick = () => { void run('updates'); };
 $('tool-weather').onclick = () => { void run('weather'); };
 $('tool-home').onclick = () => { void run('home'); };
+// Gemini: abre o cierra la mini ventana de chat sin cerrar el menú.
+$('tool-gemini').onclick = () => { void api.chat(); };
 $('weather-credit').onclick = () => { void api.command('weather-source'); };
 $('dock-edit').onclick = () => setEditing(!editing);
 $('dock-more').onclick = () => {

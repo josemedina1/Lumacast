@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('tsg', {
   aiSetKey: (provider, key, company = false) => ipcRenderer.invoke('ai-set-key', { provider, key, company }),
   aiChats: () => ipcRenderer.invoke('ai-chats'),
   aiActionsLog: () => ipcRenderer.invoke('ai-actions-log'),
+  onedriveStatus: () => ipcRenderer.invoke('onedrive-status'),
+  onedriveRestart: () => ipcRenderer.invoke('onedrive-restart'),
   aiChatGet: id => ipcRenderer.invoke('ai-chat-get', id),
   aiChatSave: chat => ipcRenderer.invoke('ai-chat-save', chat),
   aiChatDelete: id => ipcRenderer.invoke('ai-chat-delete', id),

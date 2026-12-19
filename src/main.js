@@ -78,6 +78,55 @@ function internetTargets() {
   return targets;
 }
 function hideWidget() { widget?.hide(); if (!internetWatching) networkMonitor?.stop(); weather?.stop(); }
+// ---- Mini chat de la burbuja flotante (mismo historial que el chat de Inicio) ----
+const widgetChat = {
+  async send(input) {
+    const text = String(input?.text || '').trim().slice(0, 2000);
+    if (!text) throw new Error('Escribe un mensaje.');
+    const chats = aiChatsLoad();
+    const id = /^[0-9a-f-]{36}$/.test(String(input?.id || '')) ? String(input.id) : require('node:crypto').randomUUID();
+    const saved = chats.find(chat => chat.id === id);
+    const messages = [...(saved?.messages || []), { role: 'user', content: text, meta: '' }];
+    const result = await aiAsk(messages.map(({ role, content }) => ({ role, content: content.slice(0, 4000) })).slice(-16));
+    const meta = result.model + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
+    messages.push({ role: 'assistant', content: result.text.slice(0, 8000), meta: meta.slice(0, 200) });
+    aiChatsSave([...aiChatsLoad().filter(chat => chat.id !== id), { id, title: saved?.title || text.replace(/\s+/g, ' ').slice(0, 60), updated: Date.now(), messages: messages.slice(-80) }]);
+    return { id, text: result.text, steps: result.steps.map(step => ({ tool: step.tool, ui: step.ui })) };
+  },
+  list: () => aiChatList(),
+  get: id => aiChatsLoad().find(chat => chat.id === String(id)) || null,
+  repair(ids) {
+    const list = repairs.validRepairs(ids);
+    if (!list.length) throw new Error('Reparación no válida.');
+    if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo: actívalo en Diagnóstico del PC.');
+    updatesClient.send({ cmd: 'repair', ids: list });
+    return true;
+  },
+  open(value) {
+    const [page, chat] = String(value).split(':');
+    if (page !== 'ai' && !ai.TOOL_PAGES[page]) throw new Error('Módulo desconocido.');
+    showWindow();
+    setTimeout(() => sendToApp({ type: 'ai-open', page, chat: /^[0-9a-f-]{36}$/.test(chat || '') ? chat : '' }), 250);
+    return true;
+  }
+};
+// Sin uso del equipo (mouse ni teclado) por 30 minutos: LumaCast se va solo a la esquina inferior
+// izquierda (la ventana pasa a la burbuja flotante y esta vuelve a su lugar). No interrumpe una
+// transmisión ni el modo receptor.
+const PC_IDLE_SECONDS = 30 * 60;
+let idleHandled = false;
+function startIdleWatch() {
+  const limit = testMode && Number(process.env.LUMACAST_PC_IDLE_SECONDS) > 0 ? Number(process.env.LUMACAST_PC_IDLE_SECONDS) : PC_IDLE_SECONDS;
+  const timer = setInterval(() => {
+    const idle = testMode && process.env.LUMACAST_PC_IDLE_FAKE ? Number(process.env.LUMACAST_PC_IDLE_FAKE) : powerMonitor.getSystemIdleTime();
+    if (idle < limit) { idleHandled = false; return; }
+    if (idleHandled || sending || config.getConfiguration().isReceiver || !win || win.isDestroyed()) return;
+    idleHandled = true;
+    if (win.isVisible()) minimizeToWidget();
+    setTimeout(() => widget?.goHome(), 900);
+  }, testMode ? 1000 : 30000);
+  timer.unref?.();
+}
 function minimizeToWidget() {
   if (!win || win.isDestroyed()) return;
   widgetMode = true;
@@ -220,13 +269,39 @@ const AI_READ = {
   ver_programas_inicio: "@{ programas=@(Get-CimInstance Win32_StartupCommand | Select-Object -First 30 | ForEach-Object { @{ nombre=$_.Name; ubicacion=$_.Location } }) }"
 };
 function aiPowerShell(body, timeout = 45000) {
-  const script = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + body + " | ConvertTo-Json -Depth 5 -Compress";
+  // Dentro de & { } para que también un if/else al final se pueda pasar a JSON.
+  const script = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & { " + body + " } | ConvertTo-Json -Depth 5 -Compress";
   return new Promise(resolve => {
     require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
       const text = String(stdout || '').trim(); const start = text.lastIndexOf('\n{');
       try { resolve(JSON.parse(start >= 0 ? text.slice(start + 1) : text)); } catch { resolve({ error: error?.killed ? 'La revisión tardó demasiado.' : 'No se pudo leer esa información del equipo.' }); }
     });
   });
+}
+// Una consulta a la IA elegida (chat de Inicio y mini chat de la burbuja). Sin modelo elegido usa
+// Gemini de LumaCast, que funciona sin cuenta.
+async function aiAsk(history) {
+  aiSetup();
+  const selected = aiPrefs().selected || { provider: 'lumacast', model: ai.PROVIDERS.lumacast.preferred?.[0] || 'gemini-flash-lite-latest' };
+  await aiCompanyLoad(); if (selected?.provider === 'local') await aiLocalCheck();
+  if (!selected || !aiConnected(selected.provider)) throw new Error(selected?.provider === 'local' ? 'La IA local no está funcionando: ábrela de nuevo (Ollama).' : 'Elige un modelo de IA.');
+  const budget = aiUsage.summary().budget[selected.provider];
+  if (selected.provider === 'lumacast' && budget?.reached) throw new Error(`Llegaste al tope ${budget.day.used >= budget.day.limit ? 'diario' : 'semanal'} de Gemini en este equipo. Se restablece ${budget.day.used >= budget.day.limit ? 'mañana a las 00:00' : 'el lunes a las 00:00'}.`);
+  if (!history.length || history[history.length - 1].role !== 'user') throw new Error('Escribe un mensaje.');
+  const models = aiModels[selected.provider]?.models;
+  const useTools = models ? models.find(model => model.id === selected.model)?.tools !== false : true;
+  const result = await ai.runAgent({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool: aiTool, useTools });
+  return { ...result, model: selected.model, usage: aiUsage.summary() };
+}
+// ---- OneDrive (módulo «OneDrive y autoguardado») ----
+const ONEDRIVE_EXE = "$exe=@(\"$env:LOCALAPPDATA\\Microsoft\\OneDrive\\OneDrive.exe\",\"$env:ProgramFiles\\Microsoft OneDrive\\OneDrive.exe\",\"${env:ProgramFiles(x86)}\\Microsoft OneDrive\\OneDrive.exe\") | Where-Object { Test-Path $_ } | Select-Object -First 1; ";
+function onedriveStatus() {
+  return aiPowerShell(ONEDRIVE_EXE + "$p=@(Get-Process OneDrive -ErrorAction SilentlyContinue); $acc=@(Get-ChildItem 'HKCU:\\Software\\Microsoft\\OneDrive\\Accounts' -ErrorAction SilentlyContinue | ForEach-Object { $v=Get-ItemProperty $_.PSPath; if ($v.UserFolder) { @{ tipo=$(if ($_.PSChildName -like 'Business*') { 'trabajo' } else { 'personal' }); carpeta=[string]$v.UserFolder } } }); @{ instalado=[bool]$exe; abierto=($p.Count -gt 0); cuentas=$acc }", 20000);
+}
+// Reinicio de OneDrive como indica Microsoft: se cierra con /shutdown y se vuelve a abrir.
+async function onedriveRestart() {
+  const data = await aiPowerShell(ONEDRIVE_EXE + "if (-not $exe) { @{ ok=$false; message='OneDrive no está instalado en este equipo.' } } else { if (Get-Process OneDrive -ErrorAction SilentlyContinue) { & $exe /shutdown; for ($i=0; $i -lt 30 -and (Get-Process OneDrive -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 } }; Start-Process -FilePath $exe -ArgumentList '/background'; Start-Sleep -Seconds 4; $ok=[bool](Get-Process OneDrive -ErrorAction SilentlyContinue); @{ ok=$ok; message=$(if ($ok) { 'OneDrive se reinició y vuelve a sincronizar.' } else { 'OneDrive no volvió a abrir.' }) } }", 60000);
+  return { ok: !!data.ok, message: data.message || data.error || 'No se pudo reiniciar OneDrive.' };
 }
 const aiActionWaiters = new Map();
 // ¿Puede el servicio hacer arreglos de la IA? Activo, versión 1.3.0 o más nueva y, en pruebas, solo
@@ -258,7 +333,9 @@ function aiActionRecord(entry) {
 }
 async function aiFix(name, args) {
   let result;
-  if (name === 'renovar_ip') result = await aiServiceAction('renew-ip');
+  // Pruebas automáticas: los arreglos que no pasan por el servicio se simulan (nunca cambian el equipo).
+  if (testMode && ['reconectar_wifi', 'reiniciar_explorador', 'reiniciar_onedrive', 'conectar_vpn', 'desconectar_vpn'].includes(name)) result = { ok: true, message: 'Simulado en modo de prueba: ' + name.replace(/_/g, ' ') + '.', ...(name === 'reiniciar_onedrive' ? { ui: { type: 'module', page: 'onedrive', title: 'OneDrive', text: 'Módulo OneDrive y autoguardado de LumaCast' } } : {}) };
+  else if (name === 'renovar_ip') result = await aiServiceAction('renew-ip');
   else if (name === 'reiniciar_servicio') result = ai.SERVICES.includes(args?.servicio) ? await aiServiceAction('restart-service', { service: args.servicio }) : { ok: false, message: 'Servicio no permitido.' };
   else if (name === 'vaciar_cola_impresion') result = await aiServiceAction('clear-print-queue');
   else if (name === 'cerrar_programa') result = Number.isInteger(Number(args?.pid)) && Number(args.pid) > 4 && Number(args.pid) !== process.pid ? await aiServiceAction('kill-process', { pid: String(Number(args.pid)) }) : { ok: false, message: 'Programa no válido.' };
@@ -280,10 +357,22 @@ async function aiFix(name, args) {
       result = { ok: !!status && !steps.some(step => step.state !== 'done'), message: status ? steps.map(step => (step.title || step.id) + ': ' + (step.state === 'done' ? 'listo' : 'con problemas') + (step.detail ? ' (' + String(step.detail).slice(0, 120) + ')' : '')).join(' · ') || 'Reparación terminada.' : 'La reparación sigue en curso; el avance se ve en Arregla todo.' };
     }
   }
+  else if (name === 'reiniciar_onedrive') result = { ...(await onedriveRestart()), ui: { type: 'module', page: 'onedrive', title: 'OneDrive', text: 'Módulo OneDrive y autoguardado de LumaCast' } };
+  else if (name === 'conectar_vpn' || name === 'desconectar_vpn') {
+    try {
+      if (name === 'desconectar_vpn') { await disconnectVpn(); result = { ok: !vpnConnection().connected, message: vpnConnection().connected ? 'La VPN sigue conectada.' : 'Se desconectó la VPN.' }; }
+      else if (vpnConnection().connected) result = { ok: true, message: 'La VPN ya estaba conectada.' };
+      else {
+        const info = await connectVpn('auto', null);
+        result = info.needsCredentials ? { ok: false, message: 'Para conectar la VPN falta tu usuario y contraseña: ingrésalos una vez en el módulo VPN de LumaCast.', ui: { type: 'module', page: 'vpn', title: 'VPN', text: 'Módulo VPN de LumaCast' } } : { ok: !!vpnConnection().connected, message: vpnConnection().connected ? 'La VPN quedó conectada.' : 'La VPN no se pudo conectar.' };
+      }
+    } catch (error) { result = { ok: false, message: error.message, ui: { type: 'module', page: 'vpn', title: 'VPN', text: 'Módulo VPN de LumaCast' } }; }
+  }
   result = result || { ok: false, message: 'Acción desconocida.' };
   aiActionRecord({ tool: name, args: args || {}, ok: !!result.ok, message: result.message });
-  sendToApp({ type: 'ai-note', text: (result.ok ? 'Hecho: ' : 'No resultó: ') + result.message, role: result.ok ? 'action' : 'error' });
-  return { data: { resultado: result.ok ? 'ok' : 'error', detalle: result.message } };
+  const note = { text: (result.ok ? 'Hecho: ' : 'No resultó: ') + result.message, role: result.ok ? 'action' : 'error' };
+  sendToApp({ type: 'ai-note', ...note }); widget?.chatNote(note);
+  return { data: { resultado: result.ok ? 'ok' : 'error', detalle: result.message }, ...(result.ui ? { ui: result.ui } : {}) };
 }
 
 // ---- Asistente de IA ----
@@ -387,6 +476,13 @@ function diagSummary(report) {
   return { resumen: result.title, fecha: diagStatus?.lastRun || '', areas: result.categories.map(cat => ({ area: cat.title, estado: cat.status, datos: Object.fromEntries(cat.facts.slice(0, 5)), hallazgos: cat.findings.filter(f => f.level !== 'ok').map(f => f.text) })) };
 }
 async function aiTool(name, args) {
+  if (name === 'ver_onedrive') { const data = await onedriveStatus(); aiActionRecord({ tool: name, args: {}, ok: !data?.error, message: data?.error || 'Revisión' }); return { data }; }
+  if (name === 'medir_velocidad') {
+    if (speedTest.running) return { data: { error: 'Ya hay una prueba de velocidad en curso.' } };
+    const data = await speedTest.run(progress => sendToApp({ type: 'internet-progress', progress })).catch(error => ({ error: error.message }));
+    aiActionRecord({ tool: name, args: {}, ok: !data?.error, message: data?.error || 'Revisión' });
+    return { data };
+  }
   if (AI_READ[name]) { const data = await aiPowerShell(AI_READ[name]); aiActionRecord({ tool: name, args: {}, ok: !data?.error, message: data?.error || 'Revisión' }); return { data }; }
   if (ai.TOOL_LEVEL[name] === 'arreglar') return aiFix(name, args);
   if (name === 'ver_estado_equipo') return { data: diagSummary(diagStatus?.report) };
@@ -855,19 +951,11 @@ app.whenReady().then(() => {
     if (!ai.PROVIDERS[provider] || !/^[A-Za-z0-9._:/-]+$/.test(model)) throw new Error('Modelo no válido.');
     aiPrefsSelect(provider, model);
   });
+  handle('onedrive-status', () => onedriveStatus());
+  handle('onedrive-restart', () => testMode ? { ok: true, message: 'Simulado en modo de prueba.' } : onedriveRestart());
   handle('ai-send', async input => {
-    aiSetup();
-    const selected = aiPrefs().selected;
-    await aiCompanyLoad(); if (selected?.provider === 'local') await aiLocalCheck();
-    if (!selected || !aiConnected(selected.provider)) throw new Error(selected?.provider === 'local' ? 'La IA local no está funcionando: ábrela de nuevo (Ollama).' : 'Elige un modelo de IA.');
-    const budget = aiUsage.summary().budget[selected.provider];
-    if (selected.provider === 'lumacast' && budget?.reached) throw new Error(`Llegaste al tope ${budget.day.used >= budget.day.limit ? 'diario' : 'semanal'} de Gemini en este equipo. Se restablece ${budget.day.used >= budget.day.limit ? 'mañana a las 00:00' : 'el lunes a las 00:00'}.`);
     const history = (Array.isArray(input?.history) ? input.history : []).filter(item => ['user', 'assistant'].includes(item?.role) && typeof item.content === 'string').map(item => ({ role: item.role, content: item.content.slice(0, 4000) })).slice(-16);
-    if (!history.length || history[history.length - 1].role !== 'user') throw new Error('Escribe un mensaje.');
-    const models = aiModels[selected.provider]?.models;
-    const useTools = models ? models.find(model => model.id === selected.model)?.tools !== false : true;
-    const result = await ai.runAgent({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool: aiTool, useTools });
-    return { ...result, usage: aiUsage.summary() };
+    return aiAsk(history);
   });
   handle('ai-chats', () => aiChatList());
   handle('ai-actions-log', () => aiActionsLog().slice(-100).reverse());
@@ -1041,7 +1129,12 @@ app.whenReady().then(() => {
     minimizable: true, maximizable: true, closable: true, resizable: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
-  widget = new FloatingWidget({ getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json') });
+  widget = new FloatingWidget({
+    getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json'),
+    idleMs: testMode && Number(process.env.LUMACAST_WIDGET_IDLE_MS) > 0 ? Number(process.env.LUMACAST_WIDGET_IDLE_MS) : undefined,
+    chat: widgetChat
+  });
+  startIdleWatch();
   // Pruebas: acceso a la barra para fijar el fondo adaptativo sin depender del escritorio real.
   if (testMode) global.lumaTestWidget = widget;
   tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, resetWidget: () => widget.resetPosition(), quit: () => { quitting = true; app.quit(); } });

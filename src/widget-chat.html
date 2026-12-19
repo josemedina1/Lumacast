@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>LumaCast · Chat</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="widget-chat.css">
+</head>
+<body>
+  <section id="panel" class="panel" aria-label="Chat con LumaCast">
+    <header id="head" class="head">
+      <svg class="gem" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gem-head" x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1c7dff"/><stop offset=".55" stop-color="#7b6dff"/><stop offset="1" stop-color="#c58cf7"/></linearGradient></defs><path fill="url(#gem-head)" d="M12 2.2c.5 5.3 4.5 9.3 9.8 9.8-5.3.5-9.3 4.5-9.8 9.8-.5-5.3-4.5-9.3-9.8-9.8 5.3-.5 9.3-4.5 9.8-9.8z"/></svg>
+      <strong id="title">LumaCast IA</strong>
+      <button type="button" id="new" class="icon" aria-label="Nuevo chat" data-tip="Nuevo chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button type="button" id="open" class="icon" aria-label="Abrir en LumaCast" data-tip="Abrir en LumaCast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></button>
+      <button type="button" id="shrink" class="icon" aria-label="Cerrar el chat" data-tip="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div id="log" class="log" role="log" aria-live="polite"></div>
+    <div id="history" class="history" hidden>
+      <p class="history-title">Chats anteriores</p>
+      <div id="history-list" class="history-list"></div>
+    </div>
+    <form id="form" class="ask">
+      <button type="button" id="history-toggle" class="icon" aria-label="Historial de chats" aria-pressed="false" data-tip="Historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/></svg></button>
+      <input id="input" type="text" maxlength="2000" autocomplete="off" spellcheck="true" placeholder="Pídele algo a la IA…" aria-label="Escribe tu mensaje a LumaCast">
+      <button type="submit" id="send" class="send" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+    </form>
+  </section>
+  <script src="widget-chat.js"></script>
+</body>
+</html>

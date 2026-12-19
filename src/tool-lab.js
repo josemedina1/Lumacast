@@ -57,9 +57,9 @@
       help: 'Paneles para las impresoras de 1er piso y Finanzas: prueba la conexión, revisa la cola e imprime una página de prueba.'
     },
     {
-      id: 'onedrive', icon: 'onedrive', name: 'OneDrive y autoguardado', tagline: 'Reinicia OneDrive y revisa por qué un archivo no se guarda solo.', level: 'Fácil',
+      id: 'onedrive', icon: 'onedrive', name: 'OneDrive y autoguardado', tagline: 'Reinicia OneDrive y revisa por qué un archivo no se guarda solo.', level: 'Fácil', live: true,
       action: 'Reiniciar OneDrive',
-      preview: { title: 'Estado', rows: [['OneDrive', '—'], ['Sincronización', '—'], ['Autoguardado', '—']] },
+      preview: { title: 'Estado', rows: [['OneDrive', 'Revisando…'], ['Cuenta', '—'], ['Carpeta', '—']] },
       features: [
         ['Reinicio en un clic', 'Usa el comando de reinicio de la ayuda de Microsoft cuando OneDrive no sincroniza o no inicia.'],
         ['Por qué no hay autoguardado', 'Revisa si el archivo está fuera de OneDrive, en un formato antiguo o si Office no tiene la cuenta del trabajo.'],
@@ -122,7 +122,7 @@
   }
   function chips(tool) {
     const row = make('span', 'lab-chips');
-    row.append(make('span', 'lab-chip lab-chip-dev', 'En desarrollo'));
+    row.append(make('span', 'lab-chip lab-chip-dev', tool.live ? 'Disponible' : 'En desarrollo'));
     if (tool.critical) row.append(make('span', 'lab-chip lab-chip-critical', 'Crítico'));
     row.append(make('span', 'lab-chip lab-chip-level', 'Dificultad: ' + tool.level));
     return row;
@@ -163,8 +163,10 @@
       for (const [term, value] of tool.preview.rows) { const row = make('div'); row.append(make('dt', '', term), make('dd', '', value)); list.append(row); }
       box.append(list); side.append(box);
     }
-    const main = make('button', 'primary lab-action', tool.action); main.type = 'button'; main.disabled = true; main.title = 'Próximamente';
-    side.append(main, make('p', 'lab-soon', 'Vista previa: esta herramienta todavía no funciona.'));
+    const main = make('button', 'primary lab-action', tool.action); main.type = 'button'; main.disabled = !tool.live; main.title = tool.live ? '' : 'Próximamente';
+    const note = make('p', 'lab-soon', tool.live ? 'Funciona: cierra OneDrive con el comando oficial de Microsoft y lo vuelve a abrir. No borra archivos. La IA de LumaCast también puede hacerlo.' : 'Vista previa: esta herramienta todavía no funciona.');
+    side.append(main, note);
+    if (tool.live && tool.id === 'onedrive' && window.tsg?.onedriveStatus) liveOnedrive(side, main, note);
     const info = make('div', 'lab-info');
     info.append(make('p', 'lab-section', 'Qué hará'));
     const features = make('ul', 'lab-features');
@@ -175,6 +177,23 @@
     info.append(decisions);
     container.append(side, info);
     return tool;
+  }
+  // OneDrive: estado real y reinicio (cerrar y abrir) desde LumaCast.
+  function liveOnedrive(side, button, note) {
+    const values = [...side.querySelectorAll('.lab-rows dd')];
+    const fill = state => {
+      const accounts = (Array.isArray(state?.cuentas) ? state.cuentas : [state?.cuentas]).filter(Boolean);
+      values[0].textContent = !state || state.error ? 'No se pudo revisar' : !state.instalado ? 'No instalado' : state.abierto ? 'Abierto' : 'Cerrado';
+      values[1].textContent = accounts.length ? accounts.map(item => item.tipo === 'trabajo' ? 'Trabajo' : 'Personal').join(' y ') : 'Sin cuenta';
+      values[2].textContent = accounts[0]?.carpeta || '—'; values[2].title = accounts.map(item => item.carpeta).join('\n');
+    };
+    void window.tsg.onedriveStatus().then(fill).catch(() => fill(null));
+    button.onclick = async () => {
+      button.disabled = true; button.textContent = 'Reiniciando…';
+      try { const result = await window.tsg.onedriveRestart(); note.textContent = result.message; fill(await window.tsg.onedriveStatus()); }
+      catch (error) { note.textContent = String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+      finally { button.disabled = false; button.textContent = 'Reiniciar OneDrive'; }
+    };
   }
   window.ToolLab = { tools, renderList, renderDetail, icon };
 })();

@@ -34,6 +34,10 @@
         <span class="vpn-pct" id="tool-vpn-pct" aria-hidden="true">0%</span>
         <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v5.6c0 4.6-3.1 8.6-7.5 9.8-4.4-1.2-7.5-5.2-7.5-9.8V5.8z"/><rect x="9" y="11" width="6" height="5" rx="1.2"/><path d="M10.3 11V9.6a1.7 1.7 0 0 1 3.4 0V11"/></svg></span>
       </button>
+      <button type="button" class="bubble" id="tool-gemini" tabindex="-1" aria-label="Chatear con la IA (Gemini)" aria-pressed="false">
+        <span class="bubble-label">Chat con IA</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gemini-fill" x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1c7dff"/><stop offset=".55" stop-color="#7b6dff"/><stop offset="1" stop-color="#c58cf7"/></linearGradient></defs><path fill="url(#gemini-fill)" d="M12 2.2c.5 5.3 4.5 9.3 9.8 9.8-5.3.5-9.3 4.5-9.8 9.8-.5-5.3-4.5-9.3-9.8-9.8 5.3-.5 9.3-4.5 9.8-9.8z"/></svg></span>
+      </button>
       <button type="button" class="bubble bubble-menu" id="tool-menu" tabindex="-1">
         <span class="bubble-label">Menú</span>
         <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></span>
@@ -132,10 +136,11 @@
         </g>
       </svg></span>
       <span class="cell net">
-        <svg id="net-icon" class="net-icon" viewBox="0 0 24 24" fill="none" stroke-linecap="round" aria-hidden="true" data-level="0">
+        <span class="net-stack"><svg id="net-icon" class="net-icon" viewBox="0 0 24 24" fill="none" stroke-linecap="round" aria-hidden="true" data-level="0">
           <path class="arc a3" d="M2.5 9.2a14 14 0 0 1 19 0"/><path class="arc a2" d="M5.6 12.6a9.4 9.4 0 0 1 12.8 0"/><path class="arc a1" d="M8.7 16a4.8 4.8 0 0 1 6.6 0"/><circle class="arc a0" cx="12" cy="19.2" r="1.5"/>
           <g class="wired"><rect x="4" y="13" width="16" height="7" rx="1.6"/><path d="M8 13V9h8v4M12 9V4"/></g>
-        </svg>
+        </svg><b id="net-ms" class="net-ms">-- ms</b></span>
+        <span class="net-label" aria-hidden="true"><b id="net-kind">Buscando…</b><span id="net-quality"></span></span>
         <span class="lines"><span class="line1"><b id="net-ping">-- ms</b><span id="net-down">↓ -- MB/s</span></span><span class="line2" id="net-detail">Buscando red…</span></span>
       </span>
       <span class="divider" aria-hidden="true"></span>

@@ -390,3 +390,61 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .docked #tool-weather{display:none}
 .docked #tool-home{display:none}
 .docked #tool-net{display:none}
+
+/* ---- Barra compacta en la esquina: avatar a la izquierda y, a su lado, el clima unos segundos y
+   luego la conexión (icono Wi-Fi o cable en verde, amarillo o rojo con los ms debajo). ---- */
+.net-stack,.net-label,.net-ms{display:none}
+.stage:not(.docked):not(.floating) .bar{justify-content:flex-start;gap:0;padding:0 8px 0 7px}
+.stage:not(.docked):not(.floating) .bar .logo{order:0}
+.stage:not(.docked):not(.floating) .bar .cell{position:absolute;left:46px;right:6px;top:0;bottom:0;display:flex;align-items:center;gap:8px;flex:none;justify-content:flex-start;transition:opacity .35s ease,transform .45s cubic-bezier(.34,1.56,.64,1)}
+.stage:not(.docked):not(.floating)[data-view=weather] .bar .net,.stage:not(.docked):not(.floating)[data-view=network] .bar .weather{opacity:0;transform:translateY(8px);pointer-events:none}
+.stage:not(.docked):not(.floating) .bar .net .lines{display:none}
+.stage:not(.docked):not(.floating) .bar .net-stack{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:34px;line-height:1}
+.stage:not(.docked):not(.floating) .bar .net-icon{display:block;width:19px;height:19px}
+.stage:not(.docked):not(.floating) .bar .net-ms{display:block;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stage:not(.docked):not(.floating) .bar .net-label{display:flex;flex-direction:column;min-width:0;line-height:1.2;white-space:nowrap}
+.net-label b{font-size:11.5px;font-weight:600}.net-label span{font-size:10px;color:var(--muted)}
+.stage:not(.docked):not(.floating) .bar .weather-icon{width:22px;height:22px}
+.stage:not(.docked):not(.floating) .bar .weather .lines{min-width:0}
+.stage:not(.docked):not(.floating) .bar-dot{left:30px;top:1px}
+.stage:not(.docked) .dizzy-stars{left:22px}
+.stage.floating .dizzy-stars,.stage.dragging .dizzy-stars{left:50%}
+/* Color según la calidad de la conexión (latencia). */
+.net-icon[data-quality=good]{color:#3ddc84}.net-icon[data-quality=fair]{color:#ffc83d}.net-icon[data-quality=bad]{color:#ff5a6a}.net-icon[data-quality=unknown]{color:var(--muted)}
+.net-icon[data-quality] .arc{opacity:.3}
+.net-ms{color:var(--text)}
+.net-icon[data-quality=good]~.net-ms{color:#3ddc84}.net-icon[data-quality=fair]~.net-ms{color:#ffc83d}.net-icon[data-quality=bad]~.net-ms{color:#ff6b7a}
+.stage[data-backdrop=light] .net-icon[data-quality=good],.stage[data-backdrop=light] .net-icon[data-quality=good]~.net-ms{color:#0f8a47}
+.stage[data-backdrop=light] .net-icon[data-quality=fair],.stage[data-backdrop=light] .net-icon[data-quality=fair]~.net-ms{color:#9a6a00}
+.stage[data-backdrop=light] .net-icon[data-quality=bad],.stage[data-backdrop=light] .net-icon[data-quality=bad]~.net-ms{color:#c4283a}
+/* Menú fijado arriba: la conexión en una línea, como antes. */
+.docked .net-stack{display:flex;align-items:center}.docked .net-ms{display:none}
+/* Entrada desde el avatar (que ahora está a la izquierda). */
+.stage:not(.docked):not(.floating).emerge .bar{animation:emerge-left .55s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes emerge-left{0%{opacity:0;transform:translateY(8px) scale(.85);clip-path:circle(15px at 22px 50%)}60%{opacity:1}100%{opacity:1;transform:none;clip-path:circle(150% at 22px 50%)}}
+/* Volviendo sola a la esquina: el avatar vuela en su círculo. */
+.stage.homing .logo{animation:wp-hop .42s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.stage:not(.docked):not(.floating) .bar .cell{transition:opacity .2s}.stage.homing .logo{animation:none}}
+/* ---- Burbuja de Gemini (mini chat con la IA) ---- */
+#tool-gemini .bubble-face{background:#ffffff;border-color:#ffffff;box-shadow:0 6px 18px #4c5cff4d,inset 0 1px 0 #ffffff}
+#tool-gemini .bubble-face svg{width:22px;height:22px}
+#tool-gemini:hover .bubble-face,#tool-gemini:focus-visible .bubble-face{transform:scale(1.1) rotate(12deg);box-shadow:0 10px 22px #4c5cff66,0 0 0 3px #8a7bff4d}
+#tool-gemini.is-on .bubble-face{box-shadow:0 0 0 2.5px #7b6dff,0 8px 20px #4c5cff66}
+#tool-gemini.is-on .bubble-label{opacity:1;translate:0 0;background:#5b5bff;color:#fff}
+.docked #tool-gemini{display:none}
+/* ---- Borde iluminado según el fondo (solo con el avatar flotando lejos de los bordes) ----
+   Fondo claro: borde del color del avatar con un brillo tenue. Fondo oscuro o mixto: blanco muy tenue. */
+.stage.floating:not(.near-edge):not(.stuck):not(.dragging):not(.flying):not(.homing)[data-backdrop=light] .bar{box-shadow:0 0 0 1.5px #22c8ffb3,0 0 8px 2px #1fa8ff59,0 0 16px 3px #1fa8ff26!important;transition:box-shadow .45s ease}
+.stage.floating:not(.near-edge):not(.stuck):not(.dragging):not(.flying):not(.homing)[data-backdrop=dark] .bar,
+.stage.floating:not(.near-edge):not(.stuck):not(.dragging):not(.flying):not(.homing)[data-backdrop=mixed] .bar{box-shadow:0 0 0 1px #ffffff47,0 0 7px 1px #ffffff26,0 0 14px 2px #ffffff12!important;transition:box-shadow .45s ease}
+/* ---- Menú de burbujas en anillo alrededor del avatar (ringLayout en floating-widget.js) ----
+   --ox/--oy: centro del avatar en la ventana; --x/--y: centro de cada burbuja. Brotan del avatar en
+   orden (--d) y vuelven a él en orden inverso (--c). */
+.stage:not(.docked) .bubbles,.stage.floating:not(.docked) .bubbles,.stage.floating.flip:not(.docked) .bubbles{inset:0}
+.stage:not(.docked) .bubble{left:var(--x);top:var(--y);bottom:auto;margin:-22px 0 0 -22px;transform:translate(calc(var(--ox,160px) - var(--x)),calc(var(--oy,160px) - var(--y))) scale(.15)}
+.stage:not(.docked) .bubble-menu{margin:-27px 0 0 -27px}
+.stage:not(.docked).bloom .bubble{transform:none}
+.stage.floating.open:not(.dragging):not(.docked) .bar{left:calc(var(--ox,160px) - 21px);top:calc(var(--oy,160px) - 21px);bottom:auto}
+.stage.floating:not(.docked) .bubbles::before{left:calc(var(--ox,160px) - 21px);top:calc(var(--oy,160px) - 21px);bottom:auto}
+.stage.floating:not(.docked) .weather-credit{left:var(--kx,70px);top:var(--ky,6px);right:auto;bottom:auto;translate:none}
+.stage:not(.docked) .flip .bubble-label,.stage.flip:not(.docked) .bubble-label{bottom:calc(100% + 5px);top:auto}

@@ -1,8 +1,20 @@
-# LumaCast 0.23.4
+# LumaCast 0.23.5
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+### Burbuja flotante con mini chat (0.23.5)
+- **Nuevo diseño en la esquina:** la barra sobre la barra de tareas es más compacta, con el avatar a la izquierda. A su lado muestra el clima unos segundos y luego la conexión: icono Wi-Fi o de cable en verde (hasta 80 ms), amarillo (hasta 200 ms) o rojo (más lenta o sin red), con los ms debajo. Se repite en ciclo.
+- **Burbuja de Gemini en el clic izquierdo:** entre las burbujas hay una con el icono de Gemini; al tocarla se abre una mini ventana de chat con la IA (la × la cierra sin cerrar el menú). Muestra la conversación, los avisos de lo que hizo la IA y botones para reparar o abrir el módulo. La ventana del chat se abre al lado de las burbujas, sin taparlas.
+- **Burbujas en anillo y en orden:** al abrir el menú, las burbujas brotan una tras otra empezando por «Inicio» (o «Ir a LumaCast» en el clic derecho) y rodean al avatar en un solo anillo, separadas por igual. Junto a un costado, arriba o en una esquina forman un arco seguido hacia el lado libre, siempre en el mismo orden y nunca en una segunda fila.
+- **Mover no es lanzar:** la burbuja solo sale volando al costado con un golpe brusco del mouse al soltarla (muy rápido, sin frenar). Moverla rápido para acomodarla, frenar o detenerse antes de soltar la deja donde se soltó.
+- **Sacudidas más rápidas:** al sacudir el avatar reclama al segundo (antes, a los 2 s) y queda mareado a los 2 s. Cada mensaje queda 2 s a la vista, aunque se deje de sacudir.
+- **Borde iluminado según el fondo:** con el avatar flotando, si el fondo es claro se le dibuja un borde del color del avatar con un brillo tenue; si es oscuro, un borde blanco muy tenue. No se dibuja en la barra de tareas, fijado arriba, ni pegado o cerca de los costados de la pantalla.
+- **Historial de chats:** el botón del reloj en el mini chat abre los chats anteriores (los mismos de Inicio, cifrados en este equipo). También hay «Nuevo chat» y «Abrir en LumaCast».
+- **Vuelve sola a la esquina:** si nadie hace clic, arrastra o pasa el mouse sobre la burbuja en 10 minutos, vuela sola a la esquina inferior izquierda. Si el equipo no se usa (ni mouse ni teclado) por 30 minutos, LumaCast pasa a la burbuja y queda en la esquina; no lo hace mientras se transmite ni en el equipo receptor.
+- **La IA usa los módulos de LumaCast:** cuando se le pide una acción («reinicia mi OneDrive», «conecta la VPN», «mide mi internet») la hace con la herramienta del módulo que corresponde, sin dar pasos para que lo haga el usuario. Nuevas herramientas: revisar y reiniciar OneDrive, medir la velocidad de internet, conectar y desconectar la VPN.
+- **Módulo OneDrive y autoguardado disponible:** ya no es solo vista previa. Muestra si OneDrive está abierto, la cuenta (trabajo o personal) y la carpeta, y reinicia OneDrive en un clic con el comando oficial de Microsoft (cierra y vuelve a abrir; no borra archivos).
 
 ### Actualizaciones S.O (nueva)
 - Nueva herramienta en Inicio y en el menú ☰: busca, descarga e instala las actualizaciones de Windows desde LumaCast, en segundo plano y sin abrir Windows Update ni otras ventanas.

@@ -4,7 +4,42 @@ const Module = require('node:module');
 // floating-widget.js requiere electron; para probar la posición basta un sustituto mínimo.
 const original = Module._load;
 Module._load = function (request, ...rest) { return request === 'electron' ? { BrowserWindow: class {}, screen: { on() {} }, ipcMain: { handle() {} } } : original.call(this, request, ...rest); };
-const { pixelStep, alignToPixels, DOCK_TOP, widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, FLOAT_PAD, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT } = require('../src/floating-widget');
+const { pixelStep, alignToPixels, DOCK_TOP, widgetBounds, nearTop, orbBounds, dropAt, ORB_SIZE, AVATAR_X, FLOAT_PAD, BAR_HEIGHT, EXPANDED_HEIGHT, BAR_WIDTH, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, MENU_WIDTH, chatBounds, CHAT_WIDTH } = require('../src/floating-widget');
+
+test('mini chat: al lado del anillo de burbujas, sin taparlas y dentro del área de trabajo', () => {
+  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
+  const middle = chatBounds({ x: 800, y: 400 }, { x: 680, y: 280, width: 240, height: 240 }, display, 360);
+  assert.equal(middle.side, 'right'); assert.equal(middle.x, 680 + 240 + 10); assert.equal(middle.y, 400 - 180);
+  const right = chatBounds({ x: 1880, y: 400 }, { x: 1700, y: 280, width: 210, height: 240 }, display, 360);
+  assert.equal(right.side, 'left'); assert.equal(right.x + CHAT_WIDTH + 10, 1700);
+  const corner = chatBounds({ x: 30, y: 1060 }, { x: 6, y: 850, width: 230, height: 230 }, display, 360);
+  assert.equal(corner.side, 'right'); assert.equal(corner.y + 360, 1032 - 4, 'Sobre la barra de tareas');
+});
+test('anillo de burbujas: en orden desde Inicio, rodea el avatar o forma un arco seguido junto a los bordes', () => {
+  const { floatingMenuBounds, MENU_SETS, defaultBar } = require('../src/floating-widget');
+  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
+  const spots = { centro: { x: 800, y: 500 }, izquierda: { x: -10, y: 500 }, derecha: { x: 1890, y: 500 }, arriba: { x: 800, y: 40 }, esquina: defaultBar(display), 'abajo a la derecha': { x: 1880, y: 1040 } };
+  for (const [name, bar] of Object.entries(spots)) for (const set of ['tools', 'settings']) {
+    const menu = floatingMenuBounds(bar, display, set), ring = menu.ring, ids = MENU_SETS[set];
+    assert.deepEqual(ring.map(p => p.id), ids, name + ': en orden, empezando por ' + ids[0]);
+    const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+    const orb = { x: menu.orbX, y: menu.orbY };
+    // Un solo anillo: todas a la misma distancia del avatar.
+    for (const p of ring) assert.ok(Math.abs(dist(p, orb) - menu.radius) <= 1.5, name + ': un solo anillo ' + p.id);
+    // Separadas por igual y sin tocarse.
+    const gaps = ring.slice(1).map((p, i) => dist(p, ring[i]));
+    assert.ok(Math.min(...gaps) >= 60, name + ': no se tocan ' + gaps);
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 2, name + ': separación pareja ' + gaps);
+    // Enteras dentro de la ventana (y de la pantalla).
+    for (const p of ring) assert.ok(p.x >= 30 && p.x <= menu.width - 30 && p.y >= 44 && p.y <= menu.height - 30, name + ': dentro ' + JSON.stringify(p));
+    assert.ok(menu.x >= 0 && menu.y >= 0 && menu.x + menu.width <= 1920 && menu.y + menu.height <= 1080);
+  }
+  // Lejos de los bordes rodean al avatar por completo, con Inicio arriba.
+  const center = floatingMenuBounds(spots.centro, display, 'tools');
+  assert.equal(center.ring[0].a, 90, 'Inicio arriba');
+  const angles = center.ring.map(p => p.a);
+  assert.ok(angles.some(a => a > 180 && a < 360), 'También bajo el avatar');
+});
 Module._load = original;
 const { networkRate, describeWeather } = require('../src/widget-services');
 
@@ -14,7 +49,9 @@ test('la barra queda dentro de la barra de tareas, en la esquina izquierda', () 
   assert.deepEqual(bar, { x: 8, y: 1032 + (48 - BAR_HEIGHT) / 2, width: BAR_WIDTH, height: BAR_HEIGHT, flip: false });
   const open = widgetBounds(display, true);
   assert.equal(open.height, EXPANDED_HEIGHT);
-  assert.equal(open.y + open.height, bar.y + bar.height, 'Al expandirse crece hacia arriba sin mover la barra');
+  assert.ok(open.y + open.height <= 1080 && open.y + open.height >= bar.y + bar.height - 2, 'Al expandirse crece hacia arriba, dentro de la pantalla');
+  assert.equal(open.x + open.orbX, bar.x + AVATAR_X, 'El avatar no se mueve de lado al abrir el menú');
+  assert.equal(open.width, MENU_WIDTH);
 });
 test('con la barra de tareas oculta queda sobre el área de trabajo', () => {
   const display = { bounds: { x: 1920, y: 0, width: 1366, height: 768 }, workArea: { x: 1920, y: 0, width: 1366, height: 768 } };
@@ -44,9 +81,10 @@ test('posición elegida: se mantiene dentro de la pantalla y abre hacia abajo ce
   assert.equal(free.y + ORB_SIZE / 2, 600 + BAR_HEIGHT / 2);
   assert.equal(widgetBounds(display).floating, undefined, 'Sobre la barra de tareas se ve la barra completa');
   const top = widgetBounds(display, true, { x: 400, y: 30 });
-  assert.equal(top.flip, true); assert.equal(top.y, 30 - FLOAT_PAD, 'La barra queda arriba y las burbujas debajo (con margen para el resplandor)');
+  assert.equal(top.y, 0, 'Cerca del borde superior el menú queda dentro de la pantalla');
+  assert.ok(top.ring.every(p => p.a > 180 || p.a < 0 || p.y > top.orbY - 60), 'Las burbujas se abren hacia abajo y los lados');
   const middle = widgetBounds(display, true, { x: 400, y: 600 });
-  assert.equal(middle.flip, false); assert.equal(middle.y + middle.height, 600 + BAR_HEIGHT + FLOAT_PAD);
+  assert.equal(middle.y + middle.orbY, 600 + BAR_HEIGHT / 2, 'El avatar no se mueve al abrir');
 });
 
 test('junto al borde superior la barra se fija como menú horizontal', () => {
@@ -131,14 +169,15 @@ test('avatar flotante junto a un costado: al abrir el menú el avatar no se muev
   assert.equal(open.x + open.orbX, closed.x + ORB_SIZE / 2, 'El avatar queda en el mismo lugar');
   const left = widgetBounds(display, true, { x: 10 - AVATAR_X, y: 500 });
   assert.equal(left.x, 0); assert.equal(left.orbX, ORB_SIZE / 2, 'Junto al borde izquierdo');
-  assert.equal(widgetBounds(display, true, { x: 800, y: 500 }).orbX, AVATAR_X, 'Lejos de los bordes queda al centro');
+  assert.equal(widgetBounds(display, true, { x: 800, y: 500 }).orbX, MENU_WIDTH / 2, 'Lejos de los bordes queda al centro');
 });
 
-test('sacudidas: reclama a los 0,4 s y queda mareado tras 3 s seguidos', () => {
+test('sacudidas: reclama entre 1 y 2 s y queda mareado tras 2 s seguidos', () => {
   const { shakeTracker } = require('../src/floating-widget');
-  const shake = shakeTracker(); let level = 0, t = 0;
-  for (; t <= 3400; t += 16) level = shake.step({ vx: Math.floor(t / 120) % 2 ? 20 : -20, vy: 0 }, t);
-  assert.equal(level, 2, 'Más de 3 s sacudiendo');
+  const shake = shakeTracker(); let level = 0, t = 0, talk = null;
+  for (; t <= 2600; t += 16) { level = shake.step({ vx: Math.floor(t / 120) % 2 ? 20 : -20, vy: 0 }, t); if (level && talk === null) talk = t; }
+  assert.ok(talk >= 1000 && talk <= 2000, 'Reclama a los ' + talk + ' ms');
+  assert.equal(level, 2, '2 s sacudiendo');
   assert.equal(shake.dizzy(t), true);
   const calm = shakeTracker(); let calmLevel = 0;
   for (let s = 0; s <= 3200; s += 16) calmLevel = Math.max(calmLevel, calm.step({ vx: 20, vy: 0 }, s));
@@ -146,12 +185,27 @@ test('sacudidas: reclama a los 0,4 s y queda mareado tras 3 s seguidos', () => {
   assert.equal(calm.dizzy(3200), false);
 });
 
-test('lanzamiento: rápido hacia un costado se pega; lento o vertical no', () => {
+test('lanzamiento: solo un golpe brusco al soltar; moverla de lugar (aunque sea rápido) no la lanza', () => {
   const { throwSide } = require('../src/floating-widget');
   const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
-  const path = (dx, dy) => Array.from({ length: 8 }, (_, i) => ({ t: 1000 + i * 16, x: 900 + dx * i * 16, y: 500 + dy * i * 16 }));
-  assert.equal(throwSide(path(2, 0.2), 1112, display).side, 'right');
-  assert.equal(throwSide(path(-2.5, 0), 1112, display).side, 'left');
-  assert.equal(throwSide(path(0.5, 0), 1112, display), null, 'Lento');
-  assert.equal(throwSide(path(1.4, 3), 1112, display), null, 'Hacia abajo');
+  // Recorrido con velocidad por cuadro (px/ms) dada por speed(i); 16 ms por cuadro.
+  const path = (speed, dy = 0, frames = 20) => { let x = 600; return Array.from({ length: frames }, (_, i) => { x += speed(i, frames) * 16; return { t: 1000 + i * 16, x, y: 500 + dy * i * 16 }; }); };
+  const end = samples => samples[samples.length - 1].t + 8;
+  const flick = path(i => i < 12 ? 0.3 : 3.2);
+  assert.equal(throwSide(flick, end(flick), display).side, 'right', 'Golpe brusco a la derecha');
+  const flickLeft = path(i => i < 12 ? -0.2 : -2.8);
+  assert.equal(throwSide(flickLeft, end(flickLeft), display).side, 'left');
+  const steady = path(() => 2.6);
+  assert.equal(throwSide(steady, end(steady), display).side, 'right', 'Rápido y sin frenar hasta soltar');
+  // Moverla rápido y frenar al llegar al lugar: no es un lanzamiento.
+  const placing = path((i, n) => 3 * (1 - i / n));
+  assert.equal(throwSide(placing, end(placing), display), null, 'Frena antes de soltar');
+  const moderate = path(() => 1.6);
+  assert.equal(throwSide(moderate, end(moderate), display), null, 'Moverla a velocidad normal');
+  const stopped = path((i, n) => i < n - 4 ? 3 : 0);
+  assert.equal(throwSide(stopped, end(stopped), display), null, 'Se detuvo y la soltó');
+  const short = path((i, n) => i < n - 3 ? 0 : 2.5);
+  assert.equal(throwSide(short, end(short), display), null, 'Un tirón corto (menos de 180 px)');
+  const down = path(() => 2.4, 3);
+  assert.equal(throwSide(down, end(down), display), null, 'Hacia abajo');
 });

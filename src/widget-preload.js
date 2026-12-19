@@ -1,7 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('lumaWidget', {
   state: () => ipcRenderer.invoke('widget-state'),
-  expand: () => ipcRenderer.invoke('widget-expand'),
+  chat: () => ipcRenderer.invoke('widget-chat'),
+  expand: set => ipcRenderer.invoke('widget-expand', set === 'tools' ? 'tools' : 'settings'),
+  activity: () => ipcRenderer.invoke('widget-activity'),
   collapse: () => ipcRenderer.invoke('widget-collapse'),
   command: name => ipcRenderer.invoke('widget-command', name),
   dragStart: offset => ipcRenderer.invoke('widget-drag-start', offset),

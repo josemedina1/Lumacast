@@ -476,7 +476,7 @@ api.onEvent(message => {
     if (message.done) { $('ai-dialog-message').textContent = 'La IA local quedó lista con ' + message.done + '.'; void aiInit(true).then(() => $('ai-dialog').open && renderAiProviders()); }
     else if ($('ai-dialog').open) renderAiProviders();
   }
-  if (message.type === 'ai-open' && AI_PAGES[message.page]) void AI_PAGES[message.page]();
+  if (message.type === 'ai-open' && AI_PAGES[message.page]) void AI_PAGES[message.page](message);
   if (message.type === 'diag-memory') { $('diag-tool-message').textContent = message.message; }
   if (message.type === 'os-updates-error') { $('osu-message').textContent = message.message; }
   if (message.type === 'internet-stability') renderStability(message.series);
@@ -2097,7 +2097,7 @@ $('diag-memory').onclick = () => repairCommand('diag-tool-message', async () => 
 // ---- Asistente de IA (bajo el avatar en Inicio) ----
 let aiView = null, aiHistory = [], aiBusy = false, aiReady = false, aiChatId = crypto.randomUUID(), aiUsageNow = null;
 const aiNumber = value => (value >= 1e6 ? (value / 1e6).toFixed(1).replace('.', ',') + ' M' : value >= 1000 ? (value / 1000).toFixed(1).replace('.', ',') + ' mil' : String(value || 0));
-const AI_PAGES = { internet: () => $('home-internet').click(), osupdates: () => openOsUpdates(), fixall: () => openRepairs('fixall'), tpm: () => openRepairs('tpm'), drivers: () => openDrivers(), diag: () => openDiag(), vpn: () => $('home-vpn').click() };
+const AI_PAGES = { onedrive: () => openLab('onedrive'), ai: async message => { widgetCommand('home'); if (/^[0-9a-f-]{36}$/.test(message?.chat || '')) await aiOpenChat(message.chat); setTimeout(() => $('ai-input').focus(), 300); }, internet: () => $('home-internet').click(), osupdates: () => openOsUpdates(), fixall: () => openRepairs('fixall'), tpm: () => openRepairs('tpm'), drivers: () => openDrivers(), diag: () => openDiag(), vpn: () => $('home-vpn').click() };
 // Formato simple de las respuestas (negritas, código y listas) armado con nodos, sin HTML.
 function aiInline(parent, text) {
   for (const part of String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
