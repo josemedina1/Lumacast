@@ -78,7 +78,8 @@ function show(id) {
   document.body.classList.toggle('presenting', id === 'view');
   document.body.classList.toggle('on-home', id === 'home');
   if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
-  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn']) $(section).hidden = section !== id;
+  if (currentPage === 'internet' && id !== 'internet') stopInternet();
+  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet', 'osupdates', 'fixall', 'tpm', 'drivers', 'diag']) $(section).hidden = section !== id;
   currentPage = id; closeNav();
 }
 function setBusy(value) {
@@ -358,21 +359,44 @@ let latestUpdate = null;
 function setUpdateBadge(latest) {
   latestUpdate = latest || null;
   const installed = configuration?.version ? `Versión ${configuration.version} instalada` : 'Desde GitHub';
-  $('settings-button').classList.toggle('has-update', !!latest);
-  $('settings-button').title = latest ? `Actualización disponible: LumaCast ${latest}` : '';
+  // El aviso va en el menú ☰, donde están las actualizaciones.
+  $('nav-toggle').classList.toggle('has-update', !!latest);
+  $('nav-toggle').title = latest ? `Menú · actualización disponible: LumaCast ${latest}` : 'Menú';
   $('menu-update').classList.toggle('has-update', !!latest);
-  $('menu-update-label').textContent = latest ? 'Actualización disponible' : 'Buscar actualización';
-  $('menu-update-hint').textContent = latest ? `Versión ${latest} lista para instalar` : installed;
-  $('menu-update').setAttribute('aria-label', latest ? `Actualización disponible: versión ${latest}` : 'Buscar actualización');
+  // El nombre es siempre «Actualizaciones LumaCast»; debajo, la versión instalada o la nueva.
+  $('menu-update-hint').textContent = latest ? `Actualización disponible: versión ${latest}` : installed;
+  $('menu-update').setAttribute('aria-label', latest ? `Actualizaciones LumaCast: versión ${latest} disponible` : 'Actualizaciones LumaCast: buscar actualización');
   // Acceso directo del menú principal.
-  $('home-update').classList.toggle('has-update', !!latest);
-  $('home-update-label').textContent = $('menu-update-label').textContent;
-  $('home-update-hint').textContent = $('menu-update-hint').textContent;
+}
+// Notas de la actualización (texto del README): «### Sección», «- **Título:** detalle» y
+// sub-puntos con sangría. Se arman con elementos (nunca HTML del texto) para verlas ordenadas.
+function renderUpdateNotes(notes = '') {
+  const box = $('update-notes'); box.replaceChildren();
+  let list = null, item = null, sub = null;
+  const add = (tag, className, text) => { const element = document.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = text; return element; };
+  const point = (text, target) => {
+    const li = add('li');
+    const clean = text.replace(/\*\*/g, '').replace(/`/g, '');
+    const match = /^([^:]{2,60}):\s+(.+)$/.exec(clean);
+    if (match) li.append(add('strong', '', match[1]), add('span', '', match[2]));
+    else li.append(add('span', '', clean));
+    target.append(li); return li;
+  };
+  for (const raw of String(notes).split(/\r?\n/)) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) continue;
+    const heading = /^#{2,4}\s+(.+)/.exec(line);
+    if (heading) { box.append(add('h3', 'update-notes-title', heading[1].replace(/\*\*/g, ''))); list = null; sub = null; continue; }
+    const bullet = /^(\s*)(?:[-*]|\d+\.)\s+(.+)/.exec(line);
+    if (bullet && bullet[1].length >= 2 && item) { if (!sub) { sub = add('ul', 'update-notes-sub'); item.append(sub); } point(bullet[2], sub); continue; }
+    if (!list) { list = add('ul', 'update-notes-list'); box.append(list); }
+    item = point(bullet ? bullet[2] : line.trim(), list); sub = null;
+  }
 }
 function updateView({ title, message, notes = '', confirm = false, progress = null, detail = '', closable = true }) {
   $('update-title').textContent = title;
   $('update-message').textContent = message;
-  $('update-notes').textContent = notes; $('update-notes').hidden = !notes;
+  renderUpdateNotes(notes); $('update-notes').hidden = !notes;
   $('update-confirm').hidden = !confirm;
   $('update-progress').hidden = progress === null;
   if (progress !== null) $('update-progress-bar').style.width = Math.max(0, Math.min(100, progress)) + '%';
@@ -438,6 +462,25 @@ api.onEvent(message => {
   }
   if (message.type === 'widget-command') widgetCommand(message.command, message);
   if (message.type === 'vpn-state') vpnUpdate(message.state);
+  if (message.type === 'internet-progress') renderSpeedProgress(message.progress);
+  if (message.type === 'window-visibility') window.LumaMotion?.setActive(message.visible);
+  if (message.type === 'window-focus') window.LumaMotion?.setFocused(message.focused);
+  if (message.type === 'os-updates') { renderOsUpdates(message.state); if (currentPage === 'fixall' || currentPage === 'tpm') renderRepairs(); }
+  if (message.type === 'repairs') renderRepairs(message.state);
+  if (message.type === 'drivers') { const hadDevices = !!drvView?.devices; drvView = message.state; renderDrivers(); if (!hadDevices && drvView.devices && currentPage === 'drivers') void drvCheckGpu(); }
+  if (message.type === 'diag') { diagView = message.state; renderDiag(); }
+  if (message.type === 'ai-note') aiAdd(['action', 'error'].includes(message.role) ? message.role : 'note', message.text);
+  if (message.type === 'ai-local') {
+    if (aiView) aiView.local = { ...aiView.local, pull: message.pull };
+    if (message.error && $('ai-dialog').open) $('ai-dialog-message').textContent = message.error;
+    if (message.done) { $('ai-dialog-message').textContent = 'La IA local quedó lista con ' + message.done + '.'; void aiInit(true).then(() => $('ai-dialog').open && renderAiProviders()); }
+    else if ($('ai-dialog').open) renderAiProviders();
+  }
+  if (message.type === 'ai-open' && AI_PAGES[message.page]) void AI_PAGES[message.page](message);
+  if (message.type === 'diag-memory') { $('diag-tool-message').textContent = message.message; }
+  if (message.type === 'os-updates-error') { $('osu-message').textContent = message.message; }
+  if (message.type === 'internet-stability') renderStability(message.series);
+  if (message.type === 'internet-network') renderInternetConnection(message.network);
   if (message.type === 'vpn-progress') { vpnLoad.remote = message.value; vpnLoad.remoteAt = Date.now(); }
   if (message.type === 'vpn-state-error') { status('VPN: ' + message.message); renderVpn(null, message.message, true); }
 });
@@ -448,6 +491,12 @@ function widgetCommand(command, message = {}) {
   else if (command === 'stop') { if (stream?.active || role === 'sender') $('stop').click(); }
   else if (command === 'switch') { if (stream?.active) $('change-source').click(); }
   else if (command === 'vpn') void openVpn();
+  // Burbuja «Inicio» (clic izquierdo en el avatar): pantalla de inicio, sin cortar una transmisión.
+  else if (command === 'home') { if (!busy && !stream?.active && configuration && !configuration.isReceiver && currentPage !== 'view') void initialize(); }
+  // Burbuja «Clima» (clic derecho en el avatar): ajustes del clima.
+  else if (command === 'weather') void openWeather();
+  // Burbuja «Internet» (clic izquierdo en el avatar): test de velocidad y estabilidad.
+  else if (command === 'internet') openInternet();
   // Burbuja VPN: sin usuario guardado se abre el panel y se piden los datos; con error de usuario, igual.
   else if (command === 'vpn-connect') void openVpn().then(() => { if (!vpnAction && !vpnInfo?.connection?.connected && !vpnInfo?.busy) void vpnConnect('auto'); });
   else if (command === 'vpn-login') void openVpn().then(() => { vpnPendingMethod = 'auto'; openVpnLogin(message.message || ''); });
@@ -455,7 +504,7 @@ function widgetCommand(command, message = {}) {
   else if (command === 'theme') renderTheme(LumaTheme.get());
 }
 api.onEvent(message => {
-  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command' || message.type === 'vpn-state' || message.type === 'vpn-state-error' || message.type === 'vpn-progress') return;
+  if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command' || message.type.startsWith('internet-') || message.type.startsWith('os-updates') || message.type === 'repairs' || message.type === 'drivers' || message.type === 'diag' || message.type === 'diag-memory' || message.type === 'ai-note' || message.type === 'ai-open' || message.type === 'ai-local' || message.type === 'window-visibility' || message.type === 'window-focus' || message.type === 'vpn-state' || message.type === 'vpn-state-error' || message.type === 'vpn-progress') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
   if (message.type === 'frame') { void receiveFrame(message.data); return; }
@@ -670,7 +719,7 @@ function openSettings() {
   $('settings-home').append($('settings-form'));
   $('save-settings').textContent = 'Guardar y continuar'; $('settings-cancel').textContent = 'Volver';
   fillConnectionForm();
-  // Solo la primera configuración lleva título; después basta la sección «Conexión remota».
+  // Solo la primera configuración lleva título; después basta la sección «Transmitir pantalla · Configuración».
   $('settings-title').textContent = 'Configura este equipo una sola vez.';
   $('settings-title').hidden = !configuration.needsSetup;
   $('settings-cancel').hidden = !!configuration.needsSetup;
@@ -684,10 +733,9 @@ function menuItems() { return [...settingsMenu.querySelectorAll('.menu-item')]; 
 function renderTheme(theme) {
   const next = theme === 'light' ? 'dark' : 'light';
   $('theme-toggle-label').textContent = next === 'light' ? 'Tema claro' : 'Tema oscuro';
-  $('theme-toggle-hint').textContent = next === 'light' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
+  $('theme-toggle-hint').textContent = next === 'light' ? 'Ahora: oscuro' : 'Ahora: claro';
+  $('theme-toggle').setAttribute('aria-label', next === 'light' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
   $('theme-toggle').dataset.next = next;
-  $('home-theme').dataset.next = next;
-  $('home-theme-label').textContent = $('theme-toggle-label').textContent;
 }
 let themeTimer = null;
 function toggleTheme() {
@@ -699,32 +747,35 @@ function toggleTheme() {
 }
 function openMenu(focusFirst = false) {
   renderTheme(LumaTheme.get());
-  const bounds = $('settings-button').getBoundingClientRect();
+  const bounds = $('page-settings').getBoundingClientRect();
   settingsMenu.style.top = Math.round(bounds.bottom + 4) + 'px';
   settingsMenu.style.right = Math.max(8, Math.round(window.innerWidth - bounds.right)) + 'px';
   settingsMenu.hidden = false;
-  $('settings-button').setAttribute('aria-expanded', 'true');
+  $('page-settings').setAttribute('aria-expanded', 'true');
   setUpdateBadge(latestUpdate);
   if (focusFirst) menuItems()[0].focus();
 }
 function closeMenu(returnFocus = false) {
   if (settingsMenu.hidden) return;
   settingsMenu.hidden = true;
-  $('settings-button').setAttribute('aria-expanded', 'false');
-  if (returnFocus) $('settings-button').focus();
+  $('page-settings').setAttribute('aria-expanded', 'false');
+  if (returnFocus) $('page-settings').focus();
 }
-$('settings-button').onclick = event => { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); };
-$('settings-button').addEventListener('keydown', event => { if (event.key === 'ArrowDown') { event.preventDefault(); openMenu(true); } });
+// La tuerca abre el menú de configuración en Inicio y en la configuración de Transmitir pantalla; en las demás secciones,
+// la configuración propia de esa sección. Un segundo clic en la tuerca lo cierra.
+const gearOpensMenu = () => currentPage === 'home' || currentPage === 'settings';
+$('page-settings').addEventListener('keydown', event => { if (event.key === 'ArrowDown' && gearOpensMenu()) { event.preventDefault(); openMenu(true); } });
 // El menú queda abierto para ver deslizarse el interruptor y la nueva etiqueta.
 $('theme-toggle').onclick = toggleTheme;
-$('menu-update').onclick = () => { closeMenu(); void openUpdates(); };
+// Preferencias del menú lateral (todas las secciones): tema, clima y actualizaciones.
+$('menu-update').onclick = () => { closeNav(); void openUpdates(); };
+$('menu-weather').onclick = () => { closeNav(); void openWeather(); };
+// Tuerca en Inicio: configuración de cada módulo.
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
-$('menu-weather').onclick = () => { closeMenu(); void openWeather(); };
+$('menu-vpn').onclick = () => { closeMenu(); $('vpn-settings').click(); };
 // Accesos directos del menú principal.
-$('home-connection').onclick = () => { if (!busy) openSettings(); };
-$('home-theme').onclick = () => { renderTheme(LumaTheme.get()); toggleTheme(); };
-$('home-update').onclick = () => { void openUpdates(); };
-$('home-widget').onclick = () => { void api.windowAction('minimize'); };
+// Conexión remota (tipo AnyDesk / RustDesk): por ahora solo el módulo, en desarrollo.
+$('home-remote').onclick = () => openLab('remote', true);
 settingsMenu.addEventListener('keydown', event => {
   const items = menuItems(); const index = items.indexOf(document.activeElement);
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
@@ -733,7 +784,7 @@ settingsMenu.addEventListener('keydown', event => {
 });
 // Escape cierra el menú esté donde esté el foco (al abrirlo con el mouse queda en el botón).
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !settingsMenu.hidden) { event.preventDefault(); event.stopPropagation(); closeMenu(true); } }, true);
-document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !$('settings-button').contains(event.target)) closeMenu(); });
+document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !$('page-settings').contains(event.target)) closeMenu(); });
 window.addEventListener('resize', () => closeMenu());
 window.addEventListener('blur', () => closeMenu());
 renderTheme(LumaTheme.get());
@@ -748,9 +799,8 @@ $('settings-form').onsubmit = async event => {
     await initialize();
   } catch (error) { status(error.message, true); }
 };
-$('picker-connection').onclick = openConnectionDialog;
 $('connection-dialog-close').onclick = closeConnectionDialog;
-connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-connection').focus(); });
+connectionDialog.addEventListener('close', () => { if (!$('picker').hidden) $('page-settings').focus(); });
 // Clic en el fondo oscuro del modal: se cierra.
 connectionDialog.addEventListener('click', event => { if (event.target === connectionDialog) closeConnectionDialog(); });
 // Herramienta VPN: tres formas de conectar desde LumaCast, para probar cuál funciona mejor:
@@ -1058,15 +1108,58 @@ $('vpn-forget').onclick = async () => {
 $('vpn-dialog-close').onclick = () => vpnDialog.close();
 vpnDialog.addEventListener('close', () => { if (!$('vpn').hidden) $('vpn-settings').focus(); });
 vpnDialog.addEventListener('click', event => { if (event.target === vpnDialog) vpnDialog.close(); });
-// Clima (menú Configuración): clave de OpenWeather y consultas usadas. La clave solo se envía
-// al proceso principal, que la cifra; nunca vuelve a esta ventana.
+// Clima: se muestra al abrir, sin pedir nada (Open-Meteo sin clave; OpenWeather si hay clave en
+// «Avanzado»). El usuario solo puede cambiar la comuna, ciudad o país. La clave solo se envía al
+// proceso principal, que la cifra; nunca vuelve a esta ventana.
 const weatherDialog = $('weather-dialog');
+const WEATHER_ICONS = {
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+  partly: '<path d="M8 3.5v1.6M3.5 8h1.6M4.8 4.8l1.1 1.1M11.2 4.8l-1.1 1.1"/><path d="M5.6 11a3.3 3.3 0 1 1 5.9-2.6"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.3A2.9 2.9 0 0 0 8 20Z"/>',
+  'partly-night': '<path d="M11.5 8.6A4.5 4.5 0 0 1 5 4.2a4.5 4.5 0 1 0 6.5 4.4Z"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.3A2.9 2.9 0 0 0 8 20Z"/>',
+  cloud: '<path d="M7 19h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 19Z"/>',
+  fog: '<path d="M7 14h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6"/><path d="M4 17.5h16M6 21h12"/>',
+  rain: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>',
+  snow: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="M8 19h.01M12 21h.01M16 19h.01"/>',
+  storm: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="m12.5 15-2 3.5h3l-2 3.5"/>'
+};
+function renderWeatherNow(info) {
+  const last = info?.last;
+  const icon = WEATHER_ICONS[last?.icon] ? last.icon : 'cloud';
+  $('weather-now-icon').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + WEATHER_ICONS[icon] + '</svg>';
+  $('weather-now-icon').dataset.icon = icon;
+  const details = $('weather-now-details'); details.replaceChildren();
+  if (last?.ok) {
+    $('weather-now-place').textContent = [last.city, last.country].filter(Boolean).join(', ') || 'Tu ubicación';
+    $('weather-now-temp').textContent = last.temperature + '°';
+    $('weather-now-text').textContent = last.text || '';
+    const rows = [['Sensación', last.feelsLike != null ? last.feelsLike + '°' : ''], ['Humedad', last.humidity != null ? last.humidity + '%' : ''],
+      ['Viento', last.wind ? `${last.wind.speed} km/h ${last.wind.direction || ''}`.trim() : ''], ['Índice UV', last.uv != null ? String(Math.round(last.uv)) : '']];
+    for (const [label, value] of rows) {
+      if (!value) continue;
+      const box = document.createElement('div'), term = document.createElement('dt'), data = document.createElement('dd');
+      term.textContent = label; data.textContent = value; box.append(term, data); details.append(box);
+    }
+    const time = last.updatedAt ? new Date(last.updatedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    $('weather-now-meta').textContent = [time && 'Actualizado a las ' + time, last.note].filter(Boolean).join(' · ');
+  } else {
+    $('weather-now-place').textContent = info ? 'No se pudo obtener el clima' : 'Buscando tu ubicación…';
+    $('weather-now-temp').textContent = '--'; $('weather-now-text').textContent = '';
+    $('weather-now-meta').textContent = info ? 'Revisa la conexión a internet o elige tu comuna abajo.' : '';
+  }
+  $('weather-now').classList.toggle('is-loading', !info);
+  const manual = info?.manual;
+  $('weather-place-mode').textContent = manual ? [manual.name, manual.country].filter(Boolean).join(', ') : 'automática';
+  $('weather-place-auto').hidden = !manual;
+  const provider = last?.provider === 'OpenWeather' ? 'OpenWeather' : 'Open-Meteo';
+  $('weather-credit').replaceChildren(provider === 'OpenWeather' ? 'Weather data provided by ' : 'Datos del clima: ', Object.assign(document.createElement('b'), { textContent: provider }));
+}
 function renderWeatherSettings(info, message = '') {
-  const last = info?.last?.ok ? `Ahora: ${info.last.temperature}° ${String(info.last.text).toLowerCase()} en ${info.last.city} (${info.last.provider}).` : '';
+  if (info) renderWeatherNow(info);
   const state = message || (info?.configured
     ? (info.error ? 'Clave guardada, pero OpenWeather respondió: ' + info.error : 'Clave guardada en este equipo.')
     : 'Sin clave: el clima viene de Open-Meteo.');
-  $('weather-state').textContent = [state, last].filter(Boolean).join(' ');
+  $('weather-state').textContent = state;
   $('weather-state').classList.toggle('is-error', !!(info?.configured && info.error));
   $('weather-clear').hidden = !info?.configured;
   $('weather-save').textContent = info?.configured ? 'Reemplazar clave' : 'Guardar clave';
@@ -1074,12 +1167,80 @@ function renderWeatherSettings(info, message = '') {
 }
 async function openWeather() {
   if (weatherDialog.open) return;
-  $('weather-key').value = '';
-  renderWeatherSettings(null, 'Cargando…');
+  $('weather-key').value = ''; $('weather-search').value = ''; weatherSearchRun++; weatherPlaces = []; showWeatherResults([]);
+  renderWeatherNow(null); renderWeatherSettings(null, '');
   weatherDialog.showModal();
-  $('weather-key').focus();
-  try { renderWeatherSettings(await api.weatherSettings()); } catch (error) { renderWeatherSettings(null, error.message); }
+  $('weather-dialog-close').focus();
+  try { renderWeatherSettings(await api.weatherSettings()); } catch {}
+  try { renderWeatherSettings(await api.weatherNow()); } catch (error) { renderWeatherNow({ last: null }); $('weather-now-meta').textContent = cleanError(error); }
 }
+async function chooseWeatherPlace(place) {
+  weatherSearchRun++; weatherPlaces = []; showWeatherResults([]); $('weather-search').value = '';
+  renderWeatherNow(null);
+  try { renderWeatherSettings(await api.setWeatherPlace(place)); } catch (error) { renderWeatherNow({ last: null }); $('weather-now-meta').textContent = cleanError(error); }
+}
+// Búsqueda mientras se escribe: espera una pausa corta al tipear y muestra las coincidencias;
+// se elige con clic, o con ↑/↓ y Enter (Enter solo elige la primera).
+let weatherSearchTimer = 0, weatherSearchRun = 0, weatherPlaces = [], weatherActive = -1;
+const weatherNote = text => Object.assign(document.createElement('li'), { className: 'weather-results-empty', textContent: text });
+function showWeatherResults(items) {
+  const list = $('weather-results');
+  list.replaceChildren(...items); list.hidden = !items.length;
+  $('weather-search').setAttribute('aria-expanded', String(!list.hidden));
+}
+function markWeatherResult(index) {
+  const buttons = [...$('weather-results').querySelectorAll('.weather-result')];
+  weatherActive = buttons.length ? (index + buttons.length) % buttons.length : -1;
+  buttons.forEach((button, i) => { button.classList.toggle('is-active', i === weatherActive); button.setAttribute('aria-selected', String(i === weatherActive)); });
+  if (weatherActive >= 0) { buttons[weatherActive].scrollIntoView({ block: 'nearest' }); $('weather-search').setAttribute('aria-activedescendant', buttons[weatherActive].id); }
+  else $('weather-search').removeAttribute('aria-activedescendant');
+}
+function highlightMatch(text, query) {
+  const fold = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const at = fold(text).indexOf(fold(query)), fragment = document.createDocumentFragment();
+  if (at < 0 || !query) { fragment.append(text); return fragment; }
+  const mark = document.createElement('mark'); mark.textContent = text.slice(at, at + query.length);
+  fragment.append(text.slice(0, at), mark, text.slice(at + query.length)); return fragment;
+}
+async function searchWeather(query) {
+  const run = ++weatherSearchRun;
+  showWeatherResults([weatherNote('Buscando…')]);
+  try {
+    const places = await api.searchWeatherPlaces(query);
+    if (run !== weatherSearchRun) return; // llegó una búsqueda más nueva
+    weatherPlaces = places; weatherActive = -1;
+    showWeatherResults(places.length ? places.map((place, index) => {
+      const item = document.createElement('li'), button = document.createElement('button');
+      button.type = 'button'; button.className = 'weather-result'; button.id = 'weather-result-' + index; button.setAttribute('role', 'option'); button.tabIndex = -1;
+      const name = document.createElement('b'); name.append(highlightMatch(place.name, query));
+      const where = document.createElement('span'); where.textContent = [place.region, place.country].filter(Boolean).join(', ');
+      button.append(name, where);
+      button.onmousedown = event => event.preventDefault(); // el texto no pierde el foco
+      button.onclick = () => { void chooseWeatherPlace(place); };
+      item.append(button); return item;
+    }) : [weatherNote('Sin coincidencias. Prueba con otro nombre.')]);
+  } catch (error) { if (run === weatherSearchRun) showWeatherResults([weatherNote(cleanError(error))]); }
+}
+$('weather-search').oninput = () => {
+  clearTimeout(weatherSearchTimer);
+  const query = $('weather-search').value.trim();
+  if (query.length < 2) { weatherSearchRun++; weatherPlaces = []; showWeatherResults([]); return; }
+  weatherSearchTimer = setTimeout(() => { void searchWeather(query); }, 250);
+};
+$('weather-search').onkeydown = event => {
+  const list = $('weather-results');
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !list.hidden && weatherPlaces.length) {
+    event.preventDefault(); markWeatherResult(weatherActive + (event.key === 'ArrowDown' ? 1 : -1));
+  } else if (event.key === 'Escape' && !list.hidden) {
+    event.preventDefault(); event.stopPropagation(); showWeatherResults([]);
+  }
+};
+$('weather-search-form').onsubmit = event => {
+  event.preventDefault();
+  const place = weatherPlaces[Math.max(0, weatherActive)];
+  if (place && !$('weather-results').hidden) void chooseWeatherPlace(place);
+};
+$('weather-place-auto').onclick = () => { void chooseWeatherPlace(null); };
 const cleanError = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 function setWeatherBusy(value) { for (const id of ['weather-key', 'weather-save', 'weather-clear']) $(id).disabled = value; }
 $('weather-form').onsubmit = async event => {
@@ -1098,7 +1259,7 @@ $('weather-clear').onclick = async () => {
 };
 $('weather-credit').onclick = () => { void api.openWeatherSite(); };
 $('weather-dialog-close').onclick = () => weatherDialog.close();
-weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('settings-button').focus(); });
+weatherDialog.addEventListener('close', () => { $('weather-key').value = ''; $('page-settings').focus(); });
 weatherDialog.addEventListener('click', event => { if (event.target === weatherDialog) weatherDialog.close(); });
 // Ayuda del selector (botón ?): explica cada tipo de contenido, el audio y los botones; resalta
 // el tipo elegido en las pestañas.
@@ -1110,7 +1271,6 @@ function openHelp() {
   helpDialog.querySelector('.is-current')?.scrollIntoView({ block: 'nearest' });
   $('help-dialog-close').focus();
 }
-$('picker-help').onclick = openHelp;
 // ---- Barra superior: menú hamburguesa, ayuda (?) y tuerca de la sección actual ----
 // Copia del avatar elegido (sin ids repetidos) para el título de la ventana y la carga de la VPN.
 function avatarCopy() {
@@ -1131,8 +1291,10 @@ const navDrawer = $('nav-drawer');
 function openNav() {
   navDrawer.hidden = false; $('nav-backdrop').hidden = false;
   $('nav-toggle').setAttribute('aria-expanded', 'true');
-  $('nav-theme-label').textContent = $('home-theme').querySelector('h2')?.textContent || 'Tema';
-  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : item.dataset.go === 'home-vpn' && currentPage === 'vpn');
+  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : (item.dataset.go === 'home-vpn' && currentPage === 'vpn') || (item.dataset.go === 'home-internet' && currentPage === 'internet') || (item.dataset.go === 'home-osupdates' && currentPage === 'osupdates') || (item.dataset.go === 'home-fixall' && currentPage === 'fixall') || (item.dataset.go === 'home-tpm' && currentPage === 'tpm') || (item.dataset.go === 'home-drivers' && currentPage === 'drivers') || (item.dataset.go === 'home-diag' && currentPage === 'diag'));
+  for (const item of navDrawer.querySelectorAll('[data-lab]')) item.classList.toggle('is-current', currentPage === 'lab' && labTool === item.dataset.lab);
+  if (currentPage === 'lab') setNavLab(true);
+  $('nav-lab-toggle').classList.toggle('is-current', currentPage === 'lab' && !labTool);
   requestAnimationFrame(() => navDrawer.classList.add('is-open'));
   navDrawer.querySelector('.nav-item').focus();
 }
@@ -1153,26 +1315,118 @@ for (const item of navDrawer.querySelectorAll('[data-go]')) item.onclick = () =>
   if (target === 'home') void initialize();
   else if (!$(target).disabled) $(target).click();
 };
+// Herramientas en desarrollo (tool-lab.js): lista y vista previa de cada una, sin funcionar aún.
+let labTool = null, labFromHome = false;
+function openLab(id = null, fromHome = false) {
+  if (busy) return;
+  labFromHome = !!id && fromHome;
+  const tool = id ? ToolLab.renderDetail($('lab-detail'), id) : null;
+  labTool = tool ? tool.id : null;
+  $('lab').dataset.view = tool ? 'detail' : 'list';
+  $('lab-list').hidden = !!tool; $('lab-detail').hidden = !tool; $('lab-lead').hidden = !!tool;
+  $('lab-title').textContent = tool ? tool.name : 'En desarrollo';
+  $('lab-trail').textContent = tool ? 'EN DESARROLLO · ' + tool.name.toUpperCase() : 'HERRAMIENTAS · EN DESARROLLO';
+  show('lab'); $('lab').scrollTop = 0;
+}
+ToolLab.renderList($('lab-list'), openLab);
+$('home-lab-count').textContent = ToolLab.tools.length;
+$('home-lab').onclick = () => openLab();
+$('lab-back').onclick = () => { if (labTool && !labFromHome) openLab(); else void initialize(); };
+for (const tool of ToolLab.tools) {
+  const item = document.createElement('button'); item.type = 'button'; item.className = 'nav-item nav-lab-item'; item.dataset.lab = tool.id;
+  item.append(ToolLab.icon(tool.icon)); const label = document.createElement('span'); label.textContent = tool.name; item.append(label);
+  item.onclick = () => { closeNav(); openLab(tool.id); };
+  $('nav-lab').append(item);
+}
+// «En desarrollo»: desplegable con todas las herramientas que vienen.
+$('nav-lab-count').textContent = ToolLab.tools.length;
+function setNavLab(open) { $('nav-lab').hidden = !open; $('nav-lab-toggle').setAttribute('aria-expanded', String(open)); }
+// Al desplegar «En desarrollo», la lista de herramientas se desplaza hasta mostrarlo (las
+// preferencias quedan fijas abajo).
+$('nav-lab-toggle').onclick = () => {
+  const open = $('nav-lab').hidden; setNavLab(open);
+  if (open) requestAnimationFrame(() => {
+    const scroll = $('nav-scroll'), toggle = $('nav-lab-toggle');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scroll.scrollTo({ top: Math.min(toggle.offsetTop - 8, scroll.scrollHeight - scroll.clientHeight), behavior: reduce ? 'auto' : 'smooth' });
+  });
+};
 // Tuerca: configuración de la sección actual (VPN → conexión VPN; selector → conexión; resto → conexión).
-$('page-settings').onclick = () => {
-  if (currentPage === 'vpn') $('vpn-settings').click();
+$('page-settings').onclick = event => {
+  if (gearOpensMenu()) { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); }
+  else if (currentPage === 'vpn') $('vpn-settings').click();
+  else if (currentPage === 'lab') labSettings();
   else if (currentPage === 'picker') openConnectionDialog();
+  else if (currentPage === 'internet') $('inet-plan-mbps').focus();
+  else if (currentPage === 'osupdates') $('osu-search').focus();
+  else if (currentPage === 'fixall') $('fix-all').focus();
+  else if (currentPage === 'tpm') $('tpm-scan').focus();
+  else if (currentPage === 'drivers') $('drv-filter').focus();
+  else if (currentPage === 'diag') $('diag-quick').focus();
   else if (!busy) openSettings();
+  $('page-settings').setAttribute('aria-expanded', String(!settingsMenu.hidden));
 };
 // ? : ayuda de la sección actual.
 const pageHelp = $('page-help-dialog');
 function helpParagraph(text, className = '') { const p = document.createElement('p'); p.textContent = text; if (className) p.className = className; return p; }
+function labSettings() {
+  const tool = ToolLab.tools.find(item => item.id === labTool), body = $('page-help-body'); body.replaceChildren();
+  $('page-help-eyebrow').textContent = 'CONFIGURACIÓN · EN DESARROLLO';
+  $('page-help-title').textContent = tool ? tool.name : 'Herramientas en desarrollo';
+  if (tool) {
+    body.append(helpParagraph('Cuando esté lista, Soporte TI podrá configurar aquí:'));
+    const list = document.createElement('ul'); list.className = 'help-list';
+    for (const text of tool.settings) { const li = document.createElement('li'); li.textContent = text; list.append(li); }
+    body.append(list);
+  } else body.append(helpParagraph('Elige una herramienta para ver qué se podrá configurar.'));
+  pageHelp.showModal(); $('page-help-close').focus();
+}
 $('page-help').onclick = () => {
   if (currentPage === 'picker') { openHelp(); return; }
   const body = $('page-help-body'); body.replaceChildren();
-  if (currentPage === 'vpn') {
+  if (currentPage === 'lab') {
+    const tool = ToolLab.tools.find(item => item.id === labTool);
+    $('page-help-eyebrow').textContent = 'AYUDA · EN DESARROLLO'; $('page-help-title').textContent = tool ? tool.name : 'En desarrollo';
+    body.append(helpParagraph(tool ? tool.help : 'Herramientas nuevas que vienen a LumaCast. Cada una muestra qué hará y qué falta para activarla.'),
+      helpParagraph('Vista previa: todavía no funciona.', 'help-meta'));
+  } else if (currentPage === 'osupdates') {
+    $('page-help-eyebrow').textContent = 'AYUDA · ACTUALIZACIONES S.O'; $('page-help-title').textContent = 'Actualizaciones S.O';
+    body.append(helpParagraph('Busca, descarga e instala las actualizaciones de Windows desde LumaCast, en segundo plano y sin abrir Windows Update.'),
+      helpParagraph('«Actualizaciones» son las normales (de seguridad y calidad): se instalan solas una vez al mes, en la segunda semana. «Opcionales» son controladores, versiones preliminares y nuevas versiones de Windows: solo se instalan si las eliges.'),
+      helpParagraph('Si Windows Update estaba desactivado o en pausa, LumaCast lo vuelve a activar. Nunca reinicia el equipo sin avisar: cuando haga falta, verás «Reinicia el equipo para terminar».'));
+  } else if (currentPage === 'fixall') {
+    $('page-help-eyebrow').textContent = 'AYUDA · ARREGLA TODO'; $('page-help-title').textContent = 'Arregla todo';
+    body.append(helpParagraph('Repara los problemas más comunes de Windows 10 y 11 con las herramientas oficiales de Microsoft, en segundo plano y sin ventanas.'),
+      helpParagraph('«Arreglar todo» crea un punto de restauración y ejecuta todas las reparaciones en orden; también puedes marcar solo las que necesites. «Archivos de Windows» es la más larga (15 a 40 minutos) y descarga lo necesario de Windows Update.'),
+      helpParagraph('No cambia políticas de TI ni borra tus documentos. Si una reparación pide reiniciar, verás «Reinicia el equipo para terminar»; nunca reinicia sin avisar.'));
+  } else if (currentPage === 'drivers') {
+    $('page-help-eyebrow').textContent = 'AYUDA · CONTROLADORES'; $('page-help-title').textContent = 'Controladores';
+    body.append(helpParagraph('Muestra los dispositivos del equipo con su controlador. «Buscar controlador» busca en el Catálogo de Microsoft Update con la Id de hardware más específica del dispositivo (fabricante, modelo y equipo) y muestra las versiones disponibles comparadas con la tuya.'),
+      helpParagraph('Al instalar, LumaCast descarga el paquete oficial, comprueba su huella y la firma de Microsoft, lo descomprime e instala la carpeta completa con sus subcarpetas, sin ventanas. Antes crea un punto de restauración.'),
+      helpParagraph('Tarjeta de video NVIDIA: «Actualizar con NVIDIA» instala el último controlador Game Ready oficial, como NVIDIA App. «Desde el Catálogo de Microsoft» muestra las versiones del fabricante del equipo.'));
+  } else if (currentPage === 'diag') {
+    $('page-help-eyebrow').textContent = 'AYUDA · DIAGNÓSTICO DEL PC'; $('page-help-title').textContent = 'Diagnóstico del PC';
+    body.append(helpParagraph('Revisa el equipo completo como lo haría TI: sistema, procesador y temperatura, RAM, discos (salud, desgaste, espacio y errores), tarjeta de video, batería, red e internet, sonido, dispositivos con error, estabilidad (pantallazos azules, apagados y cierres de programas), seguridad y software.'),
+      helpParagraph('«Test completo» además mide el rendimiento con la herramienta de Windows (procesador, memoria, disco y gráficos), revisa el sistema de archivos del disco C: y los componentes de Windows. Conviene hacerlo con el cargador conectado.'),
+      helpParagraph('Cada problema trae su solución: reparar con Arregla todo, buscar controladores, revisar el TPM o actualizar Windows. El diagnóstico solo lee: no cambia nada.'));
+  } else if (currentPage === 'tpm') {
+    $('page-help-eyebrow').textContent = 'AYUDA · TPM'; $('page-help-title').textContent = 'TPM';
+    body.append(helpParagraph('El TPM es el chip de seguridad del equipo: lo usan Windows Hello (PIN y huella), BitLocker, Office, Teams y el inicio de sesión de la empresa.'),
+      helpParagraph('LumaCast revisa su estado, el dispositivo, la tarea de mantenimiento de Windows y los errores recientes, y explica cada problema. Lo que se puede arreglar desde Windows se arregla con «Arreglar ahora»; lo que depende de la BIOS o del fabricante se explica paso a paso.'),
+      helpParagraph('Para que no vuelva a pasar, LumaCast revisa el TPM todos los días y lo prepara de nuevo si Windows lo deja sin preparar. Nunca borra (limpia) el TPM, porque eso puede bloquear BitLocker y las cuentas.'));
+  } else if (currentPage === 'internet') {
+    $('page-help-eyebrow').textContent = 'AYUDA · INTERNET Y CONEXIONES'; $('page-help-title').textContent = 'Internet y conexiones';
+    body.append(helpParagraph('«Iniciar» mide el ping, la descarga y la subida, como Speedtest, con los servidores de Cloudflare más cercanos. Tarda unos 20 segundos y usa algo de datos.'),
+      helpParagraph('Indica tu plan contratado para saber si la conexión es buena, media o mala respecto a lo que pagas. Por Wi-Fi la velocidad suele ser menor que por cable.'),
+      helpParagraph('«Estabilidad en vivo» mide cada 2 segundos cuánto tarda en responder internet y, con la VPN conectada, el servidor de la VPN. Si aparecen cortes solo en la VPN, el problema no es tu internet.'));
+  } else if (currentPage === 'vpn') {
     $('page-help-eyebrow').textContent = 'AYUDA · VPN'; $('page-help-title').textContent = 'Conexión VPN';
     body.append(helpParagraph('LumaCast conecta en segundo plano con FortiClient de Fortinet. Tú solo ves el avance.'),
       helpParagraph('La primera vez te pide tu usuario y contraseña de la VPN y los guarda cifrados en este equipo. También puedes conectar y desconectar desde la burbuja VPN de la barra flotante.'),
       helpParagraph(vpnInfo?.forti?.installed ? (vpnInfo.forti.name || 'FortiClient VPN') + ' ' + (vpnInfo.forti.version || '') : 'FortiClient VPN no está instalado', 'help-meta'));
   } else {
     $('page-help-eyebrow').textContent = 'AYUDA'; $('page-help-title').textContent = 'LumaCast';
-    body.append(helpParagraph('Elige una herramienta para comenzar: transmitir tu pantalla al receptor, conectar la VPN de la empresa, cambiar el tema o buscar actualizaciones.'),
+    body.append(helpParagraph('Elige una herramienta para comenzar: transmitir tu pantalla al receptor o conectar la VPN de la empresa. El tema, el clima y las actualizaciones están en el menú ☰ de arriba a la izquierda; la tuerca configura cada módulo; al minimizar, LumaCast queda en la barra flotante.'),
       helpParagraph('El menú ☰ de arriba a la izquierda tiene las mismas herramientas en cualquier sección.'),
       helpParagraph(configuration?.version ? 'LumaCast ' + configuration.version : '', 'help-meta'));
   }
@@ -1181,7 +1435,7 @@ $('page-help').onclick = () => {
 $('page-help-close').onclick = () => pageHelp.close();
 pageHelp.addEventListener('click', event => { if (event.target === pageHelp) pageHelp.close(); });
 $('help-dialog-close').onclick = () => helpDialog.close();
-helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('picker-help').focus(); });
+helpDialog.addEventListener('close', () => { if (!$('picker').hidden) $('page-help').focus(); });
 helpDialog.addEventListener('click', event => { if (event.target === helpDialog) helpDialog.close(); });
 function renderSources(keepId = null) {
   selectedContent = null;
@@ -1191,7 +1445,6 @@ function renderSources(keepId = null) {
   $('stop-picker').hidden = !changingSource;
   $('start-selected').textContent = changingSource ? 'Cambiar a esta selección' : 'Transmitir selección';
   $('picker-title').textContent = changingSource ? 'Elige el nuevo contenido' : '¿Qué vamos a transmitir?';
-  $('picker-connection').hidden = changingSource;
   $('display-settings').hidden = sourceKind !== 'extended';
   const help = {
     screen: 'Se verá toda la pantalla seleccionada, incluidas las notificaciones.',
@@ -1264,4 +1517,832 @@ $('change-source').onclick = async () => {
 };
 $('display-settings').onclick = () => { void api.displaySettings().catch(error => status(error.message, true)); };
 void initialize();
+
+// Internet y conexiones: test de velocidad, datos de la conexión y estabilidad en vivo (internet y VPN).
+let speedRunning = false, lastSpeed = null;
+const INET_LEVELS = { buena: 'Buena', media: 'Media', mala: 'Mala' };
+const STABILITY_LEVELS = { estable: 'Estable', variable: 'Variable', inestable: 'Inestable', midiendo: 'Midiendo…' };
+const inetPlan = () => { try { return JSON.parse(localStorage.getItem('lumacast-internet-plan')) || { mbps: 0, kind: 'hogar' }; } catch { return { mbps: 0, kind: 'hogar' }; } };
+function savePlan() {
+  localStorage.setItem('lumacast-internet-plan', JSON.stringify({ mbps: Number($('inet-plan-mbps').value) || 0, kind: $('inet-plan-kind').value }));
+  renderQuality();
+}
+$('inet-plan-mbps').onchange = savePlan; $('inet-plan-kind').onchange = savePlan;
+// Misma regla que src/internet.js (rateSpeed), aquí para recalcular al cambiar el plan sin repetir el test.
+function rateSpeedView(result, plan) {
+  if (!result) return null;
+  const order = ['mala', 'media', 'buena']; let level, reason;
+  if (plan.mbps > 0) {
+    const ratio = result.download / plan.mbps;
+    level = ratio >= 0.7 ? 'buena' : ratio >= 0.4 ? 'media' : 'mala';
+    reason = `Descarga al ${Math.round(Math.min(ratio, 9.99) * 100)}% del plan de ${plan.mbps} Mb`;
+    if (plan.kind === 'empresa') {
+      const up = result.upload / plan.mbps, upLevel = up >= 0.6 ? 'buena' : up >= 0.3 ? 'media' : 'mala';
+      if (order.indexOf(upLevel) < order.indexOf(level)) { level = upLevel; reason += `; subida al ${Math.round(up * 100)}%`; }
+    }
+  } else { level = result.download >= 50 ? 'buena' : result.download >= 15 ? 'media' : 'mala'; reason = 'Sin plan indicado: se compara con valores generales'; }
+  if ((result.ping > 150 || result.jitter > 50) && level === 'buena') { level = 'media'; reason += '; latencia alta'; }
+  if (result.ping > 400) { level = 'mala'; reason += '; latencia muy alta'; }
+  return { level, reason };
+}
+function renderQuality() {
+  const quality = rateSpeedView(lastSpeed, inetPlan());
+  $('inet-quality').hidden = !quality;
+  if (!quality) return;
+  $('inet-quality').dataset.level = quality.level;
+  $('inet-quality-label').textContent = 'Calidad ' + INET_LEVELS[quality.level].toLowerCase();
+  $('inet-quality-reason').textContent = quality.reason + '.';
+}
+const fixed = value => (!Number.isFinite(value) ? '—' : value >= 100 ? value.toFixed(0) : value.toFixed(1));
+function setGauge(phase, value, unit, fill) {
+  $('inet-gauge').dataset.phase = phase;
+  $('inet-gauge-phase').textContent = { idle: 'Listo para medir', ping: 'Midiendo ping…', download: 'Descarga', upload: 'Subida', done: 'Test completo' }[phase] || '';
+  $('inet-gauge-value').textContent = value;
+  $('inet-gauge-unit').textContent = unit;
+  // Escala tipo velocímetro (0 a 1000 Mbps, más detalle en lo bajo).
+  $('inet-gauge-fill').style.setProperty('stroke-dashoffset', String(100 - Math.max(0, Math.min(100, fill))));
+  $('inet-gauge').classList.toggle('is-empty', !(fill > 0.5));
+}
+const gaugeFill = value => (Number.isFinite(value) && value > 0 ? Math.min(100, Math.sqrt(value / 1000) * 100) : 0);
+function renderSpeedProgress(progress) {
+  if (!speedRunning || !progress) return;
+  if (progress.phase === 'ping') { setGauge('ping', Number.isFinite(progress.value) ? String(progress.value) : '—', 'ms', progress.progress * 100); $('inet-ping').textContent = progress.value ?? '—'; }
+  else {
+    setGauge(progress.phase, fixed(progress.value), 'Mbps', gaugeFill(progress.value));
+    $(progress.phase === 'download' ? 'inet-down' : 'inet-up').textContent = fixed(progress.value);
+    $(progress.phase === 'download' ? 'inet-down-mb' : 'inet-up-mb').textContent = fixed(progress.value / 8) + ' MB/s';
+  }
+  for (const box of document.querySelectorAll('.inet-results [data-key]')) box.classList.toggle('is-active', box.dataset.key === progress.phase);
+}
+async function runSpeedTest() {
+  if (speedRunning) { await api.internetCancel(); return; }
+  speedRunning = true; lastSpeed = null; renderQuality();
+  $('inet-start').textContent = 'Detener'; $('inet-start').classList.add('is-running');
+  for (const id of ['inet-ping', 'inet-down', 'inet-up']) $(id).textContent = '—';
+  $('inet-jitter').textContent = 'Variación —'; $('inet-down-mb').textContent = '— MB/s'; $('inet-up-mb').textContent = '— MB/s';
+  $('inet-test-state').textContent = 'Midiendo… no cierres esta sección (unos 20 segundos).';
+  setGauge('ping', '—', 'ms', 0);
+  try {
+    const result = await api.internetSpeed();
+    lastSpeed = result;
+    $('inet-ping').textContent = result.ping; $('inet-jitter').textContent = `Variación ${result.jitter} ms`;
+    $('inet-down').textContent = fixed(result.download); $('inet-down-mb').textContent = fixed(result.download / 8) + ' MB/s';
+    $('inet-up').textContent = fixed(result.upload); $('inet-up-mb').textContent = fixed(result.upload / 8) + ' MB/s';
+    $('inet-server').textContent = result.server;
+    setGauge('done', fixed(result.download), 'Mbps ↓', gaugeFill(result.download));
+    const time = new Date(result.at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
+    $('inet-test-state').textContent = `Medido a las ${time}${lastNetwork?.kind === 'wifi' ? ' por Wi-Fi: por cable suele ser más rápido.' : '.'}`;
+    renderQuality();
+  } catch (error) {
+    setGauge('idle', '—', 'Mbps', 0);
+    $('inet-test-state').textContent = cleanError(error);
+  } finally {
+    speedRunning = false;
+    $('inet-start').textContent = lastSpeed ? 'Repetir' : 'Iniciar'; $('inet-start').classList.remove('is-running');
+    for (const box of document.querySelectorAll('.inet-results [data-key]')) box.classList.remove('is-active');
+  }
+}
+$('inet-start').onclick = () => { void runSpeedTest(); };
+let lastNetwork = null, internetVpn = false;
+function renderInternetConnection(network = lastNetwork) {
+  lastNetwork = network || lastNetwork;
+  const net = lastNetwork;
+  const local = !net ? 'Detectando…' : net.kind === 'wifi' ? `Wi-Fi${net.ssid ? ' «' + net.ssid + '»' : ''}${net.signal != null ? ' · señal ' + net.signal + '%' : ''}` : net.kind === 'ethernet' ? 'Cable de red' : 'Sin conexión';
+  $('inet-conn').textContent = internetVpn ? `VPN conectada · sobre ${local === 'Detectando…' ? 'internet local' : local}` : 'Internet local · ' + local;
+}
+function sparkline(samples) {
+  const width = 300, height = 64, max = Math.max(80, ...samples.map(sample => sample.ms || 0)) * 1.15;
+  const step = width / Math.max(1, 89);
+  const offset = width - (samples.length - 1) * step;
+  let line = '', cuts = '';
+  samples.forEach((sample, index) => {
+    const x = (offset + index * step).toFixed(1);
+    if (Number.isFinite(sample.ms)) line += `${line && !line.endsWith('M') ? 'L' : 'M'}${x} ${(height - (sample.ms / max) * height).toFixed(1)}`;
+    else { line += 'M'; cuts += `<rect x="${(x - step / 2).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${height}" class="inet-cut"/>`; }
+  });
+  line = line.replace(/M+$/, '').replace(/M+/g, 'M');
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${cuts}<path d="${line}" class="inet-line"/></svg>`;
+}
+function renderStability(series = []) {
+  internetVpn = series.some(item => item.id === 'vpn');
+  renderInternetConnection();
+  const host = $('inet-series');
+  const keep = new Set(series.map(item => item.id));
+  for (const node of [...host.children]) if (!keep.has(node.dataset.id)) node.remove();
+  for (const item of series) {
+    let node = host.querySelector(`[data-id="${item.id}"]`);
+    if (!node) {
+      node = document.createElement('section'); node.className = 'inet-serie'; node.dataset.id = item.id;
+      node.innerHTML = '<div class="inet-serie-head"><b class="inet-serie-name"></b><span class="inet-badge"></span></div><div class="inet-chart"></div><dl class="inet-stats"><div><dt>Promedio</dt><dd data-k="average"></dd></div><div><dt>Variación</dt><dd data-k="jitter"></dd></div><div><dt>Pérdida</dt><dd data-k="loss"></dd></div><div><dt>Cortes</dt><dd data-k="cuts"></dd></div></dl>';
+      host.append(node);
+    }
+    node.querySelector('.inet-serie-name').textContent = item.label;
+    const badge = node.querySelector('.inet-badge'); badge.textContent = STABILITY_LEVELS[item.level] || item.level; badge.dataset.level = item.level;
+    node.querySelector('.inet-chart').innerHTML = sparkline(item.samples);
+    const last = item.samples[item.samples.length - 1];
+    node.querySelector('[data-k="average"]').textContent = item.average != null ? item.average + ' ms' : '—';
+    node.querySelector('[data-k="jitter"]').textContent = item.jitter != null ? item.jitter + ' ms' : '—';
+    node.querySelector('[data-k="loss"]').textContent = item.loss + '%';
+    node.querySelector('[data-k="cuts"]').textContent = String(item.cuts);
+    node.title = last ? (Number.isFinite(last.ms) ? `Última respuesta: ${last.ms} ms` : 'Última medición sin respuesta') : '';
+  }
+}
+function openInternet() {
+  if (busy) return;
+  show('internet'); status('Internet y conexiones.');
+  const plan = inetPlan(); $('inet-plan-mbps').value = String(plan.mbps); if (!$('inet-plan-mbps').value) $('inet-plan-mbps').value = '0'; $('inet-plan-kind').value = plan.kind;
+  renderQuality();
+  void api.internetWatch(true).then(renderStability).catch(() => {});
+  void api.internetInfo().then(info => {
+    if (currentPage !== 'internet') return;
+    internetVpn = info.vpn; if (info.network) lastNetwork = info.network; renderInternetConnection();
+    $('inet-isp').textContent = info.isp || 'No disponible';
+    $('inet-place').textContent = [info.city, info.country].filter(Boolean).join(', ') || 'No disponible';
+  }).catch(() => { $('inet-isp').textContent = 'No disponible'; $('inet-place').textContent = 'No disponible'; });
+  $('internet-back').focus();
+}
+function stopInternet() { void api.internetWatch(false).catch(() => {}); }
+$('home-internet').onclick = openInternet;
+$('internet-back').onclick = () => { if (!busy) void initialize(); };
+$('picker-back').onclick = () => $('cancel-picker').click();
+$('settings-back').onclick = () => $('settings-cancel').click();
+// Actualizaciones S.O: estado del servicio «LumaCast Actualizaciones» y actualizaciones de Windows.
+let osuState = null, osuRestartArmed = false;
+const osuSelected = new Set();
+const OSU_STATES = { available: '', queued: 'En cola', downloading: 'Descargando', downloaded: 'Descargada', installing: 'Instalando', installed: 'Instalada', reboot: 'Instalada · reinicio pendiente', failed: 'No se pudo instalar' };
+const osuDate = value => {
+  if (!value) return 'Nunca';
+  const date = new Date(value); if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+const osuDay = value => {
+  if (!value) return '—';
+  const [y, m, d] = String(value).split('-').map(Number); const date = new Date(y, m - 1, d);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return date <= today ? 'Hoy (en la próxima revisión)' : date.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+};
+const osuSize = bytes => (!bytes ? '' : bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(bytes / 1e6)) + ' MB');
+function osuRow(update, selectable, busy) {
+  const item = document.createElement('li'); item.className = 'osu-item'; item.dataset.state = update.state;
+  if (selectable) {
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = osuSelected.has(update.id);
+    box.disabled = busy || ['installed', 'reboot'].includes(update.state); box.setAttribute('aria-label', 'Elegir ' + update.title);
+    box.onchange = () => { if (box.checked) osuSelected.add(update.id); else osuSelected.delete(update.id); $('osu-install-optional').disabled = !osuSelected.size || !!osuState?.status?.busy; };
+    item.append(box);
+  }
+  const text = document.createElement('div'); text.className = 'osu-item-text';
+  const title = document.createElement('b'); title.textContent = update.title;
+  const meta = document.createElement('small');
+  meta.textContent = [update.kb, osuSize(update.size), update.kind === 'version' ? 'Nueva versión de Windows' : update.driver ? 'Controlador' : update.kind === 'optional' ? 'Opcional' : '', update.mayReboot ? 'Puede pedir reinicio' : ''].filter(Boolean).join(' · ');
+  text.append(title, meta); item.append(text);
+  const label = OSU_STATES[update.state] ?? '';
+  if (label) {
+    const chip = document.createElement('span'); chip.className = 'osu-chip';
+    chip.textContent = ['downloading', 'installing'].includes(update.state) ? `${label} ${update.percent || 0}%` : label;
+    item.append(chip);
+  }
+  return item;
+}
+function renderOsUpdates(state) {
+  if (!state) return;
+  osuState = state;
+  const status = state.status, service = state.service || {};
+  const ready = state.supported && service.installed && !service.outdated && state.available;
+  $('osu-setup').hidden = !state.supported || ready;
+  $('osu-setup-text').textContent = !state.supported ? '' : service.outdated ? 'Hay una versión nueva del servicio de actualizaciones de LumaCast. Actualízalo para seguir; Windows pedirá permiso de administrador una vez.'
+    : service.installed && !state.available ? 'El servicio de actualizaciones está instalado pero no responde. Actívalo de nuevo; Windows pedirá permiso de administrador una vez.'
+    : 'LumaCast necesita su servicio de actualizaciones para buscar e instalar las actualizaciones de Windows en segundo plano. Windows pedirá permiso de administrador una sola vez.';
+  $('osu-activate').textContent = service.outdated ? 'Actualizar servicio' : 'Activar';
+  const busy = !!status?.busy, phase = status?.phase || 'idle';
+  const updates = Array.isArray(status?.updates) ? status.updates : [];
+  const normal = updates.filter(update => update.kind === 'normal'), optional = updates.filter(update => update.kind !== 'normal');
+  const normalPending = normal.filter(update => !['installed', 'reboot'].includes(update.state));
+  $('osu-windows').textContent = status?.windows || 'Windows';
+  $('osu-headline').textContent = !state.supported ? 'Solo disponible en Windows'
+    : !ready ? 'Servicio de actualizaciones sin activar'
+    : phase === 'searching' ? 'Buscando actualizaciones…' : phase === 'downloading' ? 'Descargando actualizaciones…' : phase === 'installing' ? 'Instalando actualizaciones…'
+    : phase === 'error' ? 'No se pudo completar'
+    : status.rebootRequired ? 'Reinicio pendiente'
+    : !status.lastCheck ? 'Busca las actualizaciones de Windows'
+    : normalPending.length ? `${normalPending.length} ${normalPending.length === 1 ? 'actualización disponible' : 'actualizaciones disponibles'}`
+    : 'Windows está al día';
+  $('osu-icon').dataset.state = phase === 'error' ? 'error' : busy ? 'busy' : status?.rebootRequired ? 'reboot' : ready && status?.lastCheck && !normalPending.length ? 'ok' : 'idle';
+  $('osu-message').textContent = ready ? (status.message || '') : '';
+  $('osu-search').disabled = !ready || busy;
+  $('osu-install').hidden = !ready || busy || !normalPending.length;
+  $('osu-install').textContent = normalPending.length === 1 ? 'Instalar' : `Instalar ${normalPending.length}`;
+  const active = busy && (phase === 'downloading' || phase === 'installing');
+  $('osu-progress').hidden = !active;
+  if (active) {
+    $('osu-bar-fill').style.setProperty('width', Math.max(2, Math.min(100, status.progress || 0)) + '%');
+    $('osu-percent').textContent = (status.progress || 0) + '%'; $('osu-current').textContent = status.current || '';
+  }
+  $('osu-last-check').textContent = osuDate(status?.lastCheck);
+  $('osu-last-install').textContent = osuDate(status?.lastInstall);
+  $('osu-next').textContent = ready ? osuDay(status.nextAuto) : '—';
+  $('osu-reboot').hidden = !status?.rebootRequired;
+  const repaired = Array.isArray(status?.repaired) ? status.repaired : [];
+  $('osu-repaired').hidden = !repaired.length;
+  $('osu-repaired').replaceChildren(...repaired.map(text => Object.assign(document.createElement('li'), { textContent: text })));
+  for (const id of [...osuSelected]) if (!optional.some(update => update.id === id)) osuSelected.delete(id);
+  $('osu-group-normal').hidden = !normal.length; $('osu-count-normal').textContent = normal.length;
+  $('osu-list-normal').replaceChildren(...normal.map(update => osuRow(update, false, busy)));
+  $('osu-group-optional').hidden = !optional.length; $('osu-count-optional').textContent = optional.length;
+  $('osu-list-optional').replaceChildren(...optional.map(update => osuRow(update, true, busy)));
+  $('osu-install-optional').disabled = busy || !osuSelected.size;
+}
+async function openOsUpdates() {
+  if (busy) return;
+  show('osupdates'); status('Actualizaciones S.O.');
+  $('osu-headline').textContent = 'Revisando…'; $('osu-back').focus();
+  osuRestartArmed = false; $('osu-restart').textContent = 'Reiniciar ahora';
+  try { renderOsUpdates(await api.osUpdatesState()); } catch (error) { $('osu-message').textContent = cleanError(error); }
+}
+const osuCommand = async action => { try { await action(); } catch (error) { $('osu-message').textContent = cleanError(error); } };
+$('home-osupdates').onclick = () => { void openOsUpdates(); };
+$('osu-back').onclick = () => { if (!busy) void initialize(); };
+$('osu-search').onclick = () => osuCommand(() => api.osUpdatesSearch());
+$('osu-install').onclick = () => osuCommand(() => api.osUpdatesInstall([]));
+$('osu-install-optional').onclick = () => osuCommand(() => api.osUpdatesInstall([...osuSelected]));
+$('osu-activate').onclick = () => osuCommand(async () => {
+  $('osu-activate').disabled = true; $('osu-setup-text').textContent = 'Activando… acepta el permiso de administrador de Windows.';
+  try { renderOsUpdates(await api.osUpdatesActivate()); } finally { $('osu-activate').disabled = false; }
+});
+// Reiniciar: primer clic pide confirmar; el segundo reinicia en 30 s (Windows avisa).
+$('osu-restart').onclick = () => osuCommand(async () => {
+  if (!osuRestartArmed) { osuRestartArmed = true; $('osu-restart').textContent = 'Confirmar: reiniciar en 30 s'; return; }
+  await api.osUpdatesRestart(); $('osu-restart').disabled = true; $('osu-restart').textContent = 'Reiniciando en 30 s…';
+});
+// ---- Arregla todo y TPM (servicio LumaCast Actualizaciones) ----
+let repairsView = null, fixSelected = new Set(), fixRestartArmed = false, tpmQueue = [], tpmHelloArmed = false, tpmScanned = false;
+const serviceReady = state => !!(state?.supported && state.service?.installed && !state.service.outdated && state.available);
+const FIX_STATES = { pending: 'En espera', running: 'Reparando', done: 'Listo', skipped: 'Omitido', failed: 'No se pudo' };
+function setupText(state) {
+  return state?.service?.outdated ? 'Hay una versión nueva del servicio de LumaCast con estas reparaciones. Actualízalo; Windows pedirá permiso de administrador una vez.'
+    : state?.service?.installed && !state.available ? 'El servicio de LumaCast está instalado pero no responde. Actívalo de nuevo; Windows pedirá permiso de administrador una vez.'
+    : 'Las reparaciones las hace el servicio de LumaCast, en segundo plano y sin ventanas. Windows pedirá permiso de administrador una sola vez.';
+}
+function renderFix() {
+  const state = repairsView || {}, ready = serviceReady(osuState), repair = state.repair || {}, busy = !!repair.busy;
+  $('fix-setup').hidden = !osuState?.supported || ready;
+  $('fix-setup-text').textContent = setupText(osuState);
+  $('fix-activate').textContent = osuState?.service?.outdated ? 'Actualizar servicio' : 'Activar';
+  const steps = Array.isArray(repair.steps) ? repair.steps : [];
+  const running = steps.find(step => step.state === 'running');
+  const failed = steps.filter(step => step.state === 'failed').length;
+  $('fix-headline').textContent = !osuState?.supported ? 'Solo disponible en Windows' : !ready ? 'Servicio sin activar'
+    : busy ? 'Reparando…' : steps.length ? (failed ? 'Reparación terminada con avisos' : 'Reparación terminada') : 'Elige qué reparar';
+  $('fix-icon').dataset.state = busy ? 'busy' : failed ? 'error' : steps.length ? 'ok' : 'idle';
+  if (busy || steps.length) $('fix-message').textContent = repair.message || '';
+  $('fix-all').disabled = !ready || busy; $('fix-selected').disabled = !ready || busy || !fixSelected.size;
+  $('fix-progress').hidden = !busy;
+  if (busy && steps.length) {
+    const total = Math.round(steps.reduce((sum, step) => sum + (['done', 'skipped', 'failed'].includes(step.state) ? 100 : Number(step.progress) || 0), 0) / steps.length);
+    $('fix-bar-fill').style.setProperty('width', Math.max(2, total) + '%'); $('fix-percent').textContent = total + '%';
+    $('fix-current').textContent = running ? running.title + '…' : '';
+  }
+  $('fix-reboot').hidden = !(repair.reboot && steps.length && !busy);
+  const catalog = Array.isArray(state.catalog) ? state.catalog : [];
+  $('fix-list').replaceChildren(...catalog.map(item => {
+    const step = steps.find(entry => entry.id === item.id);
+    const row = document.createElement('li'); const label = document.createElement('label'); label.className = 'fix-item'; label.dataset.state = step?.state || 'idle'; label.dataset.repair = item.id;
+    const box = document.createElement('input'); box.type = 'checkbox'; box.checked = fixSelected.has(item.id); box.disabled = !ready || busy;
+    box.onchange = () => { if (box.checked) fixSelected.add(item.id); else fixSelected.delete(item.id); renderFix(); };
+    const text = document.createElement('span'); text.className = 'fix-item-text';
+    const title = document.createElement('b'); title.textContent = item.title;
+    const about = document.createElement('small'); about.textContent = item.text;
+    const meta = document.createElement('small'); meta.textContent = 'Tarda ' + item.time + (item.reboot ? ' · Pide reiniciar' : '');
+    text.append(title, about, meta);
+    if (step?.detail) { const detail = document.createElement('small'); detail.className = 'fix-detail'; detail.textContent = step.detail; text.append(detail); }
+    label.append(box, text);
+    if (step && FIX_STATES[step.state]) { const chip = document.createElement('span'); chip.className = 'osu-chip'; chip.textContent = step.state === 'running' && step.progress ? FIX_STATES.running + ' ' + step.progress + '%' : FIX_STATES[step.state]; label.append(chip); }
+    row.append(label); return row;
+  }));
+}
+function renderTpm() {
+  const tpm = repairsView?.tpm || null, ready = serviceReady(osuState), diagnosis = tpm?.diagnosis || null, busy = !!tpm?.busy || tpmQueue.length > 0;
+  $('tpm-setup').hidden = !osuState?.supported || ready;
+  $('tpm-activate').textContent = osuState?.service?.outdated ? 'Actualizar servicio' : 'Activar';
+  $('tpm-headline').textContent = !osuState?.supported ? 'Solo disponible en Windows' : !ready ? 'Servicio sin activar' : busy ? (tpm?.message || 'Revisando el TPM…') : diagnosis ? diagnosis.title : 'Revisando…';
+  $('tpm-name').textContent = diagnosis?.name || 'Módulo de plataforma segura';
+  $('tpm-message').textContent = busy ? '' : diagnosis ? diagnosis.summary : (tpm?.message || '');
+  $('tpm-icon').dataset.state = busy ? 'busy' : !diagnosis ? 'idle' : diagnosis.status === 'ok' ? 'ok' : diagnosis.status === 'warn' ? 'reboot' : 'error';
+  $('tpm-scan').disabled = !ready || busy;
+  $('tpm-fix').hidden = !ready || busy || !diagnosis?.fixes?.length;
+  $('tpm-fix').textContent = diagnosis?.fixes?.length ? 'Arreglar ahora' : 'Arreglar';
+  $('tpm-hello').disabled = !ready || busy;
+  $('tpm-last-check').textContent = osuDate(tpm?.lastCheck);
+  $('tpm-bitlocker').textContent = !diagnosis ? '—' : /^(On|1)$/i.test(diagnosis.bitlocker) ? 'Activo' : diagnosis.bitlocker ? 'Inactivo' : 'Sin datos';
+  const problems = diagnosis?.problems || [];
+  $('tpm-problems').replaceChildren(...problems.map(problem => {
+    const item = document.createElement('li'); item.className = 'tpm-problem'; item.dataset.level = problem.level; item.dataset.problem = problem.id;
+    const title = document.createElement('b'); title.textContent = problem.title;
+    const detail = document.createElement('p'); detail.textContent = problem.detail;
+    item.append(title, detail);
+    if (problem.fix) { const tag = document.createElement('span'); tag.className = 'tpm-tag'; tag.textContent = 'LumaCast lo arregla con «Arreglar ahora»'; item.append(tag); }
+    if (problem.steps?.length) { const list = document.createElement('ol'); for (const step of problem.steps) list.append(Object.assign(document.createElement('li'), { textContent: step })); item.append(list); }
+    if (problem.events?.length) { const list = document.createElement('ol'); for (const event of problem.events) list.append(Object.assign(document.createElement('li'), { textContent: osuDate(event.time) + ' · ' + event.message })); item.append(list); }
+    return item;
+  }));
+}
+function renderRepairs(state) {
+  if (state) repairsView = state;
+  const tpm = repairsView?.tpm;
+  // Arreglos del TPM en cola: al terminar uno, sigue el siguiente; luego una revisión final.
+  if (tpm && !tpm.busy && tpmQueue.length) { const next = tpmQueue.shift(); void api.tpmFix(next).catch(error => { tpmQueue = []; $('tpm-message').textContent = cleanError(error); }); }
+  if (currentPage === 'fixall') renderFix();
+  if (currentPage === 'tpm') renderTpm();
+}
+async function openRepairs(page) {
+  if (busy) return;
+  show(page); status(page === 'tpm' ? 'TPM.' : 'Arregla todo.');
+  $(page === 'tpm' ? 'tpm-back' : 'fix-back').focus();
+  fixRestartArmed = false; $('fix-restart').textContent = 'Reiniciar ahora'; tpmHelloArmed = false; $('tpm-hello').textContent = 'Restablecer PIN';
+  try { osuState = await api.osUpdatesState(); renderRepairs(await api.repairsState()); } catch (error) { $(page === 'tpm' ? 'tpm-message' : 'fix-message').textContent = cleanError(error); }
+  // Al abrir TPM se revisa (una vez por apertura de la app, o si la última revisión es vieja).
+  if (page === 'tpm' && serviceReady(osuState) && !repairsView?.tpm?.busy) {
+    const last = Date.parse(repairsView?.tpm?.lastCheck || '');
+    if (!tpmScanned || !repairsView?.tpm?.report || !(Date.now() - last < 10 * 60 * 1000)) { tpmScanned = true; void api.tpmScan().catch(() => {}); }
+  }
+}
+const repairCommand = async (target, action) => { try { await action(); } catch (error) { $(target).textContent = cleanError(error); } };
+$('home-fixall').onclick = () => { void openRepairs('fixall'); };
+$('home-tpm').onclick = () => { void openRepairs('tpm'); };
+$('fix-back').onclick = () => { if (!busy) void initialize(); };
+$('tpm-back').onclick = () => { if (!busy) void initialize(); };
+$('fix-all').onclick = () => repairCommand('fix-message', () => api.repairsRun((repairsView?.catalog || []).map(item => item.id)));
+$('fix-selected').onclick = () => repairCommand('fix-message', () => api.repairsRun([...fixSelected]));
+for (const [button, text] of [['fix-activate', 'fix-setup-text'], ['tpm-activate', 'tpm-message']]) $(button).onclick = () => repairCommand(text, async () => {
+  $(button).disabled = true; $(text).textContent = 'Activando… acepta el permiso de administrador de Windows.';
+  try { osuState = await api.osUpdatesActivate(); renderRepairs(await api.repairsState()); } finally { $(button).disabled = false; }
+});
+$('fix-restart').onclick = () => repairCommand('fix-message', async () => {
+  if (!fixRestartArmed) { fixRestartArmed = true; $('fix-restart').textContent = 'Confirmar: reiniciar en 30 s'; return; }
+  await api.osUpdatesRestart(); $('fix-restart').disabled = true; $('fix-restart').textContent = 'Reiniciando en 30 s…';
+});
+$('tpm-scan').onclick = () => repairCommand('tpm-message', () => api.tpmScan());
+$('tpm-fix').onclick = () => repairCommand('tpm-message', async () => {
+  const fixes = [...(repairsView?.tpm?.diagnosis?.fixes || [])].sort((a, b) => (a === 'device' ? -1 : b === 'device' ? 1 : 0));
+  if (!fixes.length) return;
+  tpmQueue = fixes.slice(1); renderTpm();
+  await api.tpmFix(fixes[0]);
+});
+$('tpm-hello').onclick = () => repairCommand('tpm-extra-message', async () => {
+  if (!tpmHelloArmed) { tpmHelloArmed = true; $('tpm-hello').textContent = 'Confirmar: borrar los PIN'; $('tpm-extra-message').textContent = 'Todos los usuarios de este equipo tendrán que crear su PIN de nuevo (con su contraseña).'; return; }
+  tpmHelloArmed = false; $('tpm-hello').textContent = 'Restablecer PIN';
+  await api.tpmFix('hello'); $('tpm-extra-message').textContent = 'Listo. Cierra sesión y entra con tu contraseña: Windows pedirá crear un PIN nuevo.';
+});
+$('tpm-office').onclick = () => repairCommand('tpm-extra-message', async () => {
+  $('tpm-office').disabled = true;
+  try { const result = await api.tpmOfficeReset(); $('tpm-extra-message').textContent = result.message; } finally { $('tpm-office').disabled = false; }
+});
+// ---- Controladores (Catálogo de Microsoft Update y NVIDIA) ----
+let drvView = null, drvResults = new Map(), drvArmed = '', drvScanning = false, drvGpu = null, drvRestartArmed = false, drvRequested = false;
+const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
+const drvMb = bytes => (bytes >= 1e9 ? (bytes / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(bytes / 1e6)) + ' MB');
+function drvChip(device) {
+  const result = drvResults.get(device.id);
+  if (device.problem) return ['Con problema', 'bad'];
+  if (!result || result.loading) return result?.loading ? ['Buscando…', 'none'] : null;
+  if (result.error) return ['Sin conexión', 'none'];
+  if (!result.drivers?.length) return [device.ids?.length ? 'Sin versiones en el catálogo' : 'Sin Id específica', 'none'];
+  return result.drivers[0].compare > 0 ? ['Versión más nueva', 'new'] : ['Al día', 'ok'];
+}
+function drvResultList(device, result) {
+  const list = el('ul', 'drv-results');
+  if (result.loading) { list.append(el('p', '', 'Buscando en el Catálogo de Microsoft Update…')); return list; }
+  if (result.error) { list.append(el('p', '', result.error)); return list; }
+  if (!result.drivers.length) { list.append(el('p', '', device.ids?.length ? 'El Catálogo de Microsoft no tiene controladores para «' + (result.searched || device.ids[0]) + '». Windows Update o el fabricante pueden tener uno (mira Actualizaciones S.O).' : 'Este dispositivo no tiene una Id de hardware específica para buscar.')); return list; }
+  list.append(el('p', '', 'Buscado con: ' + result.searched));
+  const busy = !!drvView?.job?.busy;
+  for (const driver of result.drivers) {
+    const row = el('li', 'drv-result');
+    const text = el('span'); text.append(el('b', '', driver.version), el('small', '', ' · ' + driver.date + ' · ' + drvMb(driver.size) + ' · ' + (driver.compare > 0 ? 'más nueva que la instalada' : driver.compare === 0 ? 'la que tienes' : 'más antigua')));
+    const key = device.id + '|' + driver.id;
+    const button = el('button', driver.compare > 0 ? 'primary' : 'secondary', drvArmed === key ? 'Confirmar instalar' : driver.compare === 0 ? 'Reinstalar' : 'Instalar');
+    button.type = 'button'; button.disabled = busy || !serviceReady(osuState);
+    button.onclick = () => repairCommand('drv-message', async () => {
+      if (drvArmed !== key) { drvArmed = key; renderDrivers(); return; }
+      drvArmed = ''; await api.driverInstall({ device: device.id, update: driver.id, title: device.name + ' ' + driver.version, version: driver.version });
+    });
+    row.append(text, button); list.append(row);
+  }
+  return list;
+}
+async function drvSearch(device) {
+  drvResults.set(device.id, { loading: true }); renderDrivers();
+  try { drvResults.set(device.id, await api.driversSearch(device.id)); }
+  catch (error) { drvResults.set(device.id, { error: cleanError(error), drivers: [] }); }
+  renderDrivers();
+}
+function renderDrivers() {
+  if (currentPage !== 'drivers') return;
+  const ready = serviceReady(osuState), job = drvView?.job || {}, devices = drvView?.devices || null;
+  $('drv-setup').hidden = !osuState?.supported || ready;
+  $('drv-activate').textContent = osuState?.service?.outdated ? 'Actualizar servicio' : 'Activar';
+  const problems = (devices || []).filter(device => device.problem).length;
+  const newer = (devices || []).filter(device => drvResults.get(device.id)?.drivers?.[0]?.compare > 0).length;
+  $('drv-headline').textContent = !ready ? 'Servicio sin activar' : job.busy ? (job.title || 'Instalando…') : !devices ? 'Leyendo los dispositivos…'
+    : problems ? problems + (problems === 1 ? ' dispositivo con problema' : ' dispositivos con problemas') : newer ? newer + (newer === 1 ? ' controlador con versión más nueva' : ' controladores con versión más nueva') : devices.length + ' dispositivos';
+  $('drv-icon').dataset.state = job.busy || drvScanning ? 'busy' : problems ? 'error' : devices ? 'ok' : 'idle';
+  if (job.busy || job.finished) $('drv-message').textContent = job.message || '';
+  $('drv-refresh').disabled = !ready || drvScanning; $('drv-scan-all').disabled = !ready || !devices || drvScanning || !!job.busy;
+  const active = !!job.busy;
+  $('drv-progress').hidden = !active && !drvScanning;
+  if (active) { $('drv-bar-fill').style.setProperty('width', Math.max(2, job.phase === 'download' ? job.progress : job.phase === 'done' ? 100 : 60) + '%'); $('drv-percent').textContent = job.phase === 'download' ? job.progress + '%' : ''; $('drv-current').textContent = job.message || ''; }
+  $('drv-reboot').hidden = !(job.reboot && !job.busy);
+  // Tarjeta de video
+  const gpu = (devices || []).find(device => device.class === 'Display' && /nvidia/i.test(device.name)) || (devices || []).find(device => device.class === 'Display');
+  $('drv-gpu').hidden = !gpu;
+  if (gpu) {
+    $('drv-gpu-name').textContent = gpu.name + ' · controlador ' + (gpu.version || '—') + (drvGpu?.installed ? ' (NVIDIA ' + drvGpu.installed + ')' : '');
+    const nvidia = /nvidia/i.test(gpu.name);
+    $('drv-gpu-nvidia').parentElement.hidden = !nvidia;
+    $('drv-gpu-latest').textContent = !nvidia ? '' : drvGpu === null ? 'Buscando la última versión de NVIDIA…' : drvGpu.error ? drvGpu.error : drvGpu.version ? (drvGpu.newer ? 'Disponible: ' : 'Ya tienes la última: ') + drvGpu.name + ' ' + drvGpu.version + ' (' + drvGpu.date + ', ' + drvGpu.size + ')' : 'NVIDIA no tiene un controlador para esta tarjeta.';
+    $('drv-gpu-nvidia').disabled = !ready || !!job.busy || !drvGpu?.version;
+    $('drv-gpu-nvidia').textContent = drvArmed === 'gpu' ? 'Confirmar: descargar e instalar' : drvGpu?.newer ? 'Actualizar a ' + drvGpu.version : 'Reinstalar ' + (drvGpu?.version || '');
+    $('drv-gpu-chip').hidden = !drvGpu?.version; $('drv-gpu-chip').textContent = drvGpu?.newer ? 'Versión nueva' : 'Al día'; $('drv-gpu-chip').dataset.tone = drvGpu?.newer ? 'new' : 'ok';
+    $('drv-gpu-catalog').onclick = () => { void drvSearch(gpu); };
+  }
+  // Lista
+  const filter = $('drv-filter').value.trim().toLowerCase();
+  const shown = (devices || []).filter(device => !filter || [device.name, device.manufacturer, device.group, ...(device.hardwareIds || [])].join(' ').toLowerCase().includes(filter));
+  $('drv-count').textContent = devices ? shown.length + ' de ' + devices.length : '';
+  const items = []; let group = '';
+  for (const device of shown) {
+    if (device.group !== group) { group = device.group; items.push(el('li', 'drv-group', group)); }
+    const item = el('li', 'drv-item'); if (device.problem) item.dataset.problem = String(device.problem);
+    const row = el('div', 'drv-row'), text = el('div', 'osu-item-text');
+    text.append(el('b', '', device.name), el('small', '', [device.version && 'Versión ' + device.version, device.date, device.provider].filter(Boolean).join(' · ') || 'Sin controlador'));
+    row.append(text);
+    const chip = drvChip(device); if (chip) { const tag = el('span', 'osu-chip', chip[0]); tag.dataset.tone = chip[1]; row.append(tag); }
+    const result = drvResults.get(device.id);
+    const button = el('button', 'secondary', result && !result.loading ? 'Buscar de nuevo' : 'Buscar controlador'); button.type = 'button'; button.disabled = !!result?.loading || !device.ids?.length;
+    button.onclick = () => { void drvSearch(device); };
+    row.append(button); item.append(row);
+    if (result) item.append(drvResultList(device, result));
+    items.push(item);
+  }
+  $('drv-list').replaceChildren(...items);
+}
+async function openDrivers() {
+  if (busy) return;
+  show('drivers'); status('Controladores.'); $('drv-back').focus();
+  drvArmed = ''; drvRestartArmed = false; $('drv-restart').textContent = 'Reiniciar ahora';
+  try {
+    osuState = await api.osUpdatesState(); drvView = await api.driversState(); renderDrivers(); void drvCheckGpu();
+    if (serviceReady(osuState) && (!drvView.devices || !drvRequested)) { drvRequested = true; await api.driversList(); }
+  } catch (error) { $('drv-message').textContent = cleanError(error); }
+}
+async function drvCheckGpu() {
+  const gpu = (drvView?.devices || []).find(device => device.class === 'Display' && /nvidia/i.test(device.name));
+  if (!gpu || drvGpu) return;
+  drvGpu = null; renderDrivers();
+  try { drvGpu = (await api.gpuCheck(gpu.id)) || {}; } catch (error) { drvGpu = { error: 'No se pudo consultar a NVIDIA: ' + cleanError(error) }; }
+  renderDrivers();
+}
+$('home-drivers').onclick = () => { void openDrivers(); };
+$('drv-back').onclick = () => { if (!busy) void initialize(); };
+$('drv-filter').oninput = () => renderDrivers();
+$('drv-refresh').onclick = () => repairCommand('drv-message', async () => { drvResults.clear(); drvGpu = null; $('drv-headline').textContent = 'Leyendo los dispositivos…'; await api.driversList(); });
+$('drv-activate').onclick = () => repairCommand('drv-message', async () => { $('drv-activate').disabled = true; try { osuState = await api.osUpdatesActivate(); drvRequested = false; await openDrivers(); } finally { $('drv-activate').disabled = false; } });
+$('drv-scan-all').onclick = () => repairCommand('drv-message', async () => {
+  const devices = (drvView?.devices || []).filter(device => device.ids?.length);
+  drvScanning = true; renderDrivers();
+  try {
+    let index = 0, done = 0;
+    const worker = async () => { while (index < devices.length && currentPage === 'drivers') { const device = devices[index++]; await drvSearch(device); done++; $('drv-current').textContent = 'Buscando ' + done + ' de ' + devices.length + '…'; $('drv-bar-fill').style.setProperty('width', Math.round(done / devices.length * 100) + '%'); } };
+    await Promise.all([worker(), worker()]);
+  } finally { drvScanning = false; renderDrivers(); }
+  const newer = devices.filter(device => drvResults.get(device.id)?.drivers?.[0]?.compare > 0).length;
+  $('drv-message').textContent = newer ? 'Hay ' + newer + (newer === 1 ? ' controlador con versión más nueva.' : ' controladores con versión más nueva.') + ' Elige cuáles instalar.' : 'Todos los controladores del catálogo están al día.';
+});
+$('drv-gpu-nvidia').onclick = () => repairCommand('drv-message', async () => {
+  const gpu = (drvView?.devices || []).find(device => device.class === 'Display' && /nvidia/i.test(device.name));
+  if (!gpu) return;
+  if (drvArmed !== 'gpu') { drvArmed = 'gpu'; $('drv-message').textContent = 'Se descargará el controlador oficial de NVIDIA (' + (drvGpu?.size || '') + ') y se instalará sin ventanas. La pantalla puede parpadear.'; renderDrivers(); return; }
+  drvArmed = ''; await api.gpuInstall(gpu.id);
+});
+$('drv-restart').onclick = () => repairCommand('drv-message', async () => {
+  if (!drvRestartArmed) { drvRestartArmed = true; $('drv-restart').textContent = 'Confirmar: reiniciar en 30 s'; return; }
+  await api.osUpdatesRestart(); $('drv-restart').disabled = true; $('drv-restart').textContent = 'Reiniciando en 30 s…';
+});
+
+// ---- Diagnóstico del PC ----
+let diagView = null, diagMemoryArmed = false;
+const DIAG_LABEL = { ok: 'Bien', warn: 'Revisar', error: 'Problema' };
+const DIAG_ACTIONS = { 'fix': 'Reparar', drivers: 'Controladores', tpm: 'Ver TPM', internet: 'Test de internet', osupdates: 'Actualizar', 'memory-test': 'Programar prueba', 'sound-test': 'Probar sonido', 'diag:full': 'Test completo' };
+function diagAction(action) {
+  if (action.startsWith('fix:')) { const id = action.slice(4); void openRepairs('fixall').then(() => { fixSelected = new Set([id]); renderFix(); }); }
+  else if (action === 'drivers') void openDrivers();
+  else if (action === 'tpm') void openRepairs('tpm');
+  else if (action === 'internet') $('home-internet').click();
+  else if (action === 'osupdates') void openOsUpdates();
+  else if (action === 'memory-test') $('diag-memory').click();
+  else if (action === 'sound-test') $('diag-sound').click();
+  else if (action === 'diag:full') $('diag-full').click();
+}
+function renderDiag() {
+  if (currentPage !== 'diag') return;
+  const ready = serviceReady(osuState), state = diagView || {}, diagnosis = state.diagnosis;
+  $('diag-setup').hidden = !osuState?.supported || ready;
+  $('diag-activate').textContent = osuState?.service?.outdated ? 'Actualizar servicio' : 'Activar';
+  $('diag-quick').disabled = $('diag-full').disabled = !ready || !!state.busy;
+  $('diag-memory').disabled = !ready;
+  $('diag-headline').textContent = !ready ? 'Servicio sin activar' : state.busy ? 'Revisando el PC…' : diagnosis ? diagnosis.title : 'Revisa todo el equipo';
+  if (state.busy) $('diag-message').textContent = state.message || '';
+  else if (diagnosis) $('diag-message').textContent = diagnosis.full ? 'Incluye el test completo de rendimiento y disco.' : 'Para medir el rendimiento y revisar el disco a fondo, usa «Test completo».';
+  $('diag-icon').dataset.state = state.busy ? 'busy' : !diagnosis ? 'idle' : diagnosis.status === 'ok' ? 'ok' : diagnosis.status === 'warn' ? 'reboot' : 'error';
+  $('diag-last').textContent = state.lastRun ? 'Último diagnóstico: ' + osuDate(state.lastRun) : 'Sin diagnóstico todavía';
+  const order = { error: 0, warn: 1, ok: 2 };
+  $('diag-grid').replaceChildren(...(diagnosis?.categories || []).slice().sort((a, b) => order[a.status] - order[b.status]).map(cat => {
+    const card = el('article', 'diag-card'); card.dataset.status = cat.status; card.dataset.category = cat.id;
+    const head = el('div', 'diag-card-head'); const chip = el('span', 'osu-chip', DIAG_LABEL[cat.status]); chip.dataset.tone = cat.status;
+    head.append(el('h3', '', cat.title), chip);
+    const facts = el('dl', 'diag-facts'); for (const [label, value] of cat.facts) facts.append(el('dt', '', label), el('dd', '', value));
+    const findings = el('ul', 'diag-findings');
+    for (const finding of cat.findings) {
+      const item = el('li'); item.dataset.level = finding.level; item.append(el('span', '', finding.text));
+      if (finding.action) { const label = DIAG_ACTIONS[finding.action] || DIAG_ACTIONS[finding.action.split(':')[0]] || 'Abrir'; const button = el('button', 'secondary', label); button.type = 'button'; button.onclick = () => diagAction(finding.action); item.append(button); }
+      findings.append(item);
+    }
+    card.append(head, facts, findings); return card;
+  }));
+}
+async function openDiag() {
+  if (busy) return;
+  show('diag'); status('Diagnóstico del PC.'); $('diag-back').focus();
+  diagMemoryArmed = false; $('diag-memory').textContent = 'Probar la RAM al reiniciar'; $('diag-tool-message').textContent = '';
+  try { osuState = await api.osUpdatesState(); diagView = await api.diagState(); renderDiag(); } catch (error) { $('diag-message').textContent = cleanError(error); }
+}
+// Prueba de parlantes: un tono corto a la izquierda y otro a la derecha.
+function soundTest() {
+  const context = new AudioContext();
+  const beep = (pan, at) => { const osc = context.createOscillator(), gain = context.createGain(), panner = context.createStereoPanner(); osc.frequency.value = pan < 0 ? 523 : 659; panner.pan.value = pan; gain.gain.setValueAtTime(0, context.currentTime + at); gain.gain.linearRampToValueAtTime(0.25, context.currentTime + at + 0.05); gain.gain.linearRampToValueAtTime(0, context.currentTime + at + 0.6); osc.connect(gain).connect(panner).connect(context.destination); osc.start(context.currentTime + at); osc.stop(context.currentTime + at + 0.65); };
+  beep(-1, 0); beep(1, 0.8);
+  $('diag-tool-message').textContent = 'Debiste oír un tono a la izquierda y otro a la derecha. Si no se oyó nada, revisa el volumen o usa «Reparar» en Sonido.';
+  setTimeout(() => context.close(), 2000);
+}
+$('home-diag').onclick = () => { void openDiag(); };
+$('diag-back').onclick = () => { if (!busy) void initialize(); };
+$('diag-quick').onclick = () => repairCommand('diag-message', () => api.diagRun(false));
+$('diag-full').onclick = () => repairCommand('diag-message', () => api.diagRun(true));
+$('diag-sound').onclick = () => soundTest();
+$('diag-internet').onclick = () => $('home-internet').click();
+$('diag-memory').onclick = () => repairCommand('diag-tool-message', async () => {
+  if (!diagMemoryArmed) { diagMemoryArmed = true; $('diag-memory').textContent = 'Confirmar: probar al reiniciar'; $('diag-tool-message').textContent = 'Al próximo reinicio Windows revisará la RAM (10 a 20 minutos) antes de entrar. No reinicia ahora.'; return; }
+  diagMemoryArmed = false; $('diag-memory').textContent = 'Probar la RAM al reiniciar'; await api.diagMemoryTest();
+});
+
+// ---- Asistente de IA (bajo el avatar en Inicio) ----
+let aiView = null, aiHistory = [], aiBusy = false, aiReady = false, aiChatId = crypto.randomUUID(), aiUsageNow = null;
+const aiNumber = value => (value >= 1e6 ? (value / 1e6).toFixed(1).replace('.', ',') + ' M' : value >= 1000 ? (value / 1000).toFixed(1).replace('.', ',') + ' mil' : String(value || 0));
+const AI_PAGES = { onedrive: () => openLab('onedrive'), ai: async message => { widgetCommand('home'); if (/^[0-9a-f-]{36}$/.test(message?.chat || '')) await aiOpenChat(message.chat); setTimeout(() => $('ai-input').focus(), 300); }, internet: () => $('home-internet').click(), osupdates: () => openOsUpdates(), fixall: () => openRepairs('fixall'), tpm: () => openRepairs('tpm'), drivers: () => openDrivers(), diag: () => openDiag(), vpn: () => $('home-vpn').click() };
+// Formato simple de las respuestas (negritas, código y listas) armado con nodos, sin HTML.
+function aiInline(parent, text) {
+  for (const part of String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+    if (/^\*\*[^*]+\*\*$/.test(part)) parent.append(el('strong', '', part.slice(2, -2)));
+    else if (/^`[^`]+`$/.test(part)) parent.append(el('code', '', part.slice(1, -1)));
+    else if (part) parent.append(document.createTextNode(part));
+  }
+}
+function aiRich(text) {
+  const box = el('div', 'ai-text'); let list = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim(), bullet = line.match(/^[-*•]\s+(.*)$/), number = line.match(/^(\d+)[.)]\s+(.*)$/);
+    if (bullet || number) {
+      const tag = bullet ? 'ul' : 'ol';
+      if (!list || list.tagName.toLowerCase() !== tag) { list = el(tag); if (number && number[1] !== '1') list.start = Number(number[1]); box.append(list); }
+      const item = el('li'); aiInline(item, bullet ? bullet[1] : number[2]); list.append(item); continue;
+    }
+    list = null;
+    if (!line) continue;
+    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    const paragraph = el(heading ? 'b' : 'p'); aiInline(paragraph, heading ? heading[1] : line); box.append(paragraph);
+  }
+  return box;
+}
+function aiAdd(role, text, meta) {
+  const item = el('div', 'ai-msg'); item.dataset.role = role;
+  if (role === 'assistant') item.append(aiRich(text)); else item.append(document.createTextNode(text));
+  if (meta) item.append(el('small', '', meta));
+  $('ai-log').hidden = false; $('home').classList.add('ai-active'); $('ai-log').append(item); $('ai-log').scrollTop = $('ai-log').scrollHeight;
+  return item;
+}
+function aiRepairCard(ui) {
+  const card = el('div', 'ai-action');
+  card.append(el('span', '', 'Reparación sugerida: ' + ui.titles.join(', ') + (ui.reason ? '. ' + ui.reason : '')));
+  const row = el('div'), run = el('button', 'primary', 'Reparar ahora'), open = el('button', 'secondary', 'Ver en Arregla todo');
+  run.type = open.type = 'button';
+  run.onclick = async () => {
+    run.disabled = true;
+    try { await api.repairsRun(ui.ids); run.textContent = 'Reparando…'; aiAdd('note', 'Reparación iniciada. Puedes ver el avance en Arregla todo.'); }
+    catch (error) { run.disabled = false; aiAdd('error', cleanError(error)); }
+  };
+  open.onclick = () => { void openRepairs('fixall').then(() => { fixSelected = new Set(ui.ids); renderFix(); }); };
+  row.append(run, open); card.append(row);
+  $('ai-log').append(card); $('ai-log').scrollTop = $('ai-log').scrollHeight;
+}
+// Aro de uso: se llena según el tope diario o semanal (el que vaya más alto) del modelo elegido.
+const aiProviderNow = () => $('ai-model').value.split('|')[0] || aiView?.selected?.provider || 'lumacast';
+const aiReset = (time, weekly) => { const date = new Date(time); return weekly ? 'Se restablece el ' + date.toLocaleDateString('es-CL', { weekday: 'long' }) + ' a las ' + date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Se restablece a las ' + date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+function aiUsageChip(usage) {
+  if (!usage) return;
+  aiUsageNow = usage;
+  const id = aiProviderNow(), budget = usage.budget?.[id];
+  if (!budget) return;
+  const ring = $('ai-usage-open');
+  $('ai-ring-fill').style.setProperty('stroke-dasharray', budget.percent + ' 100');
+  $('ai-ring-text').textContent = budget.percent + '%';
+  ring.dataset.level = budget.percent >= 100 ? 'full' : budget.percent >= 80 ? 'high' : 'ok';
+  ring.setAttribute('aria-label', 'Consumo IA: ' + budget.percent + ' % del tope (' + budget.day.used + ' de ' + budget.day.limit + ' hoy, ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana)');
+  $('ai-pop-provider').textContent = aiView?.providers?.find(provider => provider.id === id)?.name || 'IA';
+  for (const [key, part, weekly] of [['day', budget.day, false], ['week', budget.week, true]]) {
+    $('ai-pop-' + key + '-text').textContent = aiReset(part.resetsAt, weekly) + ' · ' + part.percent + ' %';
+    $('ai-pop-' + key + '-bar').style.setProperty('width', part.percent + '%');
+    $('ai-pop-' + key + '-bar').dataset.level = part.percent >= 100 ? 'full' : part.percent >= 80 ? 'high' : 'ok';
+  }
+}
+const aiPopClose = () => { $('ai-usage-pop').hidden = true; $('ai-usage-open').setAttribute('aria-expanded', 'false'); };
+document.addEventListener('pointerdown', event => { if (!$('ai-usage-pop').hidden && !event.target.closest('#ai-usage-pop, #ai-usage-open')) aiPopClose(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('ai-usage-pop').hidden) aiPopClose(); });
+async function aiInit(refresh = false) {
+  try {
+    aiView = await api.aiState();
+    const connected = aiView.providers.filter(provider => provider.connected);
+    aiUsageChip(aiView.usage);
+    const select = $('ai-model'); select.replaceChildren();
+    if (!connected.length) { select.append(new Option('Sin modelo: conecta una IA', '')); select.disabled = true; $('ai-input').placeholder = 'Conecta Gemini, Groq u OpenRouter (gratis) para hablar con la IA'; aiReady = true; return; }
+    select.disabled = false; $('ai-input').placeholder = 'Pregúntale a la IA: «no tengo sonido», «el PC anda lento»…';
+    let first = null;
+    for (const provider of connected) {
+      const group = document.createElement('optgroup'); group.label = provider.name;
+      try {
+        const models = await api.aiModels(provider.id, refresh);
+        for (const model of models) { const option = new Option(model.name + (model.tools ? '' : ' (solo chat)'), provider.id + '|' + model.id); group.append(option); first = first || option.value; }
+        if (!models.length) group.append(Object.assign(new Option('Sin modelos gratis disponibles', ''), { disabled: true }));
+      } catch (error) { group.append(Object.assign(new Option(cleanError(error), ''), { disabled: true })); }
+      select.append(group);
+    }
+    const saved = aiView.selected ? aiView.selected.provider + '|' + aiView.selected.model : '';
+    const value = [...select.options].some(option => option.value === saved && saved) ? saved : first;
+    if (value) { select.value = value; if (value !== saved) { const [provider, ...rest] = value.split('|'); await api.aiSelect(provider, rest.join('|')); } }
+    aiReady = true;
+  } catch (error) { $('ai-input').placeholder = cleanError(error); }
+}
+$('ai-model').onchange = () => { const [provider, ...rest] = $('ai-model').value.split('|'); aiUsageChip(aiUsageNow); if (provider) void api.aiSelect(provider, rest.join('|')).catch(error => aiAdd('error', cleanError(error))); };
+$('ai-form').onsubmit = async event => {
+  event.preventDefault();
+  const text = $('ai-input').value.trim();
+  if (!text || aiBusy) return;
+  if (!aiView) { try { aiView = await api.aiState(); } catch {} }
+  if (!aiView?.providers?.some(provider => provider.connected)) { void openAiDialog('accounts'); return; }
+  aiHistory.push({ role: 'user', content: text }); $('ai-input').value = '';
+  aiAdd('user', text);
+  aiBusy = true; $('ai-send').disabled = true;
+  const thinking = aiAdd('note', 'Pensando…'); window.LumaMotion?.wake();
+  const model = $('ai-model').selectedOptions[0]?.textContent || '';
+  const started = performance.now();
+  try {
+    const result = await api.aiSend(aiHistory.map(({ role, content }) => ({ role, content })));
+    thinking.remove();
+    const last = result.usage?.recent?.find(item => item.action === 'chat' || item.action === 'chat (tras herramienta)');
+    for (const step of result.steps) if (step.ui?.type === 'repair') aiRepairCard(step.ui);
+    const meta = model + ' · ' + ((performance.now() - started) / 1000).toFixed(1).replace('.', ',') + ' s' + (last ? ' · ' + aiNumber(last.input + last.output) + ' tokens' : '') + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
+    aiHistory.push({ role: 'assistant', content: result.text, meta });
+    aiAdd('assistant', result.text, meta);
+    aiUsageChip(result.usage);
+    void api.aiChatSave({ id: aiChatId, messages: aiHistory }).catch(() => {});
+  } catch (error) { thinking.remove(); aiHistory.pop(); aiAdd('error', cleanError(error)); }
+  finally { aiBusy = false; $('ai-send').disabled = false; $('ai-input').focus(); }
+};
+function aiNewChat() { aiHistory = []; aiChatId = crypto.randomUUID(); $('ai-log').replaceChildren(); $('ai-log').hidden = true; $('home').classList.remove('ai-active'); }
+$('ai-clear').onclick = () => { aiNewChat(); $('ai-input').focus(); };
+async function aiOpenChat(id) {
+  const chat = await api.aiChatGet(id); if (!chat) return;
+  aiNewChat(); aiChatId = chat.id; aiHistory = chat.messages.map(({ role, content, meta }) => ({ role, content, meta }));
+  for (const message of aiHistory) aiAdd(message.role, message.content, message.meta);
+  $('ai-dialog').close(); show('home'); $('ai-input').focus();
+}
+async function renderAiChats() {
+  const chats = await api.aiChats().catch(() => []);
+  const panel = $('ai-chats-panel');
+  const fresh = el('button', 'primary', '+ Nuevo chat'); fresh.type = 'button'; fresh.onclick = () => { aiNewChat(); $('ai-dialog').close(); $('ai-input').focus(); };
+  if (!chats.length) { panel.replaceChildren(fresh, el('p', 'inet-note', 'Aún no hay chats guardados. Cada conversación se guarda sola, cifrada en este equipo.')); return; }
+  panel.replaceChildren(fresh, ...chats.map(chat => {
+    const row = el('div', 'ai-chat-row'); row.dataset.chat = chat.id; if (chat.id === aiChatId) row.dataset.current = 'true';
+    const open = el('button', 'ai-chat-open'); open.type = 'button';
+    open.append(el('b', '', chat.title), el('small', '', new Date(chat.updated).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + chat.count + ' mensajes'));
+    open.onclick = () => void aiOpenChat(chat.id);
+    const remove = el('button', 'icon-button', '✕'); remove.type = 'button'; remove.title = 'Borrar este chat'; remove.setAttribute('aria-label', 'Borrar el chat ' + chat.title);
+    remove.onclick = async () => { await api.aiChatDelete(chat.id); if (chat.id === aiChatId) aiNewChat(); void renderAiChats(); };
+    row.append(open, remove); return row;
+  }));
+}
+function aiTab(tab) {
+  const chats = tab === 'chats';
+  for (const name of ['chats', 'accounts', 'log']) { $('ai-tab-' + name).setAttribute('aria-selected', String(tab === name)); $('ai-' + name + '-panel').hidden = tab !== name; }
+  if (chats) void renderAiChats();
+  if (tab === 'log') void renderAiLog();
+}
+$('ai-tab-chats').onclick = () => aiTab('chats');
+$('ai-tab-accounts').onclick = () => aiTab('accounts');
+$('ai-tab-log').onclick = () => aiTab('log');
+const AI_TOOL_NAMES = { ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida' };
+async function renderAiLog() {
+  const list = await api.aiActionsLog().catch(() => []);
+  const panel = $('ai-log-panel');
+  if (!list.length) { panel.replaceChildren(el('p', 'inet-note', 'La IA todavía no ha revisado ni cambiado nada en este equipo.')); return; }
+  panel.replaceChildren(el('p', 'inet-note', 'Todo lo que la IA revisó o cambió en este equipo, lo más reciente primero.'), ...list.map(item => {
+    const row = el('div', 'ai-log-row'); row.dataset.ok = String(!!item.ok);
+    row.append(el('span', 'ai-log-time', new Date(item.time).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })), el('b', '', AI_TOOL_NAMES[item.tool] || item.tool), el('span', '', item.message === 'Revisión' ? 'Solo lectura' : String(item.message || '')));
+    return row;
+  }));
+}
+// Conectar proveedores
+async function openAiDialog(tab = 'chats') { try { const pull = aiView?.local?.pull; aiView = await api.aiState(); if (pull && !aiView.local.pull) aiView.local.pull = pull; } catch {} renderAiProviders(); aiTab(tab); $('ai-dialog-message').textContent = ''; $('ai-dialog').showModal(); }
+function renderAiProviders() {
+  $('ai-providers').replaceChildren(...(aiView?.providers || []).map(provider => {
+    const box = el('div', 'ai-provider'); box.dataset.provider = provider.id;
+    const local = provider.id === 'local' ? aiView.local : null;
+    const chipText = provider.keyless && !local ? 'Listo para usar' : local ? (local.running ? (local.models.length ? 'Funcionando' : 'Falta el modelo') : local.installed ? 'Cerrada' : 'No instalada') : provider.company ? 'Clave de empresa' : provider.connected ? 'Conectado' : 'Sin conectar';
+    const head = el('div', 'ai-provider-head'); const chip = el('span', 'osu-chip', chipText); chip.dataset.tone = provider.connected && (!local || local.models.length) ? 'ok' : 'none';
+    head.append(el('b', '', provider.name), chip);
+    box.append(head, el('small', '', provider.privacy));
+    const row = el('div', 'ai-provider-row');
+    if (provider.keyless && !local) { box.append(row); return box; }
+    if (local) {
+      if (local.pull) { row.append(el('span', '', local.pull.status + '… ' + local.pull.percent + ' %')); const bar = el('div', 'osu-bar'), fill = el('span'); fill.style.setProperty('width', local.pull.percent + '%'); bar.append(fill); box.append(row, bar); return box; }
+      if (!local.running) {
+        const get = el('button', 'primary', local.installed ? 'Abrir IA local' : 'Descargar IA local (Ollama)'); get.type = 'button';
+        get.onclick = () => aiDialogCommand(async () => { await api.aiLocalOpen(); $('ai-dialog-message').textContent = local.installed ? 'Abre «Ollama» desde el menú Inicio y vuelve a abrir esta ventana.' : 'Se abrió la página oficial de Ollama (gratis, de código abierto): descarga e instala, y vuelve a abrir esta ventana.'; });
+        row.append(get, el('small', '', 'Este equipo tiene ' + local.ramGb + ' GB de RAM' + (local.ramGb < 12 ? ': se usará un modelo pequeño (más rápido, menos preciso).' : '.')));
+      } else {
+        const pull = el('button', local.models.length ? 'secondary' : 'primary', (local.models.length ? 'Descargar modelo recomendado' : 'Descargar modelo') + ' (' + local.recommended.id + ', ' + local.recommended.size + ')'); pull.type = 'button';
+        pull.onclick = () => aiDialogCommand(async () => { void api.aiLocalPull().catch(error => { $('ai-dialog-message').textContent = cleanError(error); }); });
+        row.append(pull);
+        if (local.models.length) row.append(el('small', '', 'Modelos: ' + local.models.map(model => model.id).join(', ')));
+      }
+      box.append(row); return box;
+    }
+    if (provider.connected) {
+      const remove = el('button', 'secondary', 'Quitar'); remove.type = 'button';
+      remove.onclick = () => aiDialogCommand(async () => { aiView = await api.aiRemove(provider.id); renderAiProviders(); await aiInit(); });
+      row.append(remove);
+    } else {
+      const input = el('input'); input.type = 'password'; input.placeholder = 'Pega aquí la clave (' + provider.keyHint + ')'; input.setAttribute('aria-label', 'Clave de ' + provider.name);
+      const open = el('button', provider.oauth ? 'secondary' : 'primary', provider.id === 'gemini' ? 'Conectar con Google' : 'Crear clave en ' + provider.name);
+      const paste = el('button', 'secondary', 'Pegar'), save = el('button', 'primary', 'Guardar');
+      let company = null;
+      if (provider.companyCapable) { company = el('label', 'ai-company'); const check = el('input'); check.type = 'checkbox'; check.checked = true; company.append(check, el('span', '', 'Clave de empresa: para todos los usuarios de este equipo (sin cuenta propia)')); }
+      for (const button of [open, paste, save]) button.type = 'button';
+      open.onclick = () => aiDialogCommand(async () => { await api.aiOpenKeyPage(provider.id); $('ai-dialog-message').textContent = provider.id === 'gemini' ? 'Se abrió Google AI Studio: entra con tu cuenta de Google, presiona «Create API key», cópiala y vuelve aquí.' : 'Se abrió ' + provider.name + ': crea una clave gratis, cópiala y vuelve aquí.'; });
+      paste.onclick = () => aiDialogCommand(async () => { const key = await api.aiClipboardKey(provider.id); if (key) input.value = key; else $('ai-dialog-message').textContent = 'El portapapeles no tiene una clave de ' + provider.name + '.'; });
+      save.onclick = () => aiDialogCommand(async () => { $('ai-dialog-message').textContent = 'Comprobando la clave…'; aiView = await api.aiSetKey(provider.id, input.value, !!company?.querySelector('input').checked); $('ai-dialog-message').textContent = provider.name + ' quedó conectado' + (company?.querySelector('input').checked ? ' para todos los usuarios de este equipo.' : '.'); renderAiProviders(); await aiInit(); });
+      if (provider.oauth) {
+        const login = el('button', 'primary', 'Conectar cuenta de ' + provider.name); login.type = 'button';
+        login.onclick = () => aiDialogCommand(async () => { $('ai-dialog-message').textContent = 'Se abrió OpenRouter en tu navegador: inicia sesión y autoriza a LumaCast.'; aiView = await api.aiOauth(provider.id); $('ai-dialog-message').textContent = 'OpenRouter quedó conectado.'; renderAiProviders(); await aiInit(); });
+        const row2 = el('div', 'ai-provider-row'); row2.append(login); box.append(row2);
+      }
+      row.append(open, input, paste, save);
+      if (company) { box.append(row, company); return box; }
+    }
+    box.append(row); return box;
+  }));
+}
+const aiDialogCommand = async action => { try { await action(); } catch (error) { $('ai-dialog-message').textContent = cleanError(error); } };
+$('ai-connect-open').onclick = () => openAiDialog();
+$('ai-dialog-close').onclick = () => $('ai-dialog').close();
+// Uso de la IA
+const aiTime = time => new Date(time).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function renderAiUsage(usage) {
+  aiUsageChip(usage);
+  $('ai-usage-cards').replaceChildren(...(aiView?.providers || []).map(provider => {
+    const data = usage.providers[provider.id], card = el('div', 'ai-usage-card');
+    card.append(el('b', '', provider.name), el('strong', '', String(data.today.requests)), el('span', '', 'solicitudes hoy · ' + aiNumber(data.today.input) + ' tokens enviados · ' + aiNumber(data.today.output) + ' recibidos'), el('span', '', 'Últimos 7 días: ' + data.week.requests + ' solicitudes · ' + aiNumber(data.week.input + data.week.output) + ' tokens'));
+    const limits = data.limits;
+    if (limits?.requestsLimit) {
+      const used = Math.max(0, limits.requestsLimit - (limits.requestsRemaining ?? limits.requestsLimit));
+      card.append(el('span', '', 'Plan gratis: quedan ' + (limits.requestsRemaining ?? '?') + ' de ' + limits.requestsLimit + ' solicitudes' + (provider.id === 'groq' ? ' del día' : '')));
+      const bar = el('div', 'osu-bar'), fill = el('span'); fill.style.setProperty('width', Math.min(100, Math.round(used / limits.requestsLimit * 100)) + '%'); bar.append(fill); card.append(bar);
+    } else if (provider.connected) card.append(el('span', '', provider.id === 'gemini' ? 'Google no informa el límite en sus respuestas: revísalo en Google AI Studio.' : 'Límite: según el plan gratis del proveedor.'));
+    const budget = usage.budget?.[provider.id];
+    if (budget) card.append(el('span', '', 'Tope de LumaCast: ' + budget.day.used + ' de ' + budget.day.limit + ' hoy · ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana'));
+    if (data.today.errors) card.append(el('span', '', data.today.errors + ' con error hoy'));
+    return card;
+  }));
+  const table = (rows, head) => [...head.map(text => el('span', 'head', text)), ...rows.flat().map(text => el('span', '', text))];
+  $('ai-usage-actions').replaceChildren(...table(Object.entries(usage.actions).map(([action, data]) => [action, data.tool ? data.requests + ' usos' : data.requests + ' solicitudes', aiNumber(data.input) + ' enviados', aiNumber(data.output) + ' recibidos']), ['Acción', 'Solicitudes', 'Tokens enviados', 'Tokens recibidos']));
+  $('ai-usage-recent').replaceChildren(...table(usage.recent.map(item => [aiTime(item.time), (item.action || 'chat') + ' · ' + (item.model || ''), aiNumber((item.input || 0) + (item.output || 0)) + ' tokens', item.ok ? (item.ms ? (item.ms / 1000).toFixed(1).replace('.', ',') + ' s' : '') : 'error ' + (item.status || '')]), ['Hora', 'Acción y modelo', 'Tokens', 'Tiempo']));
+}
+$('ai-usage-open').onclick = async () => {
+  if (!$('ai-usage-pop').hidden) { aiPopClose(); return; }
+  try { aiView = aiView || await api.aiState(); aiUsageChip(await api.aiUsage()); $('ai-usage-pop').hidden = false; $('ai-usage-open').setAttribute('aria-expanded', 'true'); } catch (error) { aiAdd('error', cleanError(error)); }
+};
+$('ai-usage-all').onclick = async () => { aiPopClose(); try { renderAiUsage(await api.aiUsage()); $('ai-usage-dialog').showModal(); } catch (error) { aiAdd('error', cleanError(error)); } };
+$('ai-usage-close').onclick = () => $('ai-usage-dialog').close();
+$('ai-usage-clear').onclick = async () => { renderAiUsage(await api.aiUsageClear()); };
+setTimeout(() => { void aiInit(); }, 1200);
+$('diag-activate').onclick = () => repairCommand('diag-message', async () => { $('diag-activate').disabled = true; try { osuState = await api.osUpdatesActivate(); await openDiag(); } finally { $('diag-activate').disabled = false; } });
+
 

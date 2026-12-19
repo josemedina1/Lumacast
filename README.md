@@ -1,8 +1,145 @@
-# LumaCast 0.23.1
+# LumaCast 0.23.5
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+### Burbuja flotante con mini chat (0.23.5)
+- **Nuevo diseño en la esquina:** la barra sobre la barra de tareas es más compacta, con el avatar a la izquierda. A su lado muestra el clima unos segundos y luego la conexión: icono Wi-Fi o de cable en verde (hasta 80 ms), amarillo (hasta 200 ms) o rojo (más lenta o sin red), con los ms debajo. Se repite en ciclo.
+- **Burbuja de Gemini en el clic izquierdo:** entre las burbujas hay una con el icono de Gemini; al tocarla se abre una mini ventana de chat con la IA (la × la cierra sin cerrar el menú). Muestra la conversación, los avisos de lo que hizo la IA y botones para reparar o abrir el módulo. La ventana del chat se abre al lado de las burbujas, sin taparlas.
+- **Burbujas en anillo y en orden:** al abrir el menú, las burbujas brotan una tras otra empezando por «Inicio» (o «Ir a LumaCast» en el clic derecho) y rodean al avatar en un solo anillo, separadas por igual. Junto a un costado, arriba o en una esquina forman un arco seguido hacia el lado libre, siempre en el mismo orden y nunca en una segunda fila.
+- **Mover no es lanzar:** la burbuja solo sale volando al costado con un golpe brusco del mouse al soltarla (muy rápido, sin frenar). Moverla rápido para acomodarla, frenar o detenerse antes de soltar la deja donde se soltó.
+- **Sacudidas más rápidas:** al sacudir el avatar reclama al segundo (antes, a los 2 s) y queda mareado a los 2 s. Cada mensaje queda 2 s a la vista, aunque se deje de sacudir.
+- **Borde iluminado según el fondo:** con el avatar flotando, si el fondo es claro se le dibuja un borde del color del avatar con un brillo tenue; si es oscuro, un borde blanco muy tenue. No se dibuja en la barra de tareas, fijado arriba, ni pegado o cerca de los costados de la pantalla.
+- **Historial de chats:** el botón del reloj en el mini chat abre los chats anteriores (los mismos de Inicio, cifrados en este equipo). También hay «Nuevo chat» y «Abrir en LumaCast».
+- **Vuelve sola a la esquina:** si nadie hace clic, arrastra o pasa el mouse sobre la burbuja en 10 minutos, vuela sola a la esquina inferior izquierda. Si el equipo no se usa (ni mouse ni teclado) por 30 minutos, LumaCast pasa a la burbuja y queda en la esquina; no lo hace mientras se transmite ni en el equipo receptor.
+- **La IA usa los módulos de LumaCast:** cuando se le pide una acción («reinicia mi OneDrive», «conecta la VPN», «mide mi internet») la hace con la herramienta del módulo que corresponde, sin dar pasos para que lo haga el usuario. Nuevas herramientas: revisar y reiniciar OneDrive, medir la velocidad de internet, conectar y desconectar la VPN.
+- **Módulo OneDrive y autoguardado disponible:** ya no es solo vista previa. Muestra si OneDrive está abierto, la cuenta (trabajo o personal) y la carpeta, y reinicia OneDrive en un clic con el comando oficial de Microsoft (cierra y vuelve a abrir; no borra archivos).
+
+### Actualizaciones S.O (nueva)
+- Nueva herramienta en Inicio y en el menú ☰: busca, descarga e instala las actualizaciones de Windows desde LumaCast, en segundo plano y sin abrir Windows Update ni otras ventanas.
+- Muestra la versión de Windows, las actualizaciones disponibles, el avance de la descarga y de la instalación (barra con porcentaje y estado de cada una) y avisa «Reinicia el equipo para terminar» cuando hace falta. Nunca reinicia sin avisar; «Reiniciar ahora» pide confirmar y da 30 segundos.
+- Actualizaciones opcionales (como en «Opciones avanzadas» de Windows: controladores, versiones preliminares y nuevas versiones de Windows) en una lista aparte, con casillas para instalar solo las elegidas.
+- Una vez al mes, en la segunda semana (el día después de que Microsoft publica sus parches), instala sola las actualizaciones normales. Si el equipo estaba apagado, lo hace en cuanto se encienda; si falla, reintenta cada 6 horas. Si termina con la ventana de LumaCast cerrada (app en segundo plano), avisa con una notificación.
+- Si Windows Update estaba desactivado o en pausa, LumaCast lo vuelve a activar y lo cuenta en pantalla.
+- Funciona con el servicio «LumaCast Actualizaciones» (cuenta del sistema, como el servicio VPN), que el instalador deja listo. Si falta, «Activar» lo instala pidiendo permiso de administrador una sola vez. Usa el componente oficial de Windows Update de Microsoft.
+
+### Asistente de IA (nuevo)
+- **La IA revisa y repara el equipo:** el asistente trabaja como técnico de soporte en tiempo real. Revisa por su cuenta (programas que más consumen, red y Wi-Fi, impresoras y cola, sonido, espacio en disco, errores de Windows de las últimas 48 horas, programas de inicio, diagnóstico y TPM) y aplica solo los arreglos seguros: renovar la IP, reconectar el Wi-Fi, reiniciar servicios de Windows de una lista cerrada (impresión, sonido, hora, Wi-Fi, Bluetooth, Windows Update, búsqueda y red), vaciar la cola de impresión, cerrar un programa colgado (nunca procesos de Windows ni de seguridad; si es un programa en uso, pregunta antes), reiniciar el Explorador y las reparaciones rápidas de «Arregla todo». Los cambios grandes (red completa con reinicio, Windows Update, archivos del sistema) se siguen confirmando con un botón. La IA no ejecuta comandos inventados: solo usa estas acciones fijas, que corren con permisos de administrador en el servicio de LumaCast (versión 1.3.0; Diagnóstico del PC pide actualizarlo una vez). Nunca toca archivos personales, cuentas, antivirus, firewall ni BIOS.
+- **Registro de acciones:** en Configuraciones (la tuerca) → «Registro» se ve todo lo que la IA revisó o cambió en el equipo, con fecha y resultado.
+- **Animación del avatar más fluida:** 30 cuadros por segundo alineados con la pantalla (antes 15 con un temporizador que daba tirones); 15 en equipos de gama baja y en la burbuja flotante. Medido: cerca de 2 % de CPU con el avatar animado, y se sigue pausando sola sin uso.
+- **Chats y Configuraciones:** el chat hace scroll por dentro sin deformar Inicio. Cada conversación se guarda sola (cifrada, solo en este equipo); en «Configuraciones» (la tuerca) se abren o borran los chats y se eligen modelos y cuentas. Las respuestas se muestran con formato (negritas y listas).
+- **Aro de consumo (con %):** al inicio de la barra, a la izquierda del modelo, un aro se llena según el tope diario o semanal (la semana parte el lunes). Al hacer clic muestra los límites con su hora de reinicio; «Ver todo» abre el detalle por proveedor, por acción y las últimas interacciones. Gemini: 250 solicitudes al día y 1.200 a la semana por equipo (cada revisión o arreglo de la IA es parte de una misma consulta); Groq usa su propio límite diario.
+- **Gemini, sin cuenta ni clave:** listo al instalar, como modelo por defecto. LumaCast usa el servidor de Gemini de LumaCast (server/gemini, en Cloudflare), que guarda la única clave como secreto en Cloudflare: nunca está en GitHub ni en los PC. Flash Lite por defecto (más rápido) y Flash; si uno está saturado, el servidor pasa solo al otro. Límite de 12 solicitudes por minuto por equipo; el cupo gratis de Gemini es compartido entre todos.
+- **Bajo el avatar en Inicio:** un cuadro para conversar con la IA en español («no tengo sonido», «el PC anda lento»), con selector de modelo y conversación que se puede reiniciar con «Nueva».
+- **Gemini sin cuenta para los usuarios (clave de empresa):** TI crea una sola clave gratis de Gemini con la cuenta de Google de la empresa y la pega una vez en el equipo marcando «Clave de empresa»; desde ahí todos los usuarios de Windows de ese equipo usan Gemini sin cuenta propia. Se guarda cifrada con DPAPI de equipo en ProgramData\LumaCast. El cupo gratis de Gemini es por clave: lo comparten todos los que la usan.
+- **IA local sin cuenta:** con Ollama (gratis, código abierto) instalado, LumaCast descarga un modelo Qwen3 según la RAM (4b con 12 GB o más; 1.7b si no) y la IA corre en el propio equipo, sin internet ni límites.
+- **Groq y OpenRouter:** con clave propia u OpenRouter con su cuenta. Las claves personales se guardan cifradas solo para ese usuario.
+- **Usa las herramientas de LumaCast:** revisa el diagnóstico del PC (o lo hace), el TPM, abre herramientas y propone reparaciones de Arregla todo con un botón «Reparar ahora»: nunca repara sin tu clic ni ejecuta comandos propios.
+- **Uso de la IA:** solicitudes y tokens de hoy y de 7 días por proveedor, por acción (chat, herramientas, lista de modelos) y las últimas interacciones con su tiempo; con Groq y OpenRouter, cuántas solicitudes gratis quedan según el propio proveedor. Se guardan solo números, nunca lo que escribes.
+- **Privacidad:** en el plan gratis de Gemini, Google puede usar lo que escribas para mejorar sus productos. No escribas contraseñas ni datos de clientes.
+
+### Controladores (nueva)
+- **Todos los dispositivos del equipo** agrupados (tarjeta de video, sonido, red, Bluetooth, cámaras, USB, almacenamiento…), con su versión de controlador, los que tienen problemas primero y un buscador por nombre, fabricante o Id de hardware.
+- **Buscar controlador:** busca en el Catálogo de Microsoft Update con la Id de hardware más específica (fabricante, modelo y equipo), nunca con la genérica, y muestra las versiones comparadas con la instalada («más nueva», «la que tienes», «más antigua»). «Buscar en todos» revisa el equipo completo.
+- **Instalar sin abrir el navegador:** el servicio de LumaCast descarga el paquete oficial, comprueba su huella y la firma de Microsoft, lo descomprime e instala la carpeta completa con subcarpetas (pnputil), con punto de restauración antes. Si algo no cuadra, no instala nada.
+- **Tarjeta de video NVIDIA, dos opciones:** «Actualizar con NVIDIA» instala el último controlador Game Ready oficial, como NVIDIA App (descarga de nvidia.com, firma de NVIDIA verificada, instalación silenciosa); o las versiones del fabricante desde el Catálogo de Microsoft.
+- Sin DriverPack ni otras páginas de terceros: sus paquetes son reempaquetados y a veces de otro modelo de equipo, y varios antivirus los marcan.
+
+### Diagnóstico del PC (nueva)
+- **Diagnóstico rápido (1 minuto):** sistema, procesador y temperatura, RAM, discos (salud, desgaste, espacio y errores del último mes), tarjeta de video, batería (capacidad restante), red (router, internet y DNS), sonido, dispositivos con error, estabilidad (pantallazos azules, apagados inesperados, cierres de programas), seguridad (antivirus, firewall, arranque seguro, TPM) y software.
+- **Test completo (5 a 10 minutos):** además mide el rendimiento con la herramienta de Windows (procesador, memoria, disco y gráficos), revisa el sistema de archivos de C: y los componentes de Windows.
+- **Pruebas:** sonido (tono izquierda y derecha), RAM al reiniciar (prueba de memoria de Windows) y acceso al test de internet.
+- Cada problema trae su solución con un botón: Arregla todo, Controladores, TPM, Actualizaciones S.O o el test de internet. El diagnóstico solo lee; no cambia nada.
+- **Arregla todo** suma la reparación de **Sonido** (reactiva y reinicia los servicios de audio de Windows). El servicio de LumaCast pasa a la versión 1.2.0.
+
+### Arregla todo (nueva)
+- **Repara Windows 10 y 11 desde LumaCast,** al estilo FixWin pero con las herramientas oficiales de Microsoft, en segundo plano y sin ventanas: Red e internet (DNS, Winsock e IP), Impresoras (cola atascada), Windows Update (servicios, caché y catálogo), Archivos de Windows (DISM y SFC), Liberar espacio (temporales y descargas viejas de Windows Update) y Hora de Windows.
+- **«Arreglar todo» o solo las que marques,** con avance, resultado de cada una y aviso de Windows al terminar si LumaCast estaba minimizado.
+- **Seguro:** antes de reparar crea un punto de restauración (si Restaurar sistema está activo). No cambia políticas de TI, no borra documentos y nunca reinicia sin avisar.
+
+### TPM (nueva)
+- **Diagnóstico:** revisa si el TPM está presente, activo y preparado, si espera un reinicio, si está bloqueado por intentos fallidos, el dispositivo en el Administrador de dispositivos, la versión (1.2 o 2.0), la tarea de mantenimiento de Windows, BitLocker y los errores del TPM de las últimas 2 semanas, y explica cada problema en palabras simples.
+- **Soluciones:** «Arreglar ahora» prepara el TPM sin borrarlo, reactiva la tarea de mantenimiento de Windows y reinicia el dispositivo TPM con error. Además: arreglar Office/Teams con el error 80090016 y restablecer los PIN de Windows Hello.
+- **Para que no vuelva:** el servicio revisa el TPM todos los días y lo prepara de nuevo si Windows lo deja sin preparar. Lo que depende de la BIOS o del fabricante (TPM desactivado, firmware) se explica paso a paso, con aviso de tener la clave de BitLocker a mano. LumaCast nunca borra (limpia) el TPM.
+
+### Menú ☰
+- Opciones más compactas y con iconos.
+- Al desplegar «En desarrollo», el menú de herramientas se desplaza hasta la lista; las preferencias quedan fijas abajo (ya no hay una lista con scroll propio).
+- Preferencias: tema y clima lado a lado en la primera fila; «Actualizaciones LumaCast» siempre en la fila final (debajo, la versión instalada o la nueva disponible).
+
+### Clima
+- La búsqueda de comuna, ciudad o país muestra coincidencias mientras escribes (sin botón «Buscar»), con la parte escrita resaltada. Se elige con clic, o con ↑/↓ y Enter.
+
+### Rendimiento (equipos de gama media-baja)
+- LumaCast usaba más de 2 núcleos del procesador sin hacer nada (la lava del avatar se redibujaba con un filtro de desenfoque 60 veces por segundo). Ahora las animaciones decorativas avanzan a 15 cuadros por segundo y se detienen con la ventana oculta o minimizada: en reposo pasa de ~240 % a ~15 % de procesador, y la ventana principal usa ~70 MB menos de memoria.
+- El avatar pequeño de la barra de título queda quieto.
+- Si la barra flotante pasa 3 minutos oculta, sus ventanas se liberan y se crean de nuevo al minimizar. La consulta de ventanas de Windows (PowerShell) se cierra tras 3 minutos sin uso.
+- Sin uso, casi sin consumo: si la ventana no tiene el foco y no hay mouse encima por 12 segundos (por ejemplo, trabajando en Excel o el navegador), las animaciones se quedan quietas y vuelven al pasar el mouse. La ventana oculta, sin transmisión, frena sus temporizadores como una pestaña en segundo plano. Medido: ventana visible sin usar ~1,6 % de procesador; minimizada en la barra ~4 %.
+- Un solo proceso auxiliar para la red y el fondo de la barra (antes dos, ~45 MB menos) y el globo de la barra se crea al primer uso (~100 MB menos). Todos los procesos auxiliares corren con prioridad baja: Excel, Outlook, el navegador o Photoshop van primero.
+- Equipos de gama baja (≤ 4 núcleos o poca memoria): animaciones a 8 cuadros por segundo y JavaScript optimizado para usar menos memoria.
+
+### Inicio con Windows
+- LumaCast inicia siempre con Windows, en segundo plano y con la barra flotante a la vista (sin abrir la ventana). Si alguien lo desactiva en «Aplicaciones de inicio», se vuelve a activar al abrir LumaCast. Los equipos receptores siguen iniciando como receptor.
+
+### Inicio
+- Nuevo orden: a la izquierda «Todo lo que necesitas, a un clic.» con el avatar grande debajo; a la derecha «LumaCast · Herramientas» con las herramientas.
+
+## Cambios de 0.23.2
+
+### Barra flotante: ¡a jugar!
+- **No la sacudas:** si sacudes el avatar mientras lo arrastras, después de 2 segundos reclama con un globo («¡Suéltame!», «¡No me sacudas!»). Después de 3 segundos seguidos de sacudidas, al soltarlo queda mareado: parpadea, se tambalea y le giran estrellas. El círculo no cambia de tamaño mientras reclama (sin parpadeos ni saltos).
+- **Lánzala contra un costado:** si la lanzas con fuerza hacia la izquierda o la derecha, vuela hasta el borde y queda pegada como un chicle, aplastada contra la pared y sin borde. Con un clic se despega y abre el menú.
+
+### Barra flotante: menús
+- **Clic izquierdo:** herramientas: Transmitir pantalla, Internet, Inicio (abre LumaCast en su pantalla de inicio) y VPN. **Clic derecho:** configuración (tema, actualizaciones, clima e «Ir a LumaCast»).
+- **Moverla con el menú abierto:** el menú sigue abierto y se mueve junto al avatar; solo se cierra con otro clic. Un clic sostenido no lo cierra.
+- **Ayuda al pasar el mouse:** dos etiquetas blancas, «Herramientas · Clic izquierdo» y «Más opciones · Clic derecho», sin parpadeos. La latencia y la velocidad ya no van ahí: están en Internet y conexiones.
+- **Burbujas siempre separadas y enteras,** también junto a los bordes de la pantalla.
+- **Borde solo cuando hace falta:** el avatar lleva un brillo sutil únicamente sobre fondos con mucho detalle, donde cuesta encontrarlo.
+
+### En desarrollo
+- **Conexión remota:** nueva herramienta en Inicio para ver y controlar otro equipo, como AnyDesk o RustDesk (todavía no funciona).
+- **Transmitir pantalla:** su configuración (rol, IP del receptor y calidad) queda como parte de Transmitir pantalla: en su tuerca y en la tuerca de Inicio.
+- **Herramientas nuevas en vista previa:** Carpetas de red, Test de internet, Reparador de impresoras, OneDrive y autoguardado, Captura de pantalla, Buscador de archivos en red y Asistente IA. Cada una muestra qué hará y qué falta para activarla; todavía no funcionan.
+
+### Internet y conexiones (nueva)
+- **Test de velocidad como Speedtest:** mide ping, variación, descarga y subida con los servidores de Cloudflare más cercanos, con un medidor en vivo.
+- **Tu conexión:** muestra si estás por Wi-Fi, cable o VPN, tu proveedor de internet y tu comuna.
+- **Calidad según tu plan:** eliges el plan contratado (por ejemplo, hogar o empresa de 100 Mb) y LumaCast califica la conexión como buena, media o mala.
+- **Estabilidad en vivo:** cada 2 segundos mide internet y, con la VPN conectada, también el servidor de la VPN: promedio, variación, pérdida y cortes, con un gráfico.
+- Se abre desde Inicio, el menú ☰ o la nueva burbuja «Internet» de la barra flotante (clic izquierdo).
+
+### Clima
+- **Al instante y sin claves:** la ventana del clima muestra enseguida la temperatura, la sensación térmica, la humedad, el viento y el índice UV de tu comuna. No hay que pegar nada (los datos vienen de Open-Meteo).
+- **Cambiar la ubicación:** escribe tu comuna, ciudad o país y elígela de la lista; queda guardada en este equipo. «Usar mi ubicación» vuelve a la detección automática.
+- La clave de OpenWeather pasa a «Avanzado» y es opcional.
+
+### Menú ☰ y tuerca
+- **Preferencias en el menú ☰:** tema, clima y actualizaciones están al final del menú lateral, en cualquier sección. El punto rojo de actualización disponible aparece en el botón ☰.
+- **En desarrollo:** las herramientas nuevas (también Conexión remota) se agrupan en un desplegable dentro del menú lateral.
+- **La tuerca configura cada módulo:** en Inicio ofrece Transmitir pantalla y VPN; en cada sección abre su propia configuración.
+- **Transmitir pantalla sin botones repetidos:** se quitaron la tuerca y el ? de abajo; se usan los de arriba.
+- **Volver en todas las secciones:** Transmitir pantalla y su configuración también tienen el botón Volver arriba.
+- **«En desarrollo» con su propio desplazamiento:** la lista ya no empuja las Preferencias.
+- **Ventanas pequeñas:** la barra con ☰, ? y la tuerca se mantiene compacta, y los botones Volver y Guardar quedan siempre a la vista.
+
+### Barra flotante
+- **Menú junto a los bordes:** si el avatar está en un costado de la pantalla, ya no se corre al centro; las burbujas se abren hacia el lado libre.
+
+### Actualizaciones
+- **Notas más claras:** esta ventana muestra los cambios ordenados por secciones, con un título por cambio.
+
+### VPN (desde 0.23.0)
+- **Conexión en un clic:** el botón «Conectar VPN» de TSG conecta FortiClient en segundo plano, sin abrir su ventana.
+- **Carga con porcentaje:** el avatar trabaja con una llave mientras conecta o desconecta.
+- **Datos de la conexión:** IP, usuario, duración y bytes recibidos y enviados.
+- **Burbuja VPN:** conecta y desconecta desde la barra flotante, con su propio porcentaje.
+
+### LumaCast
+- **Barra superior nueva:** menú ☰ con las herramientas, buscador (próximamente), ayuda (?) y tuerca de cada sección.
+
+## Cambios de 0.23.1
 
 - Barra flotante: se puede arrastrar también con el menú de burbujas abierto; al empezar a moverla las burbujas se cierran y queda el círculo con el avatar.
 - Arrastre más continuo: cada movimiento va sincronizado con los cuadros de la pantalla (requestAnimationFrame) y el temporizador de respaldo solo actúa si los cuadros se detienen, así la ventana no se mueve dos veces en el mismo cuadro.

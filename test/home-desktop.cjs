@@ -20,7 +20,7 @@ const root = path.resolve(__dirname, '..');
     const lava = await page.evaluate(() => ({
       blobs: document.querySelectorAll('#home .lava-black .blob').length,
       filter: document.querySelector('#home .lava-black').getAttribute('filter'),
-      running: document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.lava-penguin')).length,
+      running: document.getAnimations().filter(a => ['running', 'paused'].includes(a.playState) && a.effect?.target?.closest?.('.lava-penguin')).length,
       eyes: getComputedStyle(document.querySelector('#home .penguin-eyes')).stroke,
       orb: getComputedStyle(document.querySelector('#home .lava-orb')).borderRadius,
       white: getComputedStyle(document.querySelector('#home .lava-orb')).backgroundImage.includes('255, 255, 255')
@@ -34,6 +34,12 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.locator('#home .penguin-eyes .eye-left, #home .penguin-eyes .eye-right').count(), 2, 'Dos ojos');
     assert.equal(lava.filter, 'url(#lava-goo)');
     assert.ok(lava.running >= 12, 'Animaciones en curso: ' + lava.running);
+    // Las animaciones sin fin avanzan a pocos cuadros por segundo (motion.js) para no saturar el equipo.
+    const progress = () => page.evaluate(() => document.querySelector('#home .lava-orb .lv').getAnimations()[0].currentTime);
+    await page.waitForTimeout(1500); const lavaStart = await progress(); await page.waitForTimeout(1000);
+    assert.ok(await progress() - lavaStart > 400, 'La lava sigue moviéndose');
+    assert.ok(await page.evaluate(() => LumaMotion.count >= 12 && LumaMotion.FPS <= 30), 'Animación limitada');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#title-avatar *').length > 0 && document.querySelector('#title-avatar .lv').getAnimations().length), 0, 'Avatar mini quieto');
     assert.equal(lava.orb, '50%');
     const orbBg = theme => page.evaluate(th => { document.documentElement.dataset.theme = th; return getComputedStyle(document.querySelector('#home .lava-orb')).backgroundImage; }, theme);
     const darkBg = await orbBg('dark'), lightBg = await orbBg('light');
@@ -70,7 +76,7 @@ const root = path.resolve(__dirname, '..');
     await page.click('[data-character=robot]');
     assert.deepEqual(await orbData(), { avatar: 'robot', color: 'forest' }, 'Brote verde por defecto');
     assert.equal(await visible('.avatar-robot'), true); assert.equal(await visible('.lava-penguin'), false);
-    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.avatar-robot')).length) >= 5, 'Brote animado');
+    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => ['running', 'paused'].includes(a.playState) && a.effect?.target?.closest?.('.avatar-robot')).length) >= 5, 'Brote animado');
     assert.equal(await page.locator('#home .avatar-robot .sprout .leaf').count(), 2, 'Brote con dos hojas');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.character), 'onyx', 'Flechas entre personajes');
@@ -80,14 +86,14 @@ const root = path.resolve(__dirname, '..');
     assert.ok(await page.locator('#home .avatar-onyx .o-lava .lv').count() >= 6, 'Lava negra dentro');
     assert.equal(await page.locator('#home .avatar-onyx .o-earpiece').count(), 1, 'Auricular');
     assert.equal(await page.locator('#home .avatar-onyx .o-tie').count(), 1, 'Corbata');
-    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.avatar-onyx')).length) >= 6, 'Ónix animado');
+    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => ['running', 'paused'].includes(a.playState) && a.effect?.target?.closest?.('.avatar-onyx')).length) >= 6, 'Ónix animado');
     await page.locator('#home .lava-orb').screenshot({ path: path.join(root, 'artifacts', 'avatar-onix.png') });
     // Nexo: inteligencia artificial para empresas (esfera dorada con órbitas y visor).
     await page.click('[data-character=nexo]');
     assert.deepEqual(await orbData(), { avatar: 'nexo', color: 'sun' }, 'Nexo dorado por defecto');
     assert.equal(await visible('.avatar-nexo'), true); assert.equal(await visible('.avatar-onyx'), false);
     assert.equal(await page.locator('#home .avatar-nexo .n-orbit').count(), 3, 'Tres órbitas');
-    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.target?.closest?.('.avatar-nexo')).length) >= 8, 'Nexo animado');
+    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => ['running', 'paused'].includes(a.playState) && a.effect?.target?.closest?.('.avatar-nexo')).length) >= 8, 'Nexo animado');
     // Los ojos siguen al mouse.
     const orbBox = await page.locator('#home .lava-orb').boundingBox();
     await page.mouse.move(orbBox.x + orbBox.width / 2 + 400, orbBox.y + orbBox.height / 2);
@@ -116,29 +122,26 @@ const root = path.resolve(__dirname, '..');
 
     // Herramientas: Transmitir pantalla primero y destacada.
     const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-connection', 'home-vpn', 'home-theme', 'home-update', 'home-widget']);
+    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-vpn', 'home-lab']);
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
-    // Tema desde el acceso directo.
-    assert.equal(await page.textContent('#home-theme-label'), 'Tema claro');
-    await page.click('#home-theme');
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
-    assert.equal(await page.textContent('#home-theme-label'), 'Tema oscuro');
-    await page.click('#home-theme');
+    // Tema, actualización y barra flotante ya no están en Inicio (Configuración arriba y minimizar).
+    for (const id of ['home-theme', 'home-update', 'home-widget']) assert.equal(await page.$('#' + id), null, id);
 
-    // Actualización: muestra la versión instalada y abre la búsqueda.
-    assert.equal(await page.textContent('#home-update-label'), 'Buscar actualización');
-    assert.match(await page.textContent('#home-update-hint'), /^Versión .+ instalada$/);
-
-    // Conexión abre la configuración remota.
-    await page.click('#home-connection');
+    // Conexión remota: módulo en desarrollo. La configuración de la transmisión, desde la tuerca.
+    await page.click('#home-remote');
+    await page.waitForSelector('#lab:not([hidden])');
+    assert.equal(await page.textContent('#lab-title'), 'Conexión remota');
+    await page.click('#lab-back');
+    await page.waitForSelector('#home:not([hidden])');
+    await page.click('#page-settings'); await page.click('#menu-connection');
     await page.waitForSelector('#settings:not([hidden])');
     await page.click('#settings-cancel');
     await page.waitForSelector('#home:not([hidden])');
 
-    // Barra flotante: minimiza a la barra.
+    // Barra flotante: minimizar lleva a la barra.
     const opened = app.waitForEvent('window');
-    await page.click('#home-widget');
+    await page.click('#window-minimize');
     const widget = await opened;
     await widget.waitForSelector('#bar');
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html')).isVisible()), false);

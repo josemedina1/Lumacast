@@ -58,7 +58,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 :root[data-theme=light] .weather-credit{background:#ffffffe6;color:#1b2a3a}
 :root[data-theme=light] .weather-credit b{color:#0a6fd6}
 .bubble{position:absolute;left:var(--x);bottom:var(--b);width:44px;height:44px;margin-left:-22px;display:block;opacity:0;
-  transform:translate(calc(160px - var(--x)),calc(var(--b) - 6px)) scale(.15) rotate(var(--r,0deg));
+  transform:translate(calc(var(--ox,160px) - var(--x)),calc(var(--b) - 6px)) scale(.15) rotate(var(--r,0deg));
   transition:transform .24s cubic-bezier(.5,0,.75,0),opacity .2s ease;transition-delay:var(--c,0ms)}
 .bloom .bubble{opacity:1;transform:none;transition:transform .56s cubic-bezier(.34,1.56,.64,1),opacity .2s ease;transition-delay:var(--d)}
 /* Etiquetas: aparecen cuando su burbuja ya llegó. */
@@ -103,7 +103,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* Burbujas bajo la barra cuando está cerca del borde superior de la pantalla */
 .flip .bar{top:0;bottom:auto}
 .flip .bubbles{inset:40px 0 0 0}
-.flip .bubble{bottom:auto;top:var(--b);transform:translate(calc(160px - var(--x)),calc(6px - var(--b))) scale(.15)}
+.flip .bubble{bottom:auto;top:var(--b);transform:translate(calc(var(--ox,160px) - var(--x)),calc(6px - var(--b))) scale(.15)}
 .flip.bloom .bubble{transform:none}
 .flip .bubble-label{bottom:auto;top:calc(100% + 5px)}
 /* Burbuja de actualización: etiqueta en dos líneas alineada al borde derecho */
@@ -280,10 +280,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* ---- Modo flotante: fuera de la barra de tareas solo se ve el avatar en su círculo ----
    Cerrado, la ventana es el círculo; al hacer clic se despliegan las burbujas alrededor de él. */
 .stage.floating:not(.open):not(.dragging){display:grid;place-items:center;position:absolute;inset:0;width:auto;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.stage.floating .bar>:not(.logo),.stage.floating .dock-end,.stage.floating .dock-hint{display:none!important}
+.stage.floating .bar>:not(.logo):not(.dizzy-stars),.stage.floating .dock-end,.stage.floating .dock-hint{display:none!important}
 .stage.floating:not(.dragging) .bar{position:relative;inset:auto;display:grid;place-items:center;width:42px;height:42px;padding:0;border-radius:50%;
   background:radial-gradient(circle at 50% 35%,var(--glass-hover),var(--glass));border:1px solid var(--edge);box-shadow:0 3px 8px #00000080,0 0 0 2px #5cc2ff2e;cursor:pointer}
-.stage.floating.open:not(.dragging) .bar{position:absolute;left:calc(50% - 21px);bottom:11px}
+.stage.floating.open:not(.dragging) .bar{position:absolute;left:calc(var(--ox,160px) - 21px);bottom:11px}
 .stage.floating.open.flip:not(.dragging) .bar{top:11px;bottom:auto}
 /* Margen de 12 px bajo el avatar (FLOAT_PAD en floating-widget.js): las burbujas suben lo mismo. */
 .stage.floating .bubbles{inset:0 0 52px 0}.stage.floating.flip .bubbles{inset:52px 0 0 0}
@@ -350,3 +350,101 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #tool-vpn.is-busy .vpn-pct{opacity:1;transform:none}
 #tool-vpn.is-busy .bubble-face svg{opacity:0;transform:scale(.5)}
 .bubble-face svg{transition:opacity .2s,transform .25s}
+/* Anillo de apertura centrado en el avatar aunque esté junto a un costado. */
+.stage.floating .bubbles::before{left:calc(var(--ox,160px) - 21px)}
+
+/* ---- Juego: sacudidas, mareo y chicle pegado a la pared ---- */
+.stage.dragging.shaking .logo{animation:shake-jitter .12s linear infinite}
+@keyframes shake-jitter{0%,100%{translate:0 0}25%{translate:-1.5px 1px}50%{translate:1.5px -1px}75%{translate:-1px -1.5px}}
+.dizzy-stars{display:none;position:absolute;left:50%;top:3px;width:0;height:0;z-index:3;pointer-events:none;scale:1 .45}
+.dizzy-stars i{position:absolute;left:-4px;top:-6px;font-size:10px;font-style:normal;line-height:1;color:#ffd54a;text-shadow:0 0 3px #000a;animation:dz-orbit 1s linear infinite}
+.dizzy-stars i:nth-child(2){animation-delay:-.33s}.dizzy-stars i:nth-child(3){animation-delay:-.66s}
+@keyframes dz-orbit{from{transform:rotate(0) translateX(15px) rotate(0) scale(1,2.2)}to{transform:rotate(360deg) translateX(15px) rotate(-360deg) scale(1,2.2)}}
+.stage.dizzy:not(.dragging) .dizzy-stars{display:block}
+.stage.dizzy:not(.dragging) .logo{animation:dz-wobble .6s ease-in-out 4}
+@keyframes dz-wobble{0%,100%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}}
+.stage.flying .logo{animation:fly-spin .3s linear infinite}
+@keyframes fly-spin{to{rotate:360deg}}
+.stage.floating.stuck:not(.open):not(.dragging) .bar::after{display:none}
+.stage.floating.stuck-right:not(.open):not(.dragging) .bar{transform-origin:100% 50%;border-radius:22px 3px 3px 22px;animation:gum-r .6s cubic-bezier(.2,.9,.3,1.2) forwards,gum-r-idle 3.2s ease-in-out .6s infinite}
+.stage.floating.stuck-left:not(.open):not(.dragging) .bar{transform-origin:0 50%;border-radius:3px 22px 22px 3px;animation:gum-l .6s cubic-bezier(.2,.9,.3,1.2) forwards,gum-l-idle 3.2s ease-in-out .6s infinite}
+@keyframes gum-r{0%{transform:translateX(9px) scale(1.25,.8)}35%{transform:translateX(9px) scale(.62,1.22)}65%{transform:translateX(9px) scale(.98,1.02)}100%{transform:translateX(9px) scale(.9,1.06)}}
+@keyframes gum-l{0%{transform:translateX(-9px) scale(1.25,.8)}35%{transform:translateX(-9px) scale(.62,1.22)}65%{transform:translateX(-9px) scale(.98,1.02)}100%{transform:translateX(-9px) scale(.9,1.06)}}
+@keyframes gum-r-idle{0%,80%,100%{transform:translateX(9px) scale(.9,1.06)}88%{transform:translateX(9px) scale(.95,1.01)}94%{transform:translateX(9px) scale(.87,1.09)}}
+@keyframes gum-l-idle{0%,80%,100%{transform:translateX(-9px) scale(.9,1.06)}88%{transform:translateX(-9px) scale(.95,1.01)}94%{transform:translateX(-9px) scale(.87,1.09)}}
+@media(prefers-reduced-motion:reduce){.stage.dragging.shaking .logo,.stage.dizzy .logo,.stage.flying .logo,.dizzy-stars i{animation:none!important}.stage.floating.stuck-right:not(.open):not(.dragging) .bar{animation:none;transform:translateX(9px) scale(.9,1.06)}.stage.floating.stuck-left:not(.open):not(.dragging) .bar{animation:none;transform:translateX(-9px) scale(.9,1.06)}}
+
+/* Borde y brillo del avatar flotante: solo donde cuesta encontrarlo (fondo con mucho detalle,
+   «mixed»). Sobre fondos parejos, claros u oscuros, el avatar se ve sin borde. Pegado a la pared,
+   nunca lleva borde. */
+.stage.floating .bar,.stage.dragging .bar{border-color:transparent!important;box-shadow:0 2px 6px #00000040!important}
+.stage.floating[data-backdrop=dark] .bar,.stage.floating[data-backdrop=light] .bar,.stage.dragging[data-backdrop=dark] .bar,.stage.dragging[data-backdrop=light] .bar{box-shadow:none!important}
+.stage.floating:not(.docked) .bar .logo,.stage.dragging .bar .logo{box-shadow:0 0 0 1px #3fe0ff2e,inset 0 0 8px #3fe0ff1f!important}
+.stage.floating:not(.vpn-busy):not([data-backdrop=mixed]) .bar::after{display:none}
+.stage.floating[data-backdrop=mixed]:not(.stuck) .bar,.stage.dragging[data-backdrop=mixed] .bar{box-shadow:0 0 0 1px #ffffff1a,0 0 9px #9fdcff2e!important}
+.stage.floating[data-backdrop=mixed]:not(.vpn-busy) .bar::after{opacity:.55}
+.stage.floating.stuck .bar{box-shadow:none!important;border-color:transparent!important}
+.stage.floating.stuck:not(.vpn-busy) .bar::after{display:none}
+/* Clic izquierdo: herramientas; clic derecho: configuración. Solo las burbujas del menú abierto. */
+.stage:not(.docked) .bubble.off-set{display:none}
+.docked #tool-weather{display:none}
+.docked #tool-home{display:none}
+.docked #tool-net{display:none}
+
+/* ---- Barra compacta en la esquina: avatar a la izquierda y, a su lado, el clima unos segundos y
+   luego la conexión (icono Wi-Fi o cable en verde, amarillo o rojo con los ms debajo). ---- */
+.net-stack,.net-label,.net-ms{display:none}
+.stage:not(.docked):not(.floating) .bar{justify-content:flex-start;gap:0;padding:0 8px 0 7px}
+.stage:not(.docked):not(.floating) .bar .logo{order:0}
+.stage:not(.docked):not(.floating) .bar .cell{position:absolute;left:46px;right:6px;top:0;bottom:0;display:flex;align-items:center;gap:8px;flex:none;justify-content:flex-start;transition:opacity .35s ease,transform .45s cubic-bezier(.34,1.56,.64,1)}
+.stage:not(.docked):not(.floating)[data-view=weather] .bar .net,.stage:not(.docked):not(.floating)[data-view=network] .bar .weather{opacity:0;transform:translateY(8px);pointer-events:none}
+.stage:not(.docked):not(.floating) .bar .net .lines{display:none}
+.stage:not(.docked):not(.floating) .bar .net-stack{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:34px;line-height:1}
+.stage:not(.docked):not(.floating) .bar .net-icon{display:block;width:19px;height:19px}
+.stage:not(.docked):not(.floating) .bar .net-ms{display:block;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stage:not(.docked):not(.floating) .bar .net-label{display:flex;flex-direction:column;min-width:0;line-height:1.2;white-space:nowrap}
+.net-label b{font-size:11.5px;font-weight:600}.net-label span{font-size:10px;color:var(--muted)}
+.stage:not(.docked):not(.floating) .bar .weather-icon{width:22px;height:22px}
+.stage:not(.docked):not(.floating) .bar .weather .lines{min-width:0}
+.stage:not(.docked):not(.floating) .bar-dot{left:30px;top:1px}
+.stage:not(.docked) .dizzy-stars{left:22px}
+.stage.floating .dizzy-stars,.stage.dragging .dizzy-stars{left:50%}
+/* Color según la calidad de la conexión (latencia). */
+.net-icon[data-quality=good]{color:#3ddc84}.net-icon[data-quality=fair]{color:#ffc83d}.net-icon[data-quality=bad]{color:#ff5a6a}.net-icon[data-quality=unknown]{color:var(--muted)}
+.net-icon[data-quality] .arc{opacity:.3}
+.net-ms{color:var(--text)}
+.net-icon[data-quality=good]~.net-ms{color:#3ddc84}.net-icon[data-quality=fair]~.net-ms{color:#ffc83d}.net-icon[data-quality=bad]~.net-ms{color:#ff6b7a}
+.stage[data-backdrop=light] .net-icon[data-quality=good],.stage[data-backdrop=light] .net-icon[data-quality=good]~.net-ms{color:#0f8a47}
+.stage[data-backdrop=light] .net-icon[data-quality=fair],.stage[data-backdrop=light] .net-icon[data-quality=fair]~.net-ms{color:#9a6a00}
+.stage[data-backdrop=light] .net-icon[data-quality=bad],.stage[data-backdrop=light] .net-icon[data-quality=bad]~.net-ms{color:#c4283a}
+/* Menú fijado arriba: la conexión en una línea, como antes. */
+.docked .net-stack{display:flex;align-items:center}.docked .net-ms{display:none}
+/* Entrada desde el avatar (que ahora está a la izquierda). */
+.stage:not(.docked):not(.floating).emerge .bar{animation:emerge-left .55s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes emerge-left{0%{opacity:0;transform:translateY(8px) scale(.85);clip-path:circle(15px at 22px 50%)}60%{opacity:1}100%{opacity:1;transform:none;clip-path:circle(150% at 22px 50%)}}
+/* Volviendo sola a la esquina: el avatar vuela en su círculo. */
+.stage.homing .logo{animation:wp-hop .42s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.stage:not(.docked):not(.floating) .bar .cell{transition:opacity .2s}.stage.homing .logo{animation:none}}
+/* ---- Burbuja de Gemini (mini chat con la IA) ---- */
+#tool-gemini .bubble-face{background:#ffffff;border-color:#ffffff;box-shadow:0 6px 18px #4c5cff4d,inset 0 1px 0 #ffffff}
+#tool-gemini .bubble-face svg{width:22px;height:22px}
+#tool-gemini:hover .bubble-face,#tool-gemini:focus-visible .bubble-face{transform:scale(1.1) rotate(12deg);box-shadow:0 10px 22px #4c5cff66,0 0 0 3px #8a7bff4d}
+#tool-gemini.is-on .bubble-face{box-shadow:0 0 0 2.5px #7b6dff,0 8px 20px #4c5cff66}
+#tool-gemini.is-on .bubble-label{opacity:1;translate:0 0;background:#5b5bff;color:#fff}
+.docked #tool-gemini{display:none}
+/* ---- Borde iluminado según el fondo (solo con el avatar flotando lejos de los bordes) ----
+   Fondo claro: borde del color del avatar con un brillo tenue. Fondo oscuro o mixto: blanco muy tenue. */
+.stage.floating:not(.near-edge):not(.stuck):not(.dragging):not(.flying):not(.homing)[data-backdrop=light] .bar{box-shadow:0 0 0 1.5px #22c8ffb3,0 0 8px 2px #1fa8ff59,0 0 16px 3px #1fa8ff26!important;transition:box-shadow .45s ease}
+.stage.floating:not(.near-edge):not(.stuck):not(.dragging):not(.flying):not(.homing)[data-backdrop=dark] .bar,
+.stage.floating:not(.near-edge):not(.stuck):not(.dragging):not(.flying):not(.homing)[data-backdrop=mixed] .bar{box-shadow:0 0 0 1px #ffffff47,0 0 7px 1px #ffffff26,0 0 14px 2px #ffffff12!important;transition:box-shadow .45s ease}
+/* ---- Menú de burbujas en anillo alrededor del avatar (ringLayout en floating-widget.js) ----
+   --ox/--oy: centro del avatar en la ventana; --x/--y: centro de cada burbuja. Brotan del avatar en
+   orden (--d) y vuelven a él en orden inverso (--c). */
+.stage:not(.docked) .bubbles,.stage.floating:not(.docked) .bubbles,.stage.floating.flip:not(.docked) .bubbles{inset:0}
+.stage:not(.docked) .bubble{left:var(--x);top:var(--y);bottom:auto;margin:-22px 0 0 -22px;transform:translate(calc(var(--ox,160px) - var(--x)),calc(var(--oy,160px) - var(--y))) scale(.15)}
+.stage:not(.docked) .bubble-menu{margin:-27px 0 0 -27px}
+.stage:not(.docked).bloom .bubble{transform:none}
+.stage.floating.open:not(.dragging):not(.docked) .bar{left:calc(var(--ox,160px) - 21px);top:calc(var(--oy,160px) - 21px);bottom:auto}
+.stage.floating:not(.docked) .bubbles::before{left:calc(var(--ox,160px) - 21px);top:calc(var(--oy,160px) - 21px);bottom:auto}
+.stage.floating:not(.docked) .weather-credit{left:var(--kx,70px);top:var(--ky,6px);right:auto;bottom:auto;translate:none}
+.stage:not(.docked) .flip .bubble-label,.stage.flip:not(.docked) .bubble-label{bottom:calc(100% + 5px);top:auto}

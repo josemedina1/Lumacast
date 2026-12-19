@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { configureReceiverStartup, startupState } = require('../src/startup');
+const { configureReceiverStartup, configureAppStartup, startupState } = require('../src/startup');
 const { getConfiguration } = require('../src/config');
 
 test('inicio automático sugiere el rol; la configuración guardada decide el rol', () => {
@@ -46,4 +46,20 @@ test('consulta rutas con espacios entre comillas al verificar el inicio en Windo
  assert.equal(configureReceiverStartup(app,{}).configured,true);
  assert.equal(query.path,'"'+executable+'"');
  assert.deepEqual(query.args,['--receiver','--background']);
+});
+
+test('LumaCast se registra siempre para iniciar con Windows, en segundo plano', () => {
+  let registered;
+  const app = {
+    isPackaged: true, commandLine: { hasSwitch: () => false }, getPath: () => 'C:\\Programs\\LumaCast\\LumaCast.exe',
+    setLoginItemSettings: settings => { registered = settings; },
+    getLoginItemSettings: () => ({ launchItems: [{ name: 'LumaCast', path: '"C:\\Programs\\LumaCast\\LumaCast.exe"', args: ['--background'], scope: 'user', enabled: true }] })
+  };
+  assert.deepEqual(configureAppStartup(app, {}), { configured: true, state: 'enabled' });
+  assert.equal(registered.name, 'LumaCast');
+  assert.equal(registered.openAtLogin, true);
+  assert.equal(registered.enabled, true, 'vuelve a activarla si la desactivaron en Aplicaciones de inicio');
+  assert.deepEqual(registered.args, ['--background']);
+  assert.equal(configureAppStartup({ ...app, isPackaged: false }, {}).skipped, true);
+  assert.equal(configureAppStartup({ ...app, setLoginItemSettings: () => { throw new Error('x'); } }, {}).configured, false);
 });

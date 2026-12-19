@@ -7,40 +7,54 @@
   <title>LumaCast</title>
   <script src="theme.js"></script>
   <script src="avatar.js"></script>
+  <script src="motion.js"></script>
   <link rel="stylesheet" href="avatar.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="window-bar">
     <span class="window-title"><span id="title-avatar" class="title-avatar" aria-hidden="true"></span>LumaCast</span>
-    <button id="settings-button" class="settings-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">Configuración <span class="menu-caret" aria-hidden="true">▾</span></button><div class="window-buttons">
+    <div class="window-buttons">
       <button id="window-minimize" type="button" aria-label="Minimizar" title="Minimizar">&#x2212;</button>
       <button id="window-maximize" type="button" aria-label="Maximizar" title="Maximizar">&#x25A1;</button>
       <button id="window-close" type="button" aria-label="Cerrar" title="Cerrar">&#x2715;</button>
     </div>
   </div>
   <div id="settings-menu" class="settings-menu" role="menu" aria-label="Configuración" hidden>
-    <button type="button" role="menuitem" class="menu-item theme-toggle" id="theme-toggle"><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span></button>
-    <div class="menu-separator" role="separator"></div>
-    <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Conexión</span><small>Rol, IP del receptor y calidad</small></button>
-    <button type="button" role="menuitem" class="menu-item" id="menu-weather"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span>Clima</span><small>OpenWeather para la barra flotante</small></button>
-    <button type="button" role="menuitem" class="menu-item" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Buscar actualización</span><small id="menu-update-hint">Desde GitHub</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Transmitir pantalla</span><small>Rol, IP del receptor y calidad</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-vpn"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6Z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg></span><span>VPN</span><small>Servidor y cuenta de la VPN</small></button>
   </div>
-  <header><div class="brand"><button id="nav-toggle" class="icon-button nav-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-drawer" aria-label="Abrir el menú de herramientas" title="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><label class="app-search" title="Buscador (próximamente)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="app-search" type="search" placeholder="Buscar en LumaCast…" aria-label="Buscar en LumaCast (próximamente)" autocomplete="off"></label><div class="head-tools"><button id="page-help" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Ayuda de esta sección" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 3.9"/><path d="M12 17.2h.01"/></svg></button><button id="page-settings" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Configuración de esta sección" title="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
+  <header><div class="brand"><button id="nav-toggle" class="icon-button nav-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-drawer" aria-label="Abrir el menú de herramientas" title="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><label class="app-search" title="Buscador (próximamente)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="app-search" type="search" placeholder="Buscar en LumaCast…" aria-label="Buscar en LumaCast (próximamente)" autocomplete="off"></label><div class="head-tools"><button id="page-help" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Ayuda de esta sección" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 3.9"/><path d="M12 17.2h.01"/></svg></button><button id="page-settings" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" class="icon-button page-settings" type="button" aria-haspopup="dialog" aria-label="Configuración de esta sección" title="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
   <div id="nav-backdrop" class="nav-backdrop" hidden></div>
   <nav id="nav-drawer" class="nav-drawer" aria-label="Herramientas de LumaCast" hidden>
-    <p class="eyebrow">HERRAMIENTAS</p>
-    <button type="button" class="nav-item" data-go="home"><span>Inicio</span><small>Todas las herramientas</small></button>
-    <button type="button" class="nav-item" data-go="choose-send"><span>Transmitir pantalla</span><small>Comparte una pantalla o una ventana</small></button>
-    <button type="button" class="nav-item" data-go="home-connection"><span>Conexión</span><small>Rol, IP del receptor y calidad</small></button>
-    <button type="button" class="nav-item" data-go="home-vpn"><span>VPN</span><small>Conéctate a la red de la empresa</small></button>
-    <button type="button" class="nav-item" data-go="home-theme"><span id="nav-theme-label">Tema</span><small>Cambia la apariencia de LumaCast</small></button>
-    <button type="button" class="nav-item" data-go="home-update"><span>Buscar actualización</span><small>Desde GitHub</small></button>
-    <button type="button" class="nav-item" data-go="home-widget"><span>Barra flotante</span><small>Red, clima y herramientas</small></button>
+    <div id="nav-scroll" class="nav-scroll">
+      <p class="eyebrow">HERRAMIENTAS</p>
+      <button type="button" class="nav-item" data-go="home"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span class="nav-text"><span>Inicio</span><small>Todas las herramientas</small></span></button>
+      <button type="button" class="nav-item" data-go="choose-send"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/><path d="M10 8.5l4 1.8-4 1.8z" fill="currentColor"/></svg><span class="nav-text"><span>Transmitir pantalla</span><small>Comparte una pantalla o ventana</small></span></button>
+      <button type="button" class="nav-item" data-go="home-internet"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 9a13.5 13.5 0 0 1 18.4 0"/><path d="M6 12.4a9 9 0 0 1 12 0"/><path d="M9.2 15.8a4.4 4.4 0 0 1 5.6 0"/><circle cx="12" cy="19" r="1.1" fill="currentColor"/></svg><span class="nav-text"><span>Internet y conexiones</span><small>Velocidad y estabilidad</small></span></button>
+      <button type="button" class="nav-item" data-go="home-osupdates"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v6M14.5 16.5 17 19l2.5-2.5"/></svg><span class="nav-text"><span>Actualizaciones S.O</span><small>Actualizaciones de Windows</small></span></button>
+      <button type="button" class="nav-item" data-go="home-fixall"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3.5-3.5"/><path d="M14.7 6.3 13 4.6a4 4 0 0 0-5.3 5.3L3 14.6 6.4 18l4.7-4.7"/></svg><span class="nav-text"><span>Arregla todo</span><small>Repara Windows</small></span></button>
+      <button type="button" class="nav-item" data-go="home-diag"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg><span class="nav-text"><span>Diagnóstico del PC</span><small>Revisa todo el equipo</small></span></button>
+      <button type="button" class="nav-item" data-go="home-drivers"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3"/><path d="M9.5 12h5"/></svg><span class="nav-text"><span>Controladores</span><small>Drivers y tarjeta de video</small></span></button>
+      <button type="button" class="nav-item" data-go="home-tpm"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span class="nav-text"><span>TPM</span><small>Diagnóstico y solución</small></span></button>
+      <button type="button" class="nav-item" data-go="home-vpn"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg><span class="nav-text"><span>VPN</span><small>Red de la empresa</small></span></button>
+      <button type="button" id="nav-lab-toggle" class="nav-item nav-drop" aria-expanded="false" aria-controls="nav-lab"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.2L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.2V3"/><path d="M7.5 15h9"/></svg><span class="nav-text"><span>En desarrollo <b id="nav-lab-count" class="nav-count"></b></span><small>Herramientas que vienen</small></span><svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div id="nav-lab" class="nav-lab" hidden></div>
+    </div>
+    <div class="nav-settings" role="group" aria-label="Preferencias">
+      <p class="eyebrow nav-group">PREFERENCIAS</p>
+      <div class="nav-pref-row">
+        <button type="button" class="nav-tile theme-toggle" id="theme-toggle"><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span></button>
+        <button type="button" class="nav-tile" id="menu-weather"><span class="nav-tile-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span class="nav-tile-text"><span>Clima</span><small>Tu comuna, ahora</small></span></button>
+      </div>
+      <button type="button" class="menu-item nav-setting" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Actualizaciones LumaCast</span><small id="menu-update-hint">Desde GitHub</small></button>
+    </div>
   </nav>
   <main>
     <section id="home">
       <div class="home-hero">
+        <div class="home-copy"><h1>Todo lo que necesitas, a un clic.</h1>
+        <p class="intro">Elige una herramienta para comenzar.<br>Transmitir pantalla es la primera; vendrán más.</p></div>
         <div class="avatar-wrap">
         <div class="lava-orb" data-avatar-host data-avatar="penguin" data-color="lava">
           <svg class="lava-penguin mascot is-penguin" viewBox="0 0 200 200" aria-hidden="true">
@@ -190,17 +204,39 @@
           <button type="button" id="avatar-done" class="avatar-done">Listo</button>
         </div>
         </div>
-        <div class="home-copy"><p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
-        <h1>Todo lo que necesitas,<br>a un clic.</h1>
-        <p class="intro">Elige una herramienta para comenzar.<br>Transmitir pantalla es la primera; vendrán más.</p></div>
+        <section id="ai-box" class="ai-box" aria-label="Asistente de IA">
+          <div id="ai-log" class="ai-log" role="log" aria-live="polite" hidden></div>
+          <form id="ai-form" class="ai-form" autocomplete="off">
+            <input id="ai-input" type="text" maxlength="2000" placeholder="Pregúntale a la IA: «no tengo sonido», «el PC anda lento»…" aria-label="Mensaje para la IA">
+            <button id="ai-send" class="primary ai-send" type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+          </form>
+          <div class="ai-bar">
+            <button id="ai-usage-open" class="ai-ring" type="button" aria-label="Consumo IA" data-tip="Consumo IA" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ai-ring-track" cx="18" cy="18" r="14"/><circle id="ai-ring-fill" class="ai-ring-fill" cx="18" cy="18" r="14" pathLength="100"/></svg><span id="ai-ring-text">0%</span></button>
+            <select id="ai-model" aria-label="Modelo de IA"><option value="">Sin modelo</option></select>
+            <button id="ai-clear" class="ai-chip" type="button" title="Empezar un chat nuevo">Nuevo chat</button>
+            <button id="ai-connect-open" class="ai-chip ai-settings" type="button" aria-label="Configuraciones" data-tip="Configuraciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          </div>
+          <div id="ai-usage-pop" class="ai-usage-pop" role="dialog" aria-label="Límites de uso de la IA" hidden>
+            <div class="ai-pop-head"><span>Tus límites de uso · <b id="ai-pop-provider">IA</b></span><button id="ai-usage-all" type="button">Ver todo →</button></div>
+            <div class="ai-pop-row"><b>Límite diario</b><span id="ai-pop-day-text"></span><div class="ai-pop-bar"><span id="ai-pop-day-bar"></span></div></div>
+            <div class="ai-pop-row"><b>Semanal</b><span id="ai-pop-week-text"></span><div class="ai-pop-bar"><span id="ai-pop-week-bar"></span></div></div>
+          </div>
+        </section>
       </div>
+      <div class="home-tools">
+      <p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
       <div class="tools" role="group" aria-label="Herramientas de LumaCast">
         <button id="choose-send" class="tool tool-primary" disabled><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg></span><span class="tool-text"><h2>Transmitir pantalla</h2><p>Comparte una pantalla o una ventana con el receptor configurado.</p></span><span class="action">Transmitir ahora →</span></button>
-        <button id="home-connection" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span class="tool-text"><h2>Conexión</h2><p>Rol, IP del receptor y calidad</p></span></button>
+        <button id="home-remote" class="tool tool-soon" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 12z"/><path d="M7 17h4M9 13.5V17"/><rect x="13" y="10" width="8" height="10" rx="1.5"/><path d="M16.2 17.5h1.6"/><path d="M16.5 3.5l2 2-2 2"/><path d="M18.5 5.5h-3"/></svg></span><span class="tool-text"><h2>Conexión remota <span class="lab-count lab-count-soon">Pronto</span></h2><p>Controla otro equipo, como AnyDesk o RustDesk</p></span></button>
+        <button id="home-internet" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.2 15.8a5.5 5.5 0 0 1 7.6 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/></svg></span><span class="tool-text"><h2>Internet y conexiones</h2><p>Test de velocidad y estabilidad de tu red y la VPN</p></span></button>
+        <button id="home-osupdates" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v6M14.5 16.5 17 19l2.5-2.5"/></svg></span><span class="tool-text"><h2>Actualizaciones S.O</h2><p>Mantén Windows al día, sin abrir Windows Update</p></span></button>
+        <button id="home-fixall" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3.5-3.5"/><path d="M14.7 6.3 13 4.6a4 4 0 0 0-5.3 5.3L3 14.6 6.4 18l4.7-4.7"/></svg></span><span class="tool-text"><h2>Arregla todo</h2><p>Repara red, impresoras, Windows Update y más</p></span></button>
+        <button id="home-diag" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></span><span class="tool-text"><h2>Diagnóstico del PC</h2><p>Revisa hardware, red, sonido y software</p></span></button>
+        <button id="home-drivers" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3"/><path d="M9.5 12h5"/></svg></span><span class="tool-text"><h2>Controladores</h2><p>Busca y actualiza drivers oficiales</p></span></button>
+        <button id="home-tpm" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span class="tool-text"><h2>TPM</h2><p>Revisa y arregla errores del TPM</p></span></button>
         <button id="home-vpn" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v5.6c0 4.6-3.1 8.6-7.5 9.8-4.4-1.2-7.5-5.2-7.5-9.8V5.8z"/><rect x="9" y="11" width="6" height="5" rx="1.2"/><path d="M10.3 11V9.6a1.7 1.7 0 0 1 3.4 0V11"/></svg></span><span class="tool-text"><h2>VPN</h2><p>Conéctate a la red de la empresa</p></span></button>
-        <button id="home-theme" class="tool" type="button"><span class="tool-icon theme-icon"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/></svg></span><span class="tool-text"><h2 id="home-theme-label">Tema claro</h2><p>Cambia la apariencia de LumaCast</p></span></button>
-        <button id="home-update" class="tool" type="button"><span class="tool-icon update-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span class="tool-text"><h2 id="home-update-label">Buscar actualización</h2><p id="home-update-hint">Desde GitHub</p></span></button>
-        <button id="home-widget" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="15" width="19" height="5.5" rx="2"/><path d="M6 17.8h.01M9 17.8h6"/><circle cx="7" cy="7.5" r="2.4"/><circle cx="12" cy="5.5" r="2.4"/><circle cx="17" cy="7.5" r="2.4"/></svg></span><span class="tool-text"><h2>Barra flotante</h2><p>Red, clima y herramientas en la barra de tareas</p></span></button>
+        <button id="home-lab" class="tool tool-lab" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.4 15h9.2"/></svg></span><span class="tool-text"><h2>En desarrollo <span id="home-lab-count" class="lab-count">7</span></h2><p>Herramientas nuevas que vienen</p></span></button>
+      </div>
       </div>
     </section>
     <section id="vpn" class="vpn-page" hidden>
@@ -252,8 +288,175 @@
       <div class="form-actions" hidden><button id="vpn-back" class="secondary" type="button">Volver</button></div>
       <p id="vpn-note" class="footnote vpn-soon"></p>
     </section>
+    <section id="osupdates" class="osu-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="osu-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · ACTUALIZACIONES S.O</p><h1>Actualizaciones S.O</h1></div></div>
+      <article id="osu-setup" class="inet-card osu-setup" hidden>
+        <div><h2 class="inet-title">Activa las actualizaciones automáticas</h2><p id="osu-setup-text" class="inet-note">LumaCast necesita su servicio de actualizaciones para buscar e instalar las actualizaciones de Windows en segundo plano. Windows pedirá permiso de administrador una sola vez.</p></div>
+        <button id="osu-activate" class="primary" type="button">Activar</button>
+      </article>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="osu-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></span>
+          <div class="osu-summary-text"><p id="osu-windows" class="osu-windows">Windows</p><h2 id="osu-headline" class="osu-headline">Revisando…</h2><p id="osu-message" class="inet-note" role="status"></p></div>
+          <div class="osu-actions"><button id="osu-search" class="secondary" type="button">Buscar actualizaciones</button><button id="osu-install" class="primary" type="button" hidden>Instalar</button></div>
+        </div>
+        <div id="osu-progress" class="osu-progress" hidden><div class="osu-bar"><span id="osu-bar-fill"></span></div><p><b id="osu-percent">0%</b> <span id="osu-current"></span></p></div>
+        <dl class="osu-facts">
+          <div><dt>Última búsqueda</dt><dd id="osu-last-check">—</dd></div>
+          <div><dt>Última instalación</dt><dd id="osu-last-install">—</dd></div>
+          <div><dt>Próxima automática</dt><dd id="osu-next">—</dd></div>
+        </dl>
+      </article>
+      <article id="osu-reboot" class="inet-card osu-reboot" hidden>
+        <div><h2 class="inet-title">Reinicia el equipo para terminar</h2><p class="inet-note">Las actualizaciones ya están instaladas; Windows las aplica al reiniciar. Guarda tu trabajo antes.</p></div>
+        <button id="osu-restart" class="primary" type="button">Reiniciar ahora</button>
+      </article>
+      <ul id="osu-repaired" class="osu-repaired" hidden></ul>
+      <article class="inet-card osu-group" id="osu-group-normal" hidden>
+        <div class="osu-group-head"><h2 class="inet-title">Actualizaciones</h2><span id="osu-count-normal" class="nav-count"></span></div>
+        <ul id="osu-list-normal" class="osu-list"></ul>
+      </article>
+      <article class="inet-card osu-group" id="osu-group-optional" hidden>
+        <div class="osu-group-head"><h2 class="inet-title">Actualizaciones opcionales</h2><span id="osu-count-optional" class="nav-count"></span><button id="osu-install-optional" class="secondary" type="button" disabled>Instalar seleccionadas</button></div>
+        <p class="inet-note">Como en «Opciones avanzadas» de Windows: controladores, versiones preliminares y nuevas versiones de Windows. No se instalan solas; elige las que quieras.</p>
+        <ul id="osu-list-optional" class="osu-list"></ul>
+      </article>
+      <p class="inet-note osu-foot">Una vez al mes, en la segunda semana (justo después de que Microsoft publica sus parches), LumaCast instala sola las actualizaciones normales, sin abrir Windows Update. Si el equipo estaba apagado, lo hace en cuanto se encienda. Nunca reinicia sin avisar.</p>
+    </section>
+    <section id="fixall" class="osu-page fix-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="fix-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · ARREGLA TODO</p><h1>Arregla todo</h1></div></div>
+      <article id="fix-setup" class="inet-card osu-setup" hidden>
+        <div><h2 class="inet-title">Activa el servicio de LumaCast</h2><p id="fix-setup-text" class="inet-note">Las reparaciones las hace el servicio de LumaCast, en segundo plano y sin ventanas. Windows pedirá permiso de administrador una sola vez.</p></div>
+        <button id="fix-activate" class="primary" type="button">Activar</button>
+      </article>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="fix-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3.5-3.5"/><path d="M14.7 6.3 13 4.6a4 4 0 0 0-5.3 5.3L3 14.6 6.4 18l4.7-4.7"/></svg></span>
+          <div class="osu-summary-text"><p class="osu-windows">Windows 10 y 11</p><h2 id="fix-headline" class="osu-headline">Elige qué reparar</h2><p id="fix-message" class="inet-note" role="status">«Arreglar todo» ejecuta todas las reparaciones en orden. Puedes seguir trabajando mientras tanto.</p></div>
+          <div class="osu-actions"><button id="fix-selected" class="secondary" type="button" disabled>Reparar seleccionadas</button><button id="fix-all" class="primary" type="button">Arreglar todo</button></div>
+        </div>
+        <div id="fix-progress" class="osu-progress" hidden><div class="osu-bar"><span id="fix-bar-fill"></span></div><p><b id="fix-percent">0%</b> <span id="fix-current"></span></p></div>
+      </article>
+      <article id="fix-reboot" class="inet-card osu-reboot" hidden>
+        <div><h2 class="inet-title">Reinicia el equipo para terminar</h2><p class="inet-note">Algunas reparaciones (por ejemplo la de red) terminan de aplicarse al reiniciar.</p></div>
+        <button id="fix-restart" class="primary" type="button">Reiniciar ahora</button>
+      </article>
+      <ul id="fix-list" class="fix-list" aria-label="Reparaciones"></ul>
+      <p class="inet-note osu-foot">Antes de reparar, LumaCast crea un punto de restauración (si Restaurar sistema está activo). Solo usa herramientas oficiales de Windows; no cambia políticas de TI, no borra tus documentos y nunca reinicia sin avisar.</p>
+    </section>
+    <section id="drivers" class="osu-page drv-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="drv-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · CONTROLADORES</p><h1>Controladores</h1></div></div>
+      <article id="drv-setup" class="inet-card osu-setup" hidden><div><h2 class="inet-title">Activa el servicio de LumaCast</h2><p class="inet-note">Para leer e instalar controladores, LumaCast usa su servicio con permisos del sistema. Windows pedirá permiso de administrador una sola vez.</p></div><button id="drv-activate" class="primary" type="button">Activar</button></article>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="drv-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3"/><path d="M9.5 12h5"/></svg></span>
+          <div class="osu-summary-text"><p class="osu-windows">Solo fuentes oficiales: Catálogo de Microsoft Update y NVIDIA</p><h2 id="drv-headline" class="osu-headline">Leyendo los dispositivos…</h2><p id="drv-message" class="inet-note" role="status"></p></div>
+          <div class="osu-actions"><button id="drv-refresh" class="secondary" type="button">Actualizar lista</button><button id="drv-scan-all" class="primary" type="button" disabled>Buscar en todos</button></div>
+        </div>
+        <div id="drv-progress" class="osu-progress" hidden><div class="osu-bar"><span id="drv-bar-fill"></span></div><p><b id="drv-percent"></b> <span id="drv-current"></span></p></div>
+      </article>
+      <article id="drv-reboot" class="inet-card osu-reboot" hidden>
+        <div><h2 class="inet-title">Reinicia el equipo para terminar</h2><p class="inet-note">El controlador nuevo se termina de aplicar al reiniciar.</p></div>
+        <button id="drv-restart" class="primary" type="button">Reiniciar ahora</button>
+      </article>
+      <article id="drv-gpu" class="inet-card drv-gpu" hidden>
+        <div class="drv-gpu-head"><div><h2 class="inet-title">Tarjeta de video</h2><p id="drv-gpu-name" class="inet-note"></p></div><span id="drv-gpu-chip" class="osu-chip" hidden></span></div>
+        <div class="drv-gpu-options">
+          <div><b>Como NVIDIA App</b><small id="drv-gpu-latest">Buscando la última versión de NVIDIA…</small><button id="drv-gpu-nvidia" class="primary" type="button" disabled>Actualizar con NVIDIA</button></div>
+          <div><b>Desde el Catálogo de Microsoft</b><small>Versiones probadas por el fabricante del equipo (suelen ser más antiguas).</small><button id="drv-gpu-catalog" class="secondary" type="button">Ver versiones</button></div>
+        </div>
+      </article>
+      <div class="drv-filter"><input id="drv-filter" type="search" placeholder="Buscar dispositivo, fabricante o Id de hardware…" aria-label="Buscar dispositivo"><span id="drv-count" class="nav-count"></span></div>
+      <ul id="drv-list" class="drv-list" aria-label="Dispositivos"></ul>
+      <p class="inet-note osu-foot">LumaCast busca con la Id de hardware más específica (fabricante, modelo y equipo), nunca con la genérica, para no instalar controladores de otro equipo. Antes de instalar crea un punto de restauración, comprueba la huella del archivo y la firma digital de Microsoft o NVIDIA; si algo no cuadra, no instala nada.</p>
+    </section>
+    <section id="diag" class="osu-page diag-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="diag-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · DIAGNÓSTICO DEL PC</p><h1>Diagnóstico del PC</h1></div></div>
+      <article id="diag-setup" class="inet-card osu-setup" hidden><div><h2 class="inet-title">Activa el servicio de LumaCast</h2><p class="inet-note">El diagnóstico lo hace el servicio de LumaCast para poder leer discos, eventos y seguridad. Windows pedirá permiso de administrador una sola vez.</p></div><button id="diag-activate" class="primary" type="button">Activar</button></article>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="diag-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></span>
+          <div class="osu-summary-text"><p id="diag-last" class="osu-windows">Sin diagnóstico todavía</p><h2 id="diag-headline" class="osu-headline">Revisa todo el equipo</h2><p id="diag-message" class="inet-note" role="status">Rápido (1 minuto): hardware, disco, red, sonido, dispositivos, estabilidad, seguridad y software. Completo (5 a 10 minutos): además mide el rendimiento y revisa el disco y los componentes de Windows.</p></div>
+          <div class="osu-actions"><button id="diag-quick" class="primary" type="button">Diagnóstico rápido</button><button id="diag-full" class="secondary" type="button">Test completo</button></div>
+        </div>
+      </article>
+      <div class="diag-tools"><button id="diag-sound" class="secondary" type="button">Probar sonido</button><button id="diag-memory" class="secondary" type="button">Probar la RAM al reiniciar</button><button id="diag-internet" class="secondary" type="button">Test de internet</button><span id="diag-tool-message" class="inet-note" role="status"></span></div>
+      <div id="diag-grid" class="diag-grid"></div>
+    </section>
+    <section id="tpm" class="osu-page tpm-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="tpm-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · TPM</p><h1>TPM</h1></div></div>
+      <article id="tpm-setup" class="inet-card osu-setup" hidden>
+        <div><h2 class="inet-title">Activa el servicio de LumaCast</h2><p class="inet-note">Para leer y reparar el TPM, LumaCast usa su servicio con permisos del sistema. Windows pedirá permiso de administrador una sola vez.</p></div>
+        <button id="tpm-activate" class="primary" type="button">Activar</button>
+      </article>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="tpm-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span>
+          <div class="osu-summary-text"><p id="tpm-name" class="osu-windows">Módulo de plataforma segura</p><h2 id="tpm-headline" class="osu-headline">Revisando…</h2><p id="tpm-message" class="inet-note" role="status"></p></div>
+          <div class="osu-actions"><button id="tpm-scan" class="secondary" type="button">Revisar de nuevo</button><button id="tpm-fix" class="primary" type="button" hidden>Arreglar</button></div>
+        </div>
+        <dl class="osu-facts">
+          <div><dt>Última revisión</dt><dd id="tpm-last-check">—</dd></div>
+          <div><dt>BitLocker</dt><dd id="tpm-bitlocker">—</dd></div>
+          <div><dt>Revisión automática</dt><dd>Todos los días</dd></div>
+        </dl>
+      </article>
+      <ul id="tpm-problems" class="tpm-problems" aria-label="Problemas encontrados"></ul>
+      <article class="inet-card tpm-extra">
+        <h2 class="inet-title">¿Otro error del TPM?</h2>
+        <div class="tpm-extra-row"><div><b>Outlook, Teams u Office: «El módulo de plataforma segura no funciona» (80090016)</b><small>Restablece el inicio de sesión de Office en tu cuenta. Cierra Outlook, Teams y Office antes; después inicia sesión de nuevo.</small></div><button id="tpm-office" class="secondary" type="button">Arreglar Office</button></div>
+        <div class="tpm-extra-row"><div><b>Windows Hello: «Algo salió mal y tu PIN no está disponible»</b><small>Borra los PIN de Windows Hello de este equipo para crearlos de nuevo. Tus archivos y tu cuenta no cambian; al iniciar sesión usa tu contraseña y Windows pedirá crear un PIN nuevo.</small></div><button id="tpm-hello" class="secondary" type="button">Restablecer PIN</button></div>
+        <p id="tpm-extra-message" class="inet-note" role="status"></p>
+      </article>
+      <p class="inet-note osu-foot">LumaCast nunca borra (limpia) el TPM: eso puede bloquear BitLocker y las cuentas. Revisa el TPM todos los días y, si Windows lo deja sin preparar, lo prepara de nuevo solo. Lo que depende de la BIOS o del fabricante se explica paso a paso.</p>
+    </section>
+    <section id="internet" class="internet-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="internet-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · INTERNET Y CONEXIONES</p><h1>Internet y conexiones</h1></div></div>
+      <div class="inet-grid">
+        <article class="inet-card inet-test" aria-labelledby="inet-test-title">
+          <h2 id="inet-test-title" class="inet-title">Test de velocidad</h2>
+          <div class="inet-gauge" id="inet-gauge" data-phase="idle">
+            <svg viewBox="0 0 200 200" aria-hidden="true"><path class="inet-gauge-track" d="M40 160A85 85 0 1 1 160 160"/><path id="inet-gauge-fill" class="inet-gauge-fill" d="M40 160A85 85 0 1 1 160 160" pathLength="100"/></svg>
+            <div class="inet-gauge-text"><span id="inet-gauge-phase" class="inet-gauge-phase">Listo para medir</span><b id="inet-gauge-value">—</b><span id="inet-gauge-unit" class="inet-gauge-unit">Mbps</span></div>
+            <button id="inet-start" class="inet-go" type="button">Iniciar</button>
+          </div>
+          <dl class="inet-results">
+            <div data-key="ping"><dt>Ping</dt><dd><b id="inet-ping">—</b> ms</dd><small id="inet-jitter">Variación —</small></div>
+            <div data-key="download"><dt>↓ Descarga</dt><dd><b id="inet-down">—</b> Mbps</dd><small id="inet-down-mb">— MB/s</small></div>
+            <div data-key="upload"><dt>↑ Subida</dt><dd><b id="inet-up">—</b> Mbps</dd><small id="inet-up-mb">— MB/s</small></div>
+          </dl>
+          <p id="inet-quality" class="inet-quality" data-level="" hidden><b id="inet-quality-label"></b><span id="inet-quality-reason"></span></p>
+          <p id="inet-test-state" class="inet-note" role="status"></p>
+        </article>
+        <article class="inet-card inet-info" aria-labelledby="inet-info-title">
+          <h2 id="inet-info-title" class="inet-title">Tu conexión</h2>
+          <dl class="inet-facts">
+            <div><dt>Conexión</dt><dd id="inet-conn">Detectando…</dd></div>
+            <div><dt>Proveedor</dt><dd id="inet-isp">Detectando…</dd></div>
+            <div><dt>Ubicación</dt><dd id="inet-place">Detectando…</dd></div>
+            <div><dt>Servidor de prueba</dt><dd id="inet-server">Cloudflare (el más cercano)</dd></div>
+          </dl>
+          <div class="inet-plan">
+            <label class="field">Plan contratado<select id="inet-plan-mbps"><option value="0">No lo sé</option><option value="10">10 Mb</option><option value="30">30 Mb</option><option value="50">50 Mb</option><option value="100">100 Mb</option><option value="200">200 Mb</option><option value="300">300 Mb</option><option value="500">500 Mb</option><option value="600">600 Mb</option><option value="800">800 Mb</option><option value="940">940 Mb / 1 Gb</option></select></label>
+            <label class="field">Tipo de plan<select id="inet-plan-kind"><option value="hogar">Hogar</option><option value="empresa">Empresa</option></select></label>
+          </div>
+          <p class="inet-note">Con el plan, la calidad se compara con lo contratado: buena desde el 70%, media desde el 40% y mala bajo eso.</p>
+        </article>
+        <article class="inet-card inet-monitor" aria-labelledby="inet-monitor-title">
+          <div class="inet-monitor-head"><h2 id="inet-monitor-title" class="inet-title">Estabilidad en vivo</h2><span class="inet-live" aria-hidden="true">EN VIVO</span></div>
+          <div id="inet-series" class="inet-series"></div>
+          <p class="inet-note">Mide cada 2 segundos mientras esta sección está abierta. Con la VPN conectada, también mide el servidor de la VPN: así se ve si las bajadas vienen del internet de tu casa o de la VPN.</p>
+        </article>
+      </div>
+    </section>
+    <section id="lab" class="lab-page" data-view="list" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="lab-back" class="page-back" type="button" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button><span id="lab-trail">HERRAMIENTAS · EN DESARROLLO</span></p><h1 id="lab-title">En desarrollo</h1></div></div>
+      <p id="lab-lead" class="lab-lead">Herramientas que vienen a LumaCast. Puedes ver qué harán; todavía no funcionan.</p>
+      <div id="lab-list" class="lab-list"></div>
+      <div id="lab-detail" class="lab-detail" hidden></div>
+    </section>
     <section id="settings" hidden>
-      <div class="page-head"><p class="eyebrow">CONFIGURACIÓN · CONEXIÓN REMOTA</p><h1 id="settings-title" hidden>Comencemos.</h1></div>
+      <div class="page-head"><p class="eyebrow page-trail"><button id="settings-back" class="page-back" type="button" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>TRANSMITIR PANTALLA · CONFIGURACIÓN</p><h1 id="settings-title" hidden>Comencemos.</h1></div>
       <p id="startup-notice" class="footnote" role="status" hidden></p>
       <div id="settings-home" class="settings-home">
       <form id="settings-form">
@@ -274,11 +477,7 @@
     </section>
     <section id="picker" hidden>
       <div class="page-head picker-head">
-        <div><p class="eyebrow">COMPARTE SOLO LO QUE ELIJAS</p><h1 id="picker-title">¿Qué vamos a transmitir?</h1></div>
-        <div class="head-actions">
-          <button id="picker-help" class="icon-button" type="button" aria-haspopup="dialog" aria-controls="help-dialog" aria-label="Ayuda: qué se comparte y cómo" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.85.8c0 1.7-2.45 2.2-2.45 3.9"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button>
-          <button id="picker-connection" class="icon-button" type="button" aria-haspopup="dialog" aria-controls="connection-dialog" aria-label="Configuración de la conexión" title="Configuración de la conexión"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03Z"/></svg></button>
-        </div>
+        <div><p class="eyebrow page-trail"><button id="picker-back" class="page-back" type="button" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>COMPARTE SOLO LO QUE ELIJAS</p><h1 id="picker-title">¿Qué vamos a transmitir?</h1></div>
       </div>
       <div class="picker-step">
         <div class="source-row">
@@ -306,7 +505,7 @@
         </div>
       </dialog>
       <dialog id="connection-dialog" class="connection-dialog" aria-labelledby="connection-dialog-title">
-        <div class="dialog-head"><div><p class="eyebrow">CONEXIÓN REMOTA</p><h2 id="connection-dialog-title">Configuración de la conexión</h2></div><button id="connection-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+        <div class="dialog-head"><div><p class="eyebrow">TRANSMITIR PANTALLA</p><h2 id="connection-dialog-title">Configuración de la transmisión</h2></div><button id="connection-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
         <div id="connection-dialog-body"></div>
       </dialog>
     </section>
@@ -362,20 +561,39 @@
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
   <dialog id="weather-dialog" class="connection-dialog weather-dialog" aria-labelledby="weather-dialog-title">
-    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima de OpenWeather</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima ahora</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div class="weather-body">
-      <p id="weather-state" class="weather-state" role="status">Cargando…</p>
-      <form id="weather-form" class="weather-form" autocomplete="off">
-        <label class="field">Clave API de OpenWeather<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="64" placeholder="Pega aquí tu clave"></label>
-        <p id="weather-plan" class="footnote field-help"></p>
-        <div class="form-actions"><button id="weather-clear" class="secondary" type="button">Quitar clave</button><button id="weather-save" class="primary" type="submit">Guardar clave</button></div>
-      </form>
-      <ul class="weather-notes">
-        <li>La clave está en <b>home.openweathermap.org</b> → API keys. Se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet. Una clave nueva puede tardar hasta 2 horas en activarse.</li>
-        <li>El plan gratuito permite 60 consultas por minuto y 1.000.000 al mes por clave. Cada equipo consulta el clima de su ubicación exacta como máximo cada 10 minutos, y solo mientras la barra flotante está visible: con 50 equipos son unas 216.000 consultas al mes.</li>
-        <li>Sin clave, o si OpenWeather no responde, el clima viene de Open-Meteo.</li>
-      </ul>
-      <button id="weather-credit" class="provider-credit" type="button" title="Abrir openweathermap.org">Weather data provided by <b>OpenWeather</b></button>
+      <section id="weather-now" class="weather-now" aria-live="polite">
+        <span id="weather-now-icon" class="weather-now-icon" aria-hidden="true"></span>
+        <div class="weather-now-main">
+          <p id="weather-now-place" class="weather-now-place">Buscando tu ubicación…</p>
+          <p class="weather-now-temp"><span id="weather-now-temp">--</span><span id="weather-now-text" class="weather-now-text"></span></p>
+        </div>
+        <dl id="weather-now-details" class="weather-now-details"></dl>
+        <p id="weather-now-meta" class="weather-now-meta"></p>
+      </section>
+      <section class="weather-place">
+        <div class="weather-place-head"><p class="weather-place-label">Ubicación: <b id="weather-place-mode">automática</b></p><button id="weather-place-auto" class="secondary" type="button" hidden>Usar mi ubicación</button></div>
+        <form id="weather-search-form" class="weather-search" autocomplete="off" role="search">
+          <svg class="weather-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input id="weather-search" type="search" spellcheck="false" maxlength="80" placeholder="Escribe una comuna, ciudad o país" aria-label="Cambiar comuna, ciudad o país" role="combobox" aria-autocomplete="list" aria-controls="weather-results" aria-expanded="false">
+        </form>
+        <ul id="weather-results" class="weather-results" role="listbox" aria-label="Lugares encontrados" hidden></ul>
+      </section>
+      <details class="weather-advanced">
+        <summary>Avanzado: clave de OpenWeather (opcional)</summary>
+        <p id="weather-state" class="weather-state" role="status"></p>
+        <form id="weather-form" class="weather-form" autocomplete="off">
+          <label class="field">Clave API de OpenWeather<input id="weather-key" type="password" spellcheck="false" autocomplete="off" maxlength="64" placeholder="Pega aquí tu clave"></label>
+          <p id="weather-plan" class="footnote field-help"></p>
+          <div class="form-actions"><button id="weather-clear" class="secondary" type="button">Quitar clave</button><button id="weather-save" class="primary" type="submit">Guardar clave</button></div>
+        </form>
+        <ul class="weather-notes">
+          <li>No hace falta: sin clave el clima viene de Open-Meteo, gratis y sin registro.</li>
+          <li>Con clave, el clima viene de OpenWeather. La clave se guarda cifrada solo en este equipo y nunca se muestra ni se sube a internet.</li>
+        </ul>
+      </details>
+      <button id="weather-credit" class="provider-credit" type="button" title="Abrir el sitio del proveedor del clima">Weather data provided by <b>OpenWeather</b></button>
     </div>
   </dialog>
   <dialog id="vpn-login" class="connection-dialog weather-dialog vpn-login" aria-labelledby="vpn-login-title">
@@ -414,7 +632,7 @@
     <p class="eyebrow">ACTUALIZACIÓN</p>
     <h2 id="update-title">Buscando actualizaciones…</h2>
     <p id="update-message" class="update-message">Consultando la última versión publicada en GitHub.</p>
-    <pre id="update-notes" hidden></pre>
+    <div id="update-notes" class="update-notes" hidden></div>
     <div id="update-progress" class="update-progress" hidden><div id="update-progress-bar"></div></div>
     <p id="update-detail" class="footnote" hidden></p>
     <div class="form-actions update-actions"><button id="update-confirm" class="primary" type="button" hidden>Actualizar ahora</button><button id="update-cancel" class="secondary" type="button">Cerrar</button></div>
@@ -423,6 +641,27 @@
     <div class="dialog-head"><div><p id="page-help-eyebrow" class="eyebrow">AYUDA</p><h2 id="page-help-title">LumaCast</h2></div><button id="page-help-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div id="page-help-body" class="help-body"></div>
   </dialog>
+  <dialog id="ai-dialog" class="connection-dialog ai-dialog" aria-labelledby="ai-dialog-title">
+    <div class="dialog-head"><div><p class="eyebrow">ASISTENTE DE IA</p><h2 id="ai-dialog-title">Configuraciones de la IA</h2></div><button id="ai-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="ai-tabs" role="tablist"><button id="ai-tab-chats" type="button" role="tab" aria-selected="true">Chats</button><button id="ai-tab-accounts" type="button" role="tab" aria-selected="false">Modelos y cuentas</button><button id="ai-tab-log" type="button" role="tab" aria-selected="false">Registro</button></div>
+    <div id="ai-log-panel" class="ai-actions-log" role="tabpanel" hidden></div>
+    <div id="ai-chats-panel" class="ai-chats" role="tabpanel"></div>
+    <div id="ai-accounts-panel" role="tabpanel" hidden>
+      <p class="inet-note">«Gemini» está listo para usar, sin cuenta ni clave. Opcional: la IA local, o Gemini, Groq u OpenRouter con tu propia clave. Las claves se guardan cifradas. No escribas contraseñas ni datos de clientes en el chat.</p>
+      <div id="ai-providers" class="ai-providers"></div>
+    </div>
+    <p id="ai-dialog-message" class="inet-note" role="status"></p>
+  </dialog>
+  <dialog id="ai-usage-dialog" class="connection-dialog ai-dialog" aria-labelledby="ai-usage-title">
+    <div class="dialog-head"><div><p class="eyebrow">ASISTENTE DE IA</p><h2 id="ai-usage-title">Uso de la IA</h2></div><button id="ai-usage-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div id="ai-usage-cards" class="ai-usage-cards"></div>
+    <h3 class="ai-usage-h">Hoy por acción</h3>
+    <div id="ai-usage-actions" class="ai-usage-table"></div>
+    <h3 class="ai-usage-h">Últimas interacciones</h3>
+    <div id="ai-usage-recent" class="ai-usage-table"></div>
+    <p class="inet-note">El registro de uso guarda solo números (solicitudes, tokens y tiempos). Los chats se guardan cifrados solo en este equipo y puedes borrarlos en Configuraciones. Un token es cerca de ¾ de palabra.</p>
+    <div class="dialog-actions"><button id="ai-usage-clear" class="secondary" type="button">Borrar historial de uso</button></div>
+  </dialog>
   <footer><span>LUMACAST <span class="version" hidden></span></span><span>Red local · Una conexión a la vez</span></footer>
   <script src="media-packet.js"></script>
   <script src="video-pacing.js"></script>
@@ -430,6 +669,7 @@
   <script src="audio-packet.js"></script>
   <script src="live-audio.js"></script>
   <script src="avatar-editor.js"></script>
+  <script src="tool-lab.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
