@@ -23,6 +23,7 @@
   <div id="settings-menu" class="settings-menu" role="menu" aria-label="Configuración" hidden>
     <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Transmitir pantalla</span><small>Rol, IP del receptor y calidad</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-vpn"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6Z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg></span><span>VPN</span><small>Servidor y cuenta de la VPN</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-dock"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><rect x="6" y="17.5" width="12" height="3" rx="1.5"/><path d="M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></span><span>Dock del escritorio</span><small>Accesos directos en un borde de la pantalla</small></button>
   </div>
   <header><div class="brand"><button id="nav-toggle" class="icon-button nav-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-drawer" aria-label="Abrir el menú de herramientas" title="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><label class="app-search" title="Buscador (próximamente)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="app-search" type="search" placeholder="Buscar en LumaCast…" aria-label="Buscar en LumaCast (próximamente)" autocomplete="off"></label><div class="head-tools"><button id="page-help" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Ayuda de esta sección" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 3.9"/><path d="M12 17.2h.01"/></svg></button><button id="page-settings" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" class="icon-button page-settings" type="button" aria-haspopup="dialog" aria-label="Configuración de esta sección" title="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
   <div id="nav-backdrop" class="nav-backdrop" hidden></div>
@@ -48,6 +49,7 @@
         <button type="button" class="nav-tile theme-toggle" id="theme-toggle"><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span></button>
         <button type="button" class="nav-tile" id="menu-weather"><span class="nav-tile-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span class="nav-tile-text"><span>Clima</span><small>Tu comuna, ahora</small></span></button>
       </div>
+      <button type="button" class="menu-item nav-setting" id="nav-dock"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><rect x="6" y="17.5" width="12" height="3" rx="1.5"/><path d="M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></span><span class="nav-text"><span>Dock del escritorio</span><small>Tus apps en un borde de la pantalla</small></span></button>
       <button type="button" class="menu-item nav-setting" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Actualizaciones LumaCast</span><small id="menu-update-hint">Desde GitHub</small></button>
     </div>
   </nav>
@@ -562,6 +564,30 @@
     </section>
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
+  <dialog id="dock-dialog" class="connection-dialog weather-dialog dock-dialog" aria-labelledby="dock-dialog-title">
+    <div class="dialog-head"><div><p class="eyebrow">ESCRITORIO</p><h2 id="dock-dialog-title">Dock del escritorio</h2></div><button id="dock-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="dock-body">
+      <label class="dock-toggle"><input id="dock-enabled" type="checkbox"><span><b>Mostrar el dock en el escritorio</b><small>Una barra con tus apps, archivos y carpetas, siempre a mano.</small></span></label>
+      <div id="dock-options" class="dock-options">
+        <div class="dock-edge" role="group" aria-label="Posición del dock">
+          <span class="dock-label">Posición</span>
+          <button type="button" data-edge="bottom" aria-pressed="false">Abajo</button>
+          <button type="button" data-edge="top" aria-pressed="false">Arriba</button>
+          <button type="button" data-edge="left" aria-pressed="false">Izquierda</button>
+          <button type="button" data-edge="right" aria-pressed="false">Derecha</button>
+        </div>
+        <label class="dock-check"><input id="dock-autohide" type="checkbox"> Ocultar automáticamente (aparece al llevar el mouse a ese borde)</label>
+      </div>
+      <div class="dock-list-head"><span class="dock-label">Accesos directos <span id="dock-count" class="dock-count"></span></span><div class="dock-add"><button id="dock-add-app" class="primary" type="button">Agregar app</button><button id="dock-add-file" class="secondary" type="button">Programa o archivo…</button><button id="dock-add-folder" class="secondary" type="button">Carpeta…</button></div></div>
+      <section id="dock-apps" class="dock-apps" hidden>
+        <input id="dock-app-search" type="search" placeholder="Busca una app instalada (Word, Chrome, Teams…)" aria-label="Buscar una app instalada" autocomplete="off" spellcheck="false">
+        <ul id="dock-app-list" class="dock-app-list" aria-label="Apps instaladas"></ul>
+      </section>
+      <ul id="dock-list" class="dock-list" aria-label="Accesos del dock"></ul>
+      <p id="dock-message" class="footnote" role="status"></p>
+      <p class="footnote">En el dock: clic para abrir, clic derecho para más opciones y arrastra un ícono para cambiarlo de lugar.</p>
+    </div>
+  </dialog>
   <dialog id="weather-dialog" class="connection-dialog weather-dialog" aria-labelledby="weather-dialog-title">
     <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima ahora</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div class="weather-body">

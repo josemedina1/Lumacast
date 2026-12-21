@@ -482,6 +482,8 @@ api.onEvent(message => {
   if (message.type === 'internet-stability') renderStability(message.series);
   if (message.type === 'ai-phase' && message.phase === 'task' && aiWaiting) aiWaiting.textContent = WAIT_TASK;
   if (message.type === 'internet-network') renderInternetConnection(message.network);
+  if (message.type === 'dock-changed') { dockView = message.state; if ($('dock-dialog').open) renderDock(); }
+  if (message.type === 'dock-settings') void openDock(message.section === 'apps');
   if (message.type === 'vpn-progress') { vpnLoad.remote = message.value; vpnLoad.remoteAt = Date.now(); }
   if (message.type === 'vpn-state-error') { status('VPN: ' + message.message); renderVpn(null, message.message, true); }
 });
@@ -774,6 +776,71 @@ $('menu-weather').onclick = () => { closeNav(); void openWeather(); };
 // Tuerca en Inicio: configuración de cada módulo.
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
 $('menu-vpn').onclick = () => { closeMenu(); $('vpn-settings').click(); };
+$('menu-dock').onclick = () => { closeMenu(); void openDock(); };
+$('nav-dock').onclick = () => { closeNav(); void openDock(); };
+// ---- Dock del escritorio (solo aparece si se activa aquí) ----
+let dockView = null, dockApps = null;
+const DOCK_EDGES = { bottom: 'abajo', top: 'arriba', left: 'a la izquierda', right: 'a la derecha' };
+async function openDock(apps = false) {
+  try { dockView = await api.dockState(); } catch (error) { dockView = { enabled: false, edge: 'bottom', autoHide: false, items: [] }; $('dock-message').textContent = cleanError(error); }
+  renderDock();
+  if (!$('dock-dialog').open) $('dock-dialog').showModal();
+  if (apps) void showDockApps(); else $('dock-dialog-close').focus();
+}
+function renderDock() {
+  const view = dockView || { items: [] };
+  $('dock-enabled').checked = !!view.enabled;
+  $('dock-options').classList.toggle('is-off', !view.enabled);
+  for (const button of document.querySelectorAll('[data-edge]')) button.setAttribute('aria-pressed', String(button.dataset.edge === view.edge));
+  $('dock-autohide').checked = !!view.autoHide;
+  $('dock-count').textContent = view.items.length ? '(' + view.items.length + ')' : '';
+  const list = $('dock-list'); list.replaceChildren();
+  if (!view.items.length) { const empty = document.createElement('li'); empty.className = 'dock-empty'; empty.textContent = 'Todavía no hay accesos: agrega una app, un programa, un archivo o una carpeta.'; list.append(empty); }
+  view.items.forEach((item, index) => {
+    const row = document.createElement('li'); row.className = 'dock-row' + (item.missing ? ' missing' : ''); row.dataset.id = item.id;
+    const icon = document.createElement('img'); icon.alt = ''; if (item.icon) icon.src = item.icon; else icon.className = 'dock-noicon';
+    const text = document.createElement('span'); text.className = 'dock-row-text';
+    const name = document.createElement('b'); name.textContent = item.name;
+    const where = document.createElement('small'); where.textContent = item.missing ? 'No se encuentra: ' + item.path : item.path;
+    text.append(name, where);
+    const tools = document.createElement('span'); tools.className = 'dock-row-tools';
+    const button = (label, title, disabled, action) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title + ': ' + item.name); b.disabled = disabled; b.onclick = action; tools.append(b); };
+    button('↑', 'Subir', index === 0, () => dockDo(api.dockMove(item.id, index - 1)));
+    button('↓', 'Bajar', index === view.items.length - 1, () => dockDo(api.dockMove(item.id, index + 1)));
+    button('✕', 'Quitar', false, () => dockDo(api.dockRemove(item.id)));
+    row.append(icon, text, tools); list.append(row);
+  });
+}
+async function dockDo(promise, done = '') {
+  try { const result = await promise; if (result && Array.isArray(result.items)) dockView = result; else dockView = await api.dockState(); $('dock-message').textContent = done; renderDock(); return result; }
+  catch (error) { $('dock-message').textContent = cleanError(error); }
+}
+$('dock-enabled').onchange = () => dockDo(api.dockUpdate({ enabled: $('dock-enabled').checked }), $('dock-enabled').checked ? 'El dock quedó ' + DOCK_EDGES[dockView?.edge || 'bottom'] + ' en tu escritorio.' : 'El dock se ocultó.');
+for (const button of document.querySelectorAll('[data-edge]')) button.onclick = () => dockDo(api.dockUpdate({ edge: button.dataset.edge }), 'El dock ahora está ' + DOCK_EDGES[button.dataset.edge] + '.');
+$('dock-autohide').onchange = () => dockDo(api.dockUpdate({ autoHide: $('dock-autohide').checked }));
+$('dock-add-file').onclick = async () => { const result = await dockDo(api.dockPick('file')); if (result?.added) $('dock-message').textContent = result.added === 1 ? 'Se agregó 1 acceso.' : 'Se agregaron ' + result.added + ' accesos.'; };
+$('dock-add-folder').onclick = async () => { const result = await dockDo(api.dockPick('folder')); if (result?.added) $('dock-message').textContent = 'Carpeta agregada.'; };
+$('dock-add-app').onclick = () => { if ($('dock-apps').hidden) void showDockApps(); else $('dock-apps').hidden = true; };
+$('dock-dialog-close').onclick = () => $('dock-dialog').close();
+async function showDockApps() {
+  $('dock-apps').hidden = false; $('dock-app-search').value = ''; $('dock-app-search').focus();
+  if (!dockApps) { $('dock-app-list').replaceChildren(Object.assign(document.createElement('li'), { className: 'dock-empty', textContent: 'Buscando apps instaladas…' })); try { dockApps = await api.dockApps(); } catch { dockApps = []; } }
+  renderDockApps();
+}
+function renderDockApps() {
+  const query = $('dock-app-search').value.trim().toLowerCase(), list = $('dock-app-list'); list.replaceChildren();
+  const inDock = new Set((dockView?.items || []).map(item => (item.path || '').toLowerCase()));
+  const matches = (dockApps || []).filter(app => !query || app.name.toLowerCase().includes(query)).slice(0, 80);
+  if (!matches.length) list.append(Object.assign(document.createElement('li'), { className: 'dock-empty', textContent: query ? 'No encontré apps con ese nombre: usa «Programa o archivo…».' : 'No encontré apps en el menú Inicio.' }));
+  for (const app of matches) {
+    const added = inDock.has(app.path.toLowerCase());
+    const row = document.createElement('li'); const b = document.createElement('button'); b.type = 'button'; b.className = 'dock-app'; b.disabled = added;
+    b.textContent = app.name; const tag = document.createElement('small'); tag.textContent = added ? 'En el dock' : 'Agregar'; b.append(tag);
+    b.onclick = async () => { const result = await dockDo(api.dockAddApps([app.path])); if (result?.added) { $('dock-message').textContent = '«' + app.name + '» quedó en el dock.'; renderDockApps(); } };
+    row.append(b); list.append(row);
+  }
+}
+$('dock-app-search').oninput = renderDockApps;
 // Accesos directos del menú principal.
 // Conexión remota (tipo AnyDesk / RustDesk): por ahora solo el módulo, en desarrollo.
 $('home-remote').onclick = () => openLab('remote', true);

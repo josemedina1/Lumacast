@@ -1287,3 +1287,48 @@ main:has(>#lab:not([hidden])){max-width:1440px}
 .ai-task{align-self:stretch}
 .ai-task-code{margin:0;max-height:160px;overflow:auto;padding:7px 9px;border-radius:8px;background:#0b1118;color:#cfe6ff;font:11.5px/1.4 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-word}
 :root[data-theme=light] .ai-task-code{background:#eef3f8;color:#13304d}
+/* Dock del escritorio (Configuraciones) */
+.dock-dialog{width:min(620px,calc(100vw - 32px))}
+.dock-body{display:flex;flex-direction:column;gap:14px;padding:4px 22px 22px}
+.dock-toggle{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:12px;background:#152131;cursor:pointer}
+.dock-toggle input{width:18px;height:18px;margin-top:2px}
+.dock-toggle b{display:block;font-size:14px;font-weight:600;color:#e8f1f9}
+.dock-toggle small{display:block;margin-top:3px;font-size:12px;color:#93a9bf}
+.dock-options{display:flex;flex-direction:column;gap:10px;transition:opacity .2s}
+.dock-options.is-off{opacity:.55}
+.dock-label{font-size:12px;font-weight:600;color:#c5d5e5}
+.dock-count{font-weight:400;color:#8fa5bc}
+.dock-edge{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dock-edge .dock-label{margin-right:6px}
+.dock-edge button{padding:7px 13px;border-radius:8px;background:#1c2a3b;color:#d6e3ef;border:1px solid #33465c;font-size:12.5px}
+.dock-edge button[aria-pressed=true]{background:#85d3ef;color:#102c39;border-color:#85d3ef;font-weight:600}
+.dock-check{display:flex;gap:8px;align-items:center;font-size:12.5px;color:#c5d5e5;cursor:pointer}
+.dock-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dock-add{display:flex;gap:6px;flex-wrap:wrap}
+.dock-add button{padding:7px 12px}
+.dock-apps{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#121c29}
+.dock-app-list{list-style:none;margin:0;padding:0;max-height:190px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px}
+.dock-app{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:8px;background:#1a2738;color:#e1ebf4;text-align:left;font-size:12.5px}
+.dock-app:hover:not(:disabled){background:#24364b}
+.dock-app small{flex:none;font-size:11px;color:var(--accent)}
+.dock-app:disabled small{color:#8fa5bc}
+.dock-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.dock-row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;background:#152131;border:1px solid #23344a}
+.dock-row img{width:32px;height:32px;flex:none;object-fit:contain}
+.dock-row .dock-noicon{border-radius:8px;background:#2a3c52}
+.dock-row-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.dock-row-text b{font-size:13px;font-weight:600;color:#e6eff8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-row-text small{font-size:11px;color:#7f95ac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-row.missing b{color:#e8c57d}
+.dock-row-tools{display:flex;gap:4px;flex:none}
+.dock-row-tools .icon-button{width:30px;height:30px;font-size:14px}
+.dock-empty{padding:12px;color:#8fa5bc;font-size:12.5px;list-style:none}
+:root[data-theme=light] .dock-toggle,:root[data-theme=light] .dock-row{background:#fff;border-color:#c9d6e2}
+:root[data-theme=light] .dock-toggle b,:root[data-theme=light] .dock-row-text b{color:#1d2d3d}
+:root[data-theme=light] .dock-toggle small,:root[data-theme=light] .dock-row-text small{color:#5b6f84}
+:root[data-theme=light] .dock-label,:root[data-theme=light] .dock-check{color:#2a3c4f}
+:root[data-theme=light] .dock-edge button{background:#e9eff5;color:#1d2d3d;border-color:#c9d6e2}
+:root[data-theme=light] .dock-edge button[aria-pressed=true]{background:#0b6ea8;color:#fff;border-color:#0b6ea8}
+:root[data-theme=light] .dock-apps{background:#eef3f8;border-color:#c9d6e2}
+:root[data-theme=light] .dock-app{background:#fff;color:#1d2d3d}
+:root[data-theme=light] .dock-app:hover:not(:disabled){background:#e1ebf4}

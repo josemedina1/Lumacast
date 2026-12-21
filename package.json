@@ -1,6 +1,6 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.23.6",
+  "version": "0.23.7",
   "description": "Transmisión de pantalla en red local, sin control remoto",
   "author": "LumaCast",
   "private": true,
@@ -55,7 +55,8 @@
       "src/native/forticlient-auto.ps1",
       "src/native/forticlient-ui.cs",
       "src/native/vpn-service-setup.ps1",
-      "src/native/updates-service-setup.ps1"
+      "src/native/updates-service-setup.ps1",
+      "src/native/dock-icons.ps1"
     ],
     "extraResources": [
       {

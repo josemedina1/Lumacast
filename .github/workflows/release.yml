@@ -91,6 +91,7 @@ jobs:
             if gh release create "v$v" \
               "dist/LumaCast-$v-Instalador.exe" \
               "dist/LumaCast-$v-Instalador.exe.sha256" \
+              "dist/LumaCast-Instalador.exe" \
               "dist/latest.json" \
               --title "LumaCast $v" \
               --notes-file dist/release-notes.md \

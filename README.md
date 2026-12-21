@@ -1,8 +1,24 @@
-# LumaCast 0.23.6
+# LumaCast 0.23.7
+
+[![Descargar LumaCast para Windows](https://img.shields.io/badge/Descargar-LumaCast%20para%20Windows-0b6ea8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/josemedina1/Lumacast/releases/latest/download/LumaCast-Instalador.exe)
+
+El botón descarga siempre la última versión (Windows 10 u 11, 64 bits). Ábrelo y sigue los pasos; después LumaCast se actualiza solo. También puedes ver [todas las versiones](https://github.com/josemedina1/Lumacast/releases).
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+### Descarga directa
+- El README tiene un botón **Descargar** que baja siempre la última versión de LumaCast desde GitHub.
+
+### Dock del escritorio (nuevo)
+- Configuraciones (tuerca de Inicio o menú ☰ → Preferencias) → **Dock del escritorio**. Viene apagado: solo aparece si lo activas.
+- Una barra con tus accesos directos, al estilo del Dock de macOS: **abajo, arriba, a la izquierda o a la derecha** de la pantalla, sobre la barra de tareas.
+- Al activarlo trae las apps comunes que tenga el equipo (Explorador, Chrome, Edge, Outlook, Word, Excel, PowerPoint, Teams). Agrega más con **Agregar app** (buscador de las apps instaladas), **Programa o archivo…** o **Carpeta…**, o con el «+» del dock.
+- Los iconos son los de Windows en alta calidad y se agrandan al pasar el mouse. Clic para abrir; clic derecho para abrir su ubicación, moverlo o quitarlo; arrastra un ícono para cambiarlo de lugar.
+- Opción **Ocultar automáticamente**: se esconde y vuelve al llevar el mouse a ese borde.
+
+## Cambios de 0.23.6
 
 ### Captura de pantalla (nueva)
 - **AltGr + S** en cualquier momento (o el botón «Captura de pantalla» del inicio) congela la pantalla donde está el mouse, como Lightshot.

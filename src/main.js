@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage, Notification, clipboard, globalShortcut } = require('electron');
 const { ScreenCapture, SHORTCUT: CAPTURE_SHORTCUT } = require('./screen-capture');
 let screenCapture = null, captureRestore = false;
+const { DesktopDock } = require('./desktop-dock');
+let desktopDock = null;
 const osUpdates = require('./os-updates');
 const repairs = require('./repairs');
 const drivers = require('./drivers');
@@ -876,6 +878,13 @@ app.whenReady().then(() => {
   // una carpeta de prueba sin preguntar).
   screenCapture = new ScreenCapture({ testDir: testMode ? process.env.LUMACAST_CAPTURE_DIR || '' : '', onClosed: () => { if (captureRestore) { captureRestore = false; showWindow(); } } });
   if (testMode) global.lumaTestCapture = screenCapture;
+  // Dock del escritorio (Configuraciones → Dock del escritorio): solo si el usuario lo activa.
+  desktopDock = new DesktopDock({
+    file: path.join(app.getPath('userData'), 'dock.json'), powershell: powershellExe(), script: unpacked(path.join(__dirname, 'native', 'dock-icons.ps1')), testMode,
+    onChange: state => sendToApp({ type: 'dock-changed', state }),
+    onSettings: section => { showWindow(); sendToApp({ type: 'dock-settings', section: section || '' }); }
+  });
+  if (testMode) global.lumaTestDock = desktopDock;
   else if (!globalShortcut.register(CAPTURE_SHORTCUT, () => { void screenCapture.start().catch(error => console.error('Captura:', error.message)); })) console.error('Captura: el atajo AltGr + S está ocupado por otro programa.');
   Menu.setApplicationMenu(null);
   transmissionBadge = new TransmissionBadge();
@@ -1108,6 +1117,14 @@ app.whenReady().then(() => {
     if (captureRestore) { minimizeToWidget(); await new Promise(resolve => setTimeout(resolve, 350)); }
     try { return await screenCapture.start(); } catch (error) { if (captureRestore) { captureRestore = false; showWindow(); } throw error; }
   });
+  handle('dock-state', () => desktopDock.state());
+  handle('dock-update', changes => desktopDock.update({ enabled: changes?.enabled, edge: changes?.edge, autoHide: changes?.autoHide }));
+  handle('dock-apps', () => require('./desktop-dock').startMenuApps());
+  handle('dock-add-apps', paths => desktopDock.addApps(paths));
+  handle('dock-pick', kind => desktopDock.pick(kind === 'folder' ? 'folder' : 'file'));
+  handle('dock-remove', id => desktopDock.remove(String(id)));
+  handle('dock-move-item', (id, index) => desktopDock.move(String(id), Number(index)));
+  handle('dock-rename', (id, name) => desktopDock.rename(String(id), name));
   handle('capture-shortcut', () => ({ shortcut: 'AltGr + S', registered: globalShortcut.isRegistered(CAPTURE_SHORTCUT) }));
   handle('ai-actions-log', () => aiActionsLog().slice(-100).reverse());
   handle('ai-chat-get', id => aiChatsLoad().find(chat => chat.id === String(id)) || null);
@@ -1354,4 +1371,4 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); desktopDock?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
