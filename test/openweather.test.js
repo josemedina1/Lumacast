@@ -88,3 +88,21 @@ test('Clima: usa OpenWeather con clave y Open-Meteo sin ella', async () => {
   assert.equal(fallback.provider, 'Open-Meteo');
   assert.equal(fallback.temperature, 18);
 });
+
+test('Clima: sigue sola la ubicación del equipo; lo buscado es solo una consulta', async () => {
+  const meteo = async () => ({ ok: true, json: async () => ({ current: { temperature_2m: 12, apparent_temperature: 11, relative_humidity_2m: 70, wind_speed_10m: 5, wind_direction_10m: 0, weather_code: 3, is_day: 1 } }) });
+  const spots = [{ lat: -33.45, lon: -70.66, city: 'Santiago' }, { lat: -36.82, lon: -73.05, city: 'Concepción' }];
+  let located = 0;
+  const service = new WeatherService({ fetch: meteo, onUpdate: () => {}, locate: async () => ({ ...spots[Math.min(located++, 1)], source: 'gps' }) });
+  service.json = async url => url.includes('bigdatacloud') ? {} : (await meteo()).json();
+  assert.equal((await service.refresh()).city, 'Santiago');
+  // Consultar otro lugar no cambia el clima de la barra.
+  const other = await service.lookup({ name: 'Punta Arenas', region: 'Magallanes', country: 'Chile', lat: -53.16, lon: -70.91 });
+  assert.equal(other.city, 'Punta Arenas'); assert.equal(other.source, 'search');
+  assert.equal(service.last.city, 'Santiago');
+  await assert.rejects(() => service.lookup({ name: 'x' }));
+  // Cambió la red o pasó el tiempo: se vuelve a ubicar sola.
+  service.timer = 1; service.relocate(); await new Promise(resolve => setTimeout(resolve, 20)); service.timer = null;
+  assert.equal(service.last.city, 'Concepción');
+  assert.ok(WeatherService.PLACE_TTL <= 10 * 60 * 1000);
+});

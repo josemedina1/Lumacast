@@ -1,10 +1,15 @@
-# Servidor de Gemini para LumaCast
+# Servidor de IA para LumaCast (Gemini y modelos gratis)
 
 Permite usar Gemini en LumaCast **sin cuenta ni clave para los usuarios**. Corre en Cloudflare
 Workers (plan gratis), no en los PC: LumaCast le envía la conversación y el servidor la pasa a
 Gemini con una sola clave guardada como **secreto en Cloudflare** (nunca en GitHub ni en los PC).
 
-Protección: solo modelos `gemini-2.5-flash` y `gemini-2.5-flash-lite`, respuestas de hasta 1500
+También ofrece modelos abiertos gratis de **Cloudflare Workers AI** (binding `AI` de `wrangler.toml`, sin
+ninguna clave): GPT-OSS 120B y 20B, Llama 3.3 70B y Mistral Small 3.1, todos con herramientas. Usan el
+cupo gratis diario de Workers AI de la cuenta de Cloudflare (10.000 «neurons» al día); al agotarse
+responden 429 y LumaCast cambia solo a Gemini.
+
+Protección: solo los modelos de la lista (Gemini y los gratis de `FREE_MODELS`), respuestas de hasta 1500
 tokens, conversaciones de hasta 256 KB, y un máximo de 20 solicitudes por minuto por equipo y 40 por
 minuto por IP. Cada equipo se identifica con un número anónimo al azar (`ai-install.id`).
 

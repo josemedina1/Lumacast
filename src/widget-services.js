@@ -58,7 +58,8 @@ function placeName(reverse) {
 class WeatherService {
   // provider: cliente de OpenWeather (src/openweather.js). Si tiene clave se usa primero; si no
   // hay clave, se agotó el tope diario o falla, se usa Open-Meteo.
-  // manual: lugar elegido por el usuario ({ name, region, country, lat, lon }); sin él, la ubicación es automática.
+  // El clima de la barra sigue siempre la ubicación real del equipo y se renueva solo. Buscar otro
+  // lugar (lookup) es solo una consulta: no fija nada. manual queda para compatibilidad (pruebas).
   constructor({ fetch, onUpdate, locate = WeatherService.windowsLocation, provider = null, manual = null }) {
     Object.assign(this, { fetch, onUpdate, locate, provider, manual: validPlace(manual) });
     this.providerError = '';
@@ -91,7 +92,7 @@ class WeatherService {
   }
   // Ubicación real del equipo (sin el lugar elegido a mano): también la usa «Internet y conexiones».
   async autoPlace() {
-    if (this.place && Date.now() - this.placeAt < 20 * 60 * 1000) return this.place;
+    if (this.place && Date.now() - this.placeAt < WeatherService.PLACE_TTL) return this.place;
     let place = await this.locate().catch(() => null);
     let denied = place?.error === 'denied';
     if (!place || place.error) {
@@ -141,11 +142,24 @@ class WeatherService {
     return (data.results || []).map(item => validPlace({ name: item.name, region: item.admin1 || '', country: item.country || '', lat: item.latitude, lon: item.longitude })).filter(Boolean);
   }
   // Lugar elegido (o null para volver a la ubicación automática): se consulta de nuevo enseguida.
+  // Clima de un lugar buscado, sin cambiar el de la barra ni la ubicación automática.
+  async lookup(place) {
+    const target = validPlace(place);
+    if (!target) throw new Error('Lugar no válido');
+    const spot = { lat: target.lat, lon: target.lon, city: target.name, country: target.country, source: 'search' };
+    let result = null;
+    if (this.provider?.configured) result = await this.provider.weather(spot).catch(() => null);
+    if (!result) result = await this.openMeteo(spot);
+    return { ...result, city: target.name, region: target.region, country: target.country, source: 'search' };
+  }
+  // Cambió la red, se reanudó o desbloqueó el equipo: la ubicación puede ser otra; se vuelve a ubicar.
+  relocate() { this.place = null; if (this.timer) void this.refresh(); }
   async setManual(place) { this.manual = validPlace(place); this.place = null; return this.refresh(); }
   // Clima al abrir la ventana del clima: el último si es reciente; si no, uno nuevo.
   async current() { return this.last?.ok && Date.now() - (this.last.updatedAt || 0) < 10 * 60 * 1000 ? this.last : this.refresh(); }
   // Clave guardada o quitada: se consulta de nuevo enseguida.
   async reload() { this.providerError = ''; this.provider?.resume(); return this.refresh(); }
+  static PLACE_TTL = 10 * 60 * 1000;
   start() { if (this.timer) { if (this.last) this.onUpdate(this.last); return; } void this.refresh(); this.timer = setInterval(() => { void this.refresh(); }, 5 * 60 * 1000); }
   stop() { clearInterval(this.timer); this.timer = null; }
 }

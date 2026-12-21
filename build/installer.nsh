@@ -62,5 +62,11 @@
       DetailPrint "El servicio LumaCast Actualizaciones no se instalo ahora; se puede activar desde Actualizaciones S.O."
     ${EndIf}
     Pop $R1
+  ${Else}
+    ; Actualizacion automatica: si el servicio LumaCast Actualizaciones ya esta instalado y esta
+    ; version trae uno mas nuevo, se reemplaza (Windows pide permiso de administrador una vez).
+    ; Asi la IA no queda pidiendo «Actualizar servicio» despues de actualizar LumaCast.
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\resources\app.asar.unpacked\src\native\updates-service-setup.ps1" -Mode update -ServiceExe "$INSTDIR\resources\updates\LumaCastUpdatesService.exe"'
+    Pop $R2
   ${EndIf}
 !macroend

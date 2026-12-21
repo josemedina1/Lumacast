@@ -14,3 +14,7 @@ simple = { limit = 20, period = 60 }
 name = "PER_IP"
 namespace_id = "2402"
 simple = { limit = 40, period = 60 }
+
+# Modelos gratis de Cloudflare Workers AI (GPT-OSS, Llama, Mistral): sin clave, con el cupo gratis diario.
+[ai]
+binding = "AI"

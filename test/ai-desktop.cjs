@@ -14,12 +14,18 @@ const root = path.join(__dirname, '..');
   const server = http.createServer((request, response) => {
     let body = ''; request.on('data', chunk => (body += chunk)); request.on('end', () => {
       response.setHeader('Content-Type', 'application/json');
-      if (request.url === '/models') return response.end(JSON.stringify({ data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'whisper-large-v3' }, { id: 'models/gemini-2.5-flash' }] }));
+      if (request.url === '/models') return response.end(JSON.stringify({ data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'whisper-large-v3' }, { id: 'models/gemini-2.5-flash' }, { id: '@cf/openai/gpt-oss-120b' }, { id: '@cf/mistralai/mistral-small-3.1-24b-instruct' }] }));
       chats++; if (request.headers['x-lumacast-install']) installs.add(request.headers['x-lumacast-install']);
       const input = JSON.parse(body);
       response.setHeader('x-ratelimit-limit-requests', '1000'); response.setHeader('x-ratelimit-remaining-requests', String(1000 - chats));
       // «no imprime»: revisa (solo lectura, real), intenta vaciar la cola (sin servicio en la prueba) y responde.
       const lastUser = [...input.messages].reverse().find(item => item.role === 'user');
+      // Tarea libre: la IA la propone (botón «Ejecutar») y luego recibe el resultado.
+      if (/tarea en el pc/.test(lastUser.content)) {
+        if (input.messages.at(-1).role === 'user') return void setTimeout(() => response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'x1', type: 'function', function: { name: 'ejecutar_tarea', arguments: JSON.stringify({ descripcion: 'Ver la versión de PowerShell', comando: 'Write-Output ("Versión " + $PSVersionTable.PSVersion.Major)' }) } }] } }], usage: { prompt_tokens: 400, completion_tokens: 20 } })), 1500);
+        return response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Preparé la tarea: presiona Ejecutar.' } }], usage: { prompt_tokens: 420, completion_tokens: 8 } }));
+      }
+      if (/^\[Resultado de la tarea/.test(lastUser.content)) return response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: /Versión 5/.test(lastUser.content) ? 'Tu PowerShell es la versión **5**.' : 'No vi el resultado.' } }], usage: { prompt_tokens: 430, completion_tokens: 8 } }));
       if (/imprime/.test(lastUser.content)) {
         const tools = input.messages.slice(input.messages.lastIndexOf(lastUser)).filter(item => item.role === 'tool').length;
         const call = name => response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'p' + tools, type: 'function', function: { name, arguments: '{}' } }] } }], usage: { prompt_tokens: 500, completion_tokens: 10 } }));
@@ -60,23 +66,22 @@ const root = path.join(__dirname, '..');
     await page.click('#ai-connect-open');
     await page.waitForSelector('#ai-dialog[open]');
     await page.click('#ai-tab-accounts');
-    assert.equal(await page.$$eval('.ai-provider', items => items.length), 5);
+    // Sin cuentas ni claves: solo los modelos gratis de LumaCast y la IA local; ningún campo de clave.
+    assert.deepEqual(await page.$$eval('.ai-provider', items => items.map(item => item.dataset.provider)), ['lumacast', 'local']);
     assert.match(await page.textContent('[data-provider="lumacast"]'), /Listo para usar/);
     assert.match(await page.textContent('[data-provider="local"]'), /No instalada|Cerrada|Funcionando|Falta/);
-    // Gemini con clave de empresa: queda para todos los usuarios del equipo.
-    assert.equal(await page.isChecked('[data-provider="gemini"] .ai-company input'), true);
-    await page.fill('[data-provider="gemini"] input[type=password]', 'AIza' + 'E'.repeat(35));
-    await page.click('[data-provider="gemini"] button:has-text("Guardar")');
-    await page.waitForFunction(() => /todos los usuarios/.test(document.getElementById('ai-dialog-message').textContent));
-    assert.match(await page.textContent('[data-provider="gemini"] .osu-chip'), /Clave de empresa/);
+    assert.equal(await page.$$eval('#ai-providers input[type=password]', items => items.length), 0, 'sin campos de clave');
+    assert.equal(await page.textContent('#ai-tab-accounts'), 'Modelos');
+    await page.screenshot({ path: path.join(root, 'artifacts', 'conectar-ia.png') });
+    // Modelos gratis en el selector del chat: una lista simple, sin títulos de grupo.
+    await page.click('#ai-dialog-close');
+    assert.equal(await page.$$eval('#ai-model optgroup', groups => groups.length), 0);
+    assert.ok(await page.$$eval('#ai-model option', items => items.some(item => item.value === 'lumacast|@cf/openai/gpt-oss-120b' && /GPT-OSS 120B/.test(item.textContent))));
+    // Claves de una versión anterior (empresa y personal) siguen funcionando, cifradas.
+    await page.evaluate(async () => { await window.tsg.aiSetKey('gemini', 'AIza' + 'E'.repeat(35), true); await window.tsg.aiSetKey('groq', 'gsk_' + 'T'.repeat(52), false); });
     const company = await fs.readFile(path.join(temp, 'ia-empresa.dat'), 'utf8');
     assert.ok(company.length > 20 && !company.includes('AIza'), 'clave de empresa cifrada (DPAPI de equipo)');
-    await fs.access(path.join(temp, 'ai-gemini.key')).then(() => assert.fail('no debe quedar como clave personal'), () => {});
-    await page.fill('[data-provider="groq"] input', 'gsk_' + 'T'.repeat(52));
-    await page.click('[data-provider="groq"] button:has-text("Guardar")');
-    await page.waitForFunction(() => /conectado/.test(document.getElementById('ai-dialog-message').textContent));
-    await page.screenshot({ path: path.join(root, 'artifacts', 'conectar-ia.png') });
-    await page.click('#ai-dialog-close');
+    await page.evaluate(() => aiInit());
     await page.waitForFunction(() => [...document.getElementById('ai-model').options].some(option => option.value === 'gemini|gemini-2.5-flash'));
     await page.waitForFunction(() => [...document.getElementById('ai-model').options].some(option => option.value === 'groq|llama-3.3-70b-versatile'));
     await page.selectOption('#ai-model', 'groq|llama-3.3-70b-versatile');
@@ -91,6 +96,7 @@ const root = path.join(__dirname, '..');
     await page.fill('#ai-input', 'no imprime'); await page.press('#ai-input', 'Enter');
     await page.waitForFunction(() => /intenté vaciar la cola/.test(document.getElementById('ai-log').textContent), null, { timeout: 90000 }).catch(async error => { console.log('LOG:', (await page.textContent('#ai-log')).slice(-600)); throw error; });
     assert.match(await page.textContent('#ai-log'), /No resultó: El servicio de LumaCast no está activo \(modo de prueba\)/);
+    assert.equal(await page.isVisible('.ai-action button:has-text("Activar servicio")'), true, 'Botón para activar el servicio en el mismo chat');
     await page.click('#ai-connect-open'); await page.click('#ai-tab-log');
     await page.waitForSelector('#ai-log-panel .ai-log-row');
     const log = await page.textContent('#ai-log-panel');
@@ -125,6 +131,17 @@ const root = path.join(__dirname, '..');
     await page.click('#ai-usage-close');
     const stored = await fs.readFile(path.join(temp, 'ai-usage.json'), 'utf8');
     assert.ok(!stored.includes('sonido') && !stored.includes('gsk_'), 'el registro no guarda mensajes ni claves');
+    // Tarea libre en el chat de Inicio: se ve el comando, corre con «Ejecutar» y el resultado vuelve a la IA.
+    // Indicador: acciones dicen «Ejecutando tareas…»; preguntas, «Pensando…».
+    assert.deepEqual(await page.evaluate(() => [waitText('imprime una página de prueba'), waitText('¿qué es una VPN?'), waitText('[Resultado de la tarea «Crear carpeta»] Terminó bien.')]), ['Ejecutando tareas…', 'Pensando…', 'Pensando…']);
+    await page.fill('#ai-input', 'haz una tarea en el pc'); await page.press('#ai-input', 'Enter');
+    await page.waitForFunction(() => [...document.querySelectorAll('.ai-msg[data-role=note]')].some(item => item.textContent === 'Ejecutando tareas…'), null, { timeout: 5000 });
+    await page.waitForSelector('.ai-task .ai-task-code', { timeout: 30000 });
+    assert.match(await page.textContent('.ai-task .ai-task-code'), /PSVersionTable/);
+    await page.click('.ai-task button:has-text("Ejecutar")');
+    await page.waitForFunction(() => /versión \*?\*?5|versión 5/i.test([...document.querySelectorAll('.ai-msg[data-role=assistant]')].pop()?.textContent || ''), null, { timeout: 30000 });
+    assert.match(await page.textContent('#ai-log'), /Resultado de la tarea «Ver la versión de PowerShell»\] Terminó bien/);
+    await page.locator('.ai-task').screenshot({ path: path.join(root, 'artifacts', 'tarea-inicio.png') });
     assert.deepEqual(errors, []);
     console.log('OK asistente de IA: chat bajo el avatar, conectar Groq con clave (cifrada), modelos filtrados, herramienta con botón de confirmación, uso por acción y límites del proveedor.');
   } finally {

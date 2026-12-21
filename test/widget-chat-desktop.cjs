@@ -28,15 +28,20 @@ const windowInfo = (app, name) => app.evaluate(({ BrowserWindow, screen }, file)
   await fs.mkdir(artifacts, { recursive: true });
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lumacast-wchat-'));
   await fs.writeFile(path.join(temp, 'settings.json'), JSON.stringify({ role: 'sender', receiverHost: '127.0.0.1', quality: 'balanced', autoStartReceiver: false }));
-  const tools = [];
+  const tools = [], taskResults = [];
   const server = http.createServer((request, response) => {
     let body = ''; request.on('data', chunk => (body += chunk)); request.on('end', () => {
       response.setHeader('Content-Type', 'application/json');
       if (request.url === '/models') return response.end(JSON.stringify({ data: [{ id: 'gemini-flash-lite-latest' }] }));
       const input = JSON.parse(body);
-      tools.push((input.tools || []).length);
+      tools.push((input.tools || []).map(tool => tool.function.name));
       const lastUser = [...input.messages].reverse().find(item => item.role === 'user');
       const done = input.messages.slice(input.messages.lastIndexOf(lastUser)).some(item => item.role === 'tool');
+      const reply = content => response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }], usage: { prompt_tokens: 300, completion_tokens: 10 } }));
+      const call = (name, args) => response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 't' + Date.now(), type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }], usage: { prompt_tokens: 300, completion_tokens: 8 } }));
+      if (/página de prueba/i.test(lastUser.content)) return done ? reply('Listo, envié la **página de prueba**.') : call('imprimir_pagina_prueba', {});
+      if (/suma en el pc/i.test(lastUser.content)) return done ? reply('Preparé la tarea: presiona Ejecutar.') : call('ejecutar_tarea', { descripcion: 'Sumar 2 + 3 en PowerShell', comando: 'Write-Output ("Suma: " + (2 + 3))' });
+      if (/^\[Resultado de la tarea/.test(lastUser.content)) { taskResults.push(lastUser.content); return reply(/Suma: 5/.test(lastUser.content) ? 'La tarea terminó: la suma dio **5**.' : 'No vi el resultado.'); }
       if (/onedrive/i.test(lastUser.content) && !done) return response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'o1', type: 'function', function: { name: 'reiniciar_onedrive', arguments: '{}' } }] } }], usage: { prompt_tokens: 400, completion_tokens: 8 } }));
       response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: /onedrive/i.test(lastUser.content) ? 'Listo, **reinicié OneDrive** desde su módulo de LumaCast.' : 'Hola, ¿en qué te ayudo?' } }], usage: { prompt_tokens: 500, completion_tokens: 12 } }));
     });
@@ -107,12 +112,31 @@ const windowInfo = (app, name) => app.evaluate(({ BrowserWindow, screen }, file)
     assert.match(log, /Hecho: Simulado en modo de prueba: reiniciar onedrive/, 'Aviso de lo que hizo');
     assert.equal(await chat.textContent('.card button'), 'Abrir OneDrive', 'Botón al módulo');
     assert.equal(await chat.textContent('.msg.assistant:last-child strong'), 'reinicié OneDrive', 'Formato de la respuesta');
-    assert.ok(tools[0] >= 20, 'La IA recibe las herramientas de LumaCast: ' + tools[0]);
+    // Agente especialista: solo las herramientas de OneDrive (más «derivar» para pasar a otro).
+    assert.ok(tools[0].includes('reiniciar_onedrive') && tools[0].includes('derivar') && !tools[0].includes('ver_impresoras'), 'Agente de Office y OneDrive: ' + tools[0]);
+    assert.match(log, /Agente: Office y OneDrive/, 'Se ve qué agente respondió');
     const big = (await windowInfo(app, 'widget-chat.html')).bounds;
     assert.ok(await chatClear(app, widget), 'Sigue sin tapar las burbujas');
     assert.equal((await windowInfo(app, 'widget.html')).bounds.width, 320, 'El menú sigue abierto mientras se chatea');
     await chat.screenshot({ path: path.join(artifacts, 'mini-chat.png') });
 
+    // Tareas: página de prueba directa (simulada en la prueba) y tarea libre que solo corre con «Ejecutar».
+    await chat.fill('#input', 'imprime una página de prueba'); await chat.press('#input', 'Enter');
+    await chat.waitForFunction(() => /página de prueba/.test(document.querySelector('.msg.assistant:last-child')?.textContent || '') && !document.querySelector('.wait'), null, { timeout: 30000 });
+    assert.match(await chat.textContent('#log'), /Hecho: Simulado en modo de prueba: imprimir pagina prueba/);
+    await chat.fill('#input', 'haz una suma en el pc'); await chat.press('#input', 'Enter');
+    await chat.waitForSelector('.card.task', { timeout: 30000 });
+    assert.match(await chat.textContent('.card.task .code'), /Write-Output/, 'Se ve el comando antes de ejecutarlo');
+    assert.equal(taskResults.length, 0, 'No corre sin el clic');
+    await chat.click('.card.task button:not(.ghost)');
+    await chat.waitForFunction(() => /la suma dio/.test(document.getElementById('log').textContent), null, { timeout: 30000 });
+    assert.match(taskResults[0], /Terminó bien[\s\S]*Suma: 5/, 'El resultado vuelve a la IA');
+    assert.match(await chat.textContent('#log .msg.note:last-of-type, #log'), /Resultado de la tarea «Sumar 2 \+ 3/);
+    await chat.screenshot({ path: path.join(artifacts, 'mini-chat-tarea.png') });
+    const done = JSON.parse(await fs.readFile(path.join(temp, 'ai-acciones.json'), 'utf8'));
+    assert.ok(done.some(item => item.tool === 'ejecutar_tarea' && item.ok && /Suma: 5/.test(item.message)), 'Tarea en el registro');
+    // Una tarea se ejecuta una sola vez.
+    assert.equal(await chat.isDisabled('.card.task button:not(.ghost)'), true);
     // Historial: el chat quedó guardado (mismo historial que el chat de Inicio).
     await chat.click('#new');
     assert.equal(await chat.locator('#log .msg').count(), 0, 'Nuevo chat vacío');

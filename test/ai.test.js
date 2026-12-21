@@ -73,3 +73,62 @@ test('cada herramienta de la IA tiene nivel y los arreglos son de una lista cerr
   assert.ok(!service.some(name => /defend|firewall|mpssvc|sense/i.test(name)), 'nunca servicios de seguridad');
   assert.match(ai.SYSTEM_PROMPT, /proponer_reparacion/);
 });
+
+test('agentes: el enrutador elige al especialista y cada uno recibe solo sus herramientas', () => {
+  const pick = text => ai.pickAgent([{ role: 'user', content: text }]);
+  assert.equal(pick('imprime una página de prueba'), 'impresoras');
+  assert.equal(pick('mi internet está lento'), 'red');
+  assert.equal(pick('no me conecta la VPN'), 'red');
+  assert.equal(pick('reinicia mi OneDrive'), 'office');
+  assert.equal(pick('mi pc anda lento'), 'equipo');
+  assert.equal(pick('crea una carpeta en el escritorio'), 'tareas');
+  assert.equal(pick('hola, ¿qué puedes hacer?'), 'general');
+  // Seguimiento corto: sigue el agente que venía atendiendo (y los resultados de tareas no cuentan).
+  assert.equal(ai.pickAgent([{ role: 'user', content: 'mi impresora no imprime' }, { role: 'assistant', content: '...' }, { role: 'user', content: '[Resultado de la tarea «x»] Terminó bien.' }, { role: 'user', content: 'sí, hazlo' }]), 'impresoras');
+  for (const id of Object.keys(ai.AGENTS)) {
+    const setup = ai.agentSetup(id), names = setup.tools.map(tool => tool.function.name);
+    assert.ok(names.length <= 30, id + ': hasta 30 herramientas');
+    if (id !== 'general') { assert.ok(names.includes('derivar'), id + ' puede derivar'); assert.ok(names.includes('ejecutar_tarea'), id + ' puede proponer tareas'); assert.match(setup.prompt, new RegExp(ai.AGENTS[id].name)); }
+    for (const name of names) assert.ok(name === 'derivar' || ai.TOOL_LEVEL[name], id + ': herramienta desconocida ' + name);
+  }
+});
+
+test('agentes: derivar cambia de especialista y sus herramientas en la misma respuesta', async () => {
+  const bodies = [];
+  const fetch = async (url, options) => {
+    const body = JSON.parse(options.body); bodies.push(body);
+    if (bodies.length === 1) return reply({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'd1', type: 'function', function: { name: 'derivar', arguments: '{"agente":"impresoras"}' } }] } }] });
+    if (bodies.length === 2) return reply({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'p1', type: 'function', function: { name: 'ver_impresoras', arguments: '{}' } }] } }] });
+    return reply({ choices: [{ message: { content: 'Tu impresora está lista.' } }] });
+  };
+  const ran = [];
+  const result = await ai.runAgent({ provider: 'groq', key: 'k', model: 'm', history: [{ role: 'user', content: 'reinicia mi OneDrive' }], fetch, runTool: async name => { ran.push(name); return { data: {} }; } });
+  assert.deepEqual(result.agents, ['office', 'impresoras']); assert.equal(result.agentName, 'Impresoras');
+  assert.ok(!bodies[0].tools.some(tool => tool.function.name === 'ver_impresoras'));
+  assert.ok(bodies[1].tools.some(tool => tool.function.name === 'ver_impresoras'));
+  assert.match(bodies[1].messages[0].content, /agente «Impresoras»/);
+  assert.deepEqual(ran, ['ver_impresoras'], 'derivar no llega a las herramientas del equipo');
+  assert.deepEqual(result.steps.map(step => step.tool), ['ver_impresoras']);
+});
+
+test('modelos: ante el límite pasa al siguiente modelo conectado sin repetir herramientas', async () => {
+  const calls = [];
+  const fetch = async (url, options) => {
+    const body = JSON.parse(options.body); calls.push(body.model);
+    if (calls.length === 1) return reply({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'q1', type: 'function', function: { name: 'imprimir_pagina_prueba', arguments: '{}' } }] } }] });
+    if (body.model !== 'llama') return reply({ error: { message: 'quota' } }, 429);
+    return reply({ choices: [{ message: { content: 'Listo, se imprimió.' } }] });
+  };
+  const ran = [];
+  const result = await ai.runAgent({ provider: 'lumacast', key: 'id', model: 'gemini-x', history: [{ role: 'user', content: 'imprime una página de prueba' }], fetch, runTool: async name => { ran.push(name); return { data: { ok: true } }; }, fallbacks: [{ provider: 'lumacast', model: 'gemini-x' }, { provider: 'lumacast', model: '@cf/openai/gpt-oss-120b' }, { provider: 'groq', key: 'k', model: 'llama' }] });
+  assert.equal(result.text, 'Listo, se imprimió.');
+  assert.deepEqual(ran, ['imprimir_pagina_prueba'], 'la impresión no se repite');
+  // El mismo modelo no se repite; otro modelo del servidor de LumaCast sí (otro cupo), y luego Groq.
+  assert.deepEqual(calls, ['gemini-x', 'gemini-x', '@cf/openai/gpt-oss-120b', 'llama']);
+  assert.equal(result.provider, 'groq');
+  assert.deepEqual(result.switched.map(item => [item.from, item.to]), [['Gemini', 'GPT-OSS 120B (el más capaz)'], ['GPT-OSS 120B (el más capaz)', 'Groq']]);
+  // Sin otros modelos, el error llega al usuario; los rechazos por herramientas no cambian de modelo.
+  await assert.rejects(ai.runAgent({ provider: 'groq', key: 'k', model: 'm', history: [{ role: 'user', content: 'hola' }], fetch: async () => reply({}, 429), runTool: async () => ({}) }), /uso gratis/);
+  assert.equal(ai.canFallback({ status: 429 }), true); assert.equal(ai.canFallback({ status: 503 }), true); assert.equal(ai.canFallback({}), true);
+  assert.equal(ai.canFallback({ status: 400, toolsUnsupported: true }), false);
+});

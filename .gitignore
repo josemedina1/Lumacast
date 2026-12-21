@@ -4,3 +4,6 @@ dist/
 artifacts/
 vendor/vpn-service/
 vendor/updates-service/
+
+# Cache local de wrangler (servidor de LumaCast en Cloudflare)
+.wrangler/

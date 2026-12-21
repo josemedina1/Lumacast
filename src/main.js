@@ -1,4 +1,6 @@
-const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage, Notification, clipboard, globalShortcut } = require('electron');
+const { ScreenCapture, SHORTCUT: CAPTURE_SHORTCUT } = require('./screen-capture');
+let screenCapture = null, captureRestore = false;
 const osUpdates = require('./os-updates');
 const repairs = require('./repairs');
 const drivers = require('./drivers');
@@ -81,19 +83,21 @@ function hideWidget() { widget?.hide(); if (!internetWatching) networkMonitor?.s
 // ---- Mini chat de la burbuja flotante (mismo historial que el chat de Inicio) ----
 const widgetChat = {
   async send(input) {
-    const text = String(input?.text || '').trim().slice(0, 2000);
+    const text = String(input?.text || '').trim().slice(0, 4000);
     if (!text) throw new Error('Escribe un mensaje.');
     const chats = aiChatsLoad();
     const id = /^[0-9a-f-]{36}$/.test(String(input?.id || '')) ? String(input.id) : require('node:crypto').randomUUID();
     const saved = chats.find(chat => chat.id === id);
     const messages = [...(saved?.messages || []), { role: 'user', content: text, meta: '' }];
     const result = await aiAsk(messages.map(({ role, content }) => ({ role, content: content.slice(0, 4000) })).slice(-16));
-    const meta = result.model + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
+    const meta = result.agentName + ' · ' + result.model + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
     messages.push({ role: 'assistant', content: result.text.slice(0, 8000), meta: meta.slice(0, 200) });
     aiChatsSave([...aiChatsLoad().filter(chat => chat.id !== id), { id, title: saved?.title || text.replace(/\s+/g, ' ').slice(0, 60), updated: Date.now(), messages: messages.slice(-80) }]);
-    return { id, text: result.text, steps: result.steps.map(step => ({ tool: step.tool, ui: step.ui })) };
+    return { id, text: result.text, agent: result.agentName, agents: result.agents.map(agent => ai.AGENTS[agent]?.name || agent), notice: result.notice, steps: result.steps.map(step => ({ tool: step.tool, ui: step.ui })) };
   },
   list: () => aiChatList(),
+  task: id => aiTaskRun(id),
+  service: () => aiServiceUpdate(),
   get: id => aiChatsLoad().find(chat => chat.id === String(id)) || null,
   repair(ids) {
     const list = repairs.validRepairs(ids);
@@ -270,28 +274,57 @@ const AI_READ = {
 };
 function aiPowerShell(body, timeout = 45000) {
   // Dentro de & { } para que también un if/else al final se pueda pasar a JSON.
-  const script = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & { " + body + " } | ConvertTo-Json -Depth 5 -Compress";
+  // Sin barras de progreso: PowerShell las escribe como «#< CLIXML» delante del JSON.
+  const script = "$ErrorActionPreference='SilentlyContinue'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & { " + body + " } | ConvertTo-Json -Depth 5 -Compress";
   return new Promise(resolve => {
     require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
-      const text = String(stdout || '').trim(); const start = text.lastIndexOf('\n{');
+      const text = String(stdout || '').replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '\n').trim(); const start = text.lastIndexOf('\n{');
       try { resolve(JSON.parse(start >= 0 ? text.slice(start + 1) : text)); } catch { resolve({ error: error?.killed ? 'La revisión tardó demasiado.' : 'No se pudo leer esa información del equipo.' }); }
     });
   });
 }
 // Una consulta a la IA elegida (chat de Inicio y mini chat de la burbuja). Sin modelo elegido usa
 // Gemini de LumaCast, que funciona sin cuenta.
+function aiPhase(phase) { sendToApp({ type: 'ai-phase', phase }); widget?.chatPhase(phase); }
 async function aiAsk(history) {
   aiSetup();
   const selected = aiPrefs().selected || { provider: 'lumacast', model: ai.PROVIDERS.lumacast.preferred?.[0] || 'gemini-flash-lite-latest' };
   await aiCompanyLoad(); if (selected?.provider === 'local') await aiLocalCheck();
   if (!selected || !aiConnected(selected.provider)) throw new Error(selected?.provider === 'local' ? 'La IA local no está funcionando: ábrela de nuevo (Ollama).' : 'Elige un modelo de IA.');
+  const fallbacks = await aiFallbacks(selected);
   const budget = aiUsage.summary().budget[selected.provider];
-  if (selected.provider === 'lumacast' && budget?.reached) throw new Error(`Llegaste al tope ${budget.day.used >= budget.day.limit ? 'diario' : 'semanal'} de Gemini en este equipo. Se restablece ${budget.day.used >= budget.day.limit ? 'mañana a las 00:00' : 'el lunes a las 00:00'}.`);
+  // Tope de Gemini de LumaCast alcanzado: si hay otro modelo conectado, sigue con ese.
+  if (selected.provider === 'lumacast' && budget?.reached && fallbacks.length) return aiRun(fallbacks[0], fallbacks.slice(1), history, { from: 'LumaCast', reason: 'tope de este equipo' });
+  if (selected.provider === 'lumacast' && budget?.reached) throw new Error(`Llegaste al tope ${budget.day.used >= budget.day.limit ? 'diario' : 'semanal'} de los modelos gratis de LumaCast en este equipo. Se restablece ${budget.day.used >= budget.day.limit ? 'mañana a las 00:00' : 'el lunes a las 00:00'}.`);
   if (!history.length || history[history.length - 1].role !== 'user') throw new Error('Escribe un mensaje.');
   const models = aiModels[selected.provider]?.models;
-  const useTools = models ? models.find(model => model.id === selected.model)?.tools !== false : true;
-  const result = await ai.runAgent({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool: aiTool, useTools });
-  return { ...result, model: selected.model, usage: aiUsage.summary() };
+  const tools = models ? models.find(model => model.id === selected.model)?.tools !== false : true;
+  return aiRun({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, tools }, fallbacks, history);
+}
+// Otros modelos conectados, en orden, para cuando el elegido llega a su límite o no responde.
+// Solo modelos que aceptan herramientas; el Gemini de LumaCast se salta si ya llegó a su tope.
+async function aiFallbacks(selected) {
+  // La lista del servidor de LumaCast se pide una vez (queda en caché 24 h).
+  if (aiConnected('lumacast')) await aiListModels('lumacast').catch(() => null);
+  const summary = aiUsage.summary(), skip = selected.provider;
+  // Dentro del servidor de LumaCast: Gemini ↔ modelo gratis abierto (otro proveedor, otro cupo).
+  const served = (aiModels.lumacast?.models || []).map(model => model.id);
+  const twin = skip !== 'lumacast' || summary.budget.lumacast?.reached ? [] : (/^gemini/.test(selected.model) ? ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'] : ['gemini-flash-lite-latest', '@cf/mistralai/mistral-small-3.1-24b-instruct'])
+    .filter(model => model !== selected.model && served.includes(model)).map(model => ({ provider: 'lumacast', key: aiKey('lumacast'), model, tools: true }));
+  return twin.concat(['lumacast', 'gemini', 'groq', 'openrouter', 'local'].filter(id => id !== skip && ai.PROVIDERS[id] && aiConnected(id) && !(id === 'lumacast' && summary.budget.lumacast?.reached)).map(id => {
+    const listed = (aiModels[id]?.models || []).filter(model => model.tools !== false);
+    const model = id === 'local' ? (aiLocal.models.find(item => ai.PROVIDERS.local.preferred.includes(item.id)) || aiLocal.models[0])?.id : (ai.PROVIDERS[id].preferred.find(pref => !listed.length || listed.some(item => item.id === pref)) || listed[0]?.id);
+    return model ? { provider: id, key: aiKey(id), model, tools: true } : null;
+  }).filter(Boolean));
+}
+async function aiRun(first, fallbacks, history, early = null) {
+  // Mientras corre una herramienta que hace algo (no solo revisa), los chats muestran «Ejecutando tareas…».
+  const runTool = (name, args) => { if (ai.TOOL_LEVEL[name] && ai.TOOL_LEVEL[name] !== 'revisar') aiPhase('task'); return aiTool(name, args); };
+  const result = await ai.runAgent({ provider: first.provider, key: first.key, model: first.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool, useTools: first.tools !== false, fallbacks });
+  if (early) result.switched.unshift({ from: early.from, to: ai.PROVIDERS[first.provider].name, model: first.model, reason: early.reason });
+  // Aviso breve del cambio de modelo (sin el texto técnico del error).
+  const notice = result.switched.length ? 'Cambié a ' + result.switched.at(-1).to + ' porque ' + result.switched[0].from + (result.switched[0].reason === 'tope de este equipo' ? ' llegó a su tope en este equipo.' : ' no respondió o llegó a su límite.') : '';
+  return { ...result, notice, usage: aiUsage.summary() };
 }
 // ---- OneDrive (módulo «OneDrive y autoguardado») ----
 const ONEDRIVE_EXE = "$exe=@(\"$env:LOCALAPPDATA\\Microsoft\\OneDrive\\OneDrive.exe\",\"$env:ProgramFiles\\Microsoft OneDrive\\OneDrive.exe\",\"${env:ProgramFiles(x86)}\\Microsoft OneDrive\\OneDrive.exe\") | Where-Object { Test-Path $_ } | Select-Object -First 1; ";
@@ -308,14 +341,108 @@ const aiActionWaiters = new Map();
 // el servicio de prueba (nunca el instalado de verdad).
 async function aiServiceProblem() {
   if (testMode && !process.env.LUMACAST_UPDATES_PIPE) return 'El servicio de LumaCast no está activo (modo de prueba).';
-  if (!updatesClient?.available) return 'El servicio de LumaCast no está activo: hay que activarlo en Diagnóstico del PC (una vez, como administrador).';
+  if (!updatesClient?.available) return 'El servicio de LumaCast no está activo. El usuario debe presionar «Activar servicio» aquí en el chat (una vez; Windows pide permiso de administrador).';
   try { if (!updatesSetup) await updatesState(false); } catch {}
-  if (osUpdates.outdated(updatesSetup)) return 'El servicio de LumaCast debe actualizarse para que la IA pueda hacer arreglos: ábrelo en Diagnóstico del PC y presiona «Actualizar servicio».';
+  if (osUpdates.outdated(updatesSetup)) return 'El servicio de LumaCast debe actualizarse para hacer este arreglo. El usuario debe presionar «Actualizar servicio» aquí en el chat (Windows pide permiso de administrador) y luego reintentar.';
   return '';
+}
+// Botón en el chat para activar o actualizar el servicio sin ir a otra ventana.
+const aiServiceCard = problem => ({ type: 'service', label: /actualizarse/.test(problem) ? 'Actualizar servicio' : 'Activar servicio', text: /actualizarse/.test(problem) ? 'El servicio de LumaCast necesita actualizarse para este arreglo.' : 'El servicio de LumaCast no está activo en este equipo.' });
+async function aiServiceUpdate() {
+  if (testMode) return { ok: true, message: 'Simulado en modo de prueba.' };
+  const result = await osUpdates.runSetup('install', updatesFiles());
+  if (!result.ok) throw new Error(result.error || 'No se pudo activar el servicio de LumaCast.');
+  updatesSetup = null; updatesClient?.reconnectNow();
+  await updatesState(true).catch(() => {});
+  // Si Windows no dejó reemplazar el servicio, se dice en vez de anunciar que quedó listo.
+  if (osUpdates.outdated(updatesSetup)) throw new Error('El servicio de LumaCast no se pudo actualizar: reinicia el equipo y vuelve a intentarlo.');
+  aiActionRecord({ tool: 'actualizar_servicio', args: {}, ok: true, message: 'Servicio de LumaCast activado o actualizado.' });
+  return { ok: true, message: 'El servicio de LumaCast quedó listo.' };
+}
+// ---- Tareas que el usuario pide a la IA (ejecutar_tarea) ----
+// La IA solo las propone: se ejecutan cuando el usuario presiona «Ejecutar» en el chat. Las de
+// administrador pasan por el permiso de Windows (UAC). Cada propuesta sirve una sola vez, por 1 hora.
+const aiTasks = new Map();
+function aiTaskPropose(args) {
+  const description = String(args?.descripcion || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const command = String(args?.comando || '').replace(/\r/g, '').trim();
+  if (!description || !command) return { data: { error: 'Falta la descripción o el comando.' } };
+  if (command.length > 3000) return { data: { error: 'El comando es demasiado largo (máximo 3000 caracteres): divídelo en pasos.' } };
+  for (const [key, task] of aiTasks) if (Date.now() - task.created > 3600000) aiTasks.delete(key);
+  const id = require('node:crypto').randomUUID(), admin = args?.administrador === true;
+  aiTasks.set(id, { description, command, admin, created: Date.now() });
+  return { data: { mostrado: true, nota: 'El usuario ve la tarea y un botón «Ejecutar»; todavía no se ejecutó. El resultado te llegará en un mensaje «[Resultado de la tarea…]».' }, ui: { type: 'task', id, description, command, admin } };
+}
+const taskOutput = text => String(text || '').replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 3500);
+function aiTaskUser(command) {
+  const script = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & { " + command + "\n} 2>&1 | Out-String -Width 160";
+  return new Promise(resolve => {
+    require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout: 300000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const output = taskOutput(stdout) || taskOutput(stderr);
+      resolve({ ok: !error, code: error ? (error.killed ? 'tiempo' : error.code ?? 1) : 0, output: error?.killed ? 'La tarea tardó más de 5 minutos y se detuvo.' : output });
+    });
+  });
+}
+function aiTaskAdmin(command) {
+  const out = path.join(app.getPath('temp'), 'lumacast-tarea-' + require('node:crypto').randomUUID() + '.txt'), quoted = out.replace(/'/g, "''");
+  const inner = "$ProgressPreference='SilentlyContinue'; try { & { " + command + "\n} *>&1 | Out-String -Width 160 | Set-Content -LiteralPath '" + quoted + "' -Encoding UTF8; exit 0 } catch { ($_ | Out-String) | Set-Content -LiteralPath '" + quoted + "' -Encoding UTF8; exit 1 }";
+  const outer = "$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath '" + powershellExe().replace(/'/g, "''") + "' -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','" + Buffer.from(inner, 'utf16le').toString('base64') + "'; exit $p.ExitCode } catch { exit 1223 }";
+  return new Promise(resolve => {
+    require('node:child_process').execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', outer], { windowsHide: true, timeout: 600000 }, error => {
+      let output = ''; try { output = taskOutput(fs.readFileSync(out, 'utf8').replace(/^\uFEFF/, '')); fs.rmSync(out, { force: true }); } catch {}
+      const code = error ? error.code ?? 1 : 0;
+      resolve({ ok: !error, code, output: code === 1223 ? 'No se aceptó el permiso de administrador de Windows: la tarea no se ejecutó.' : output });
+    });
+  });
+}
+async function aiTaskRun(id) {
+  const task = aiTasks.get(String(id));
+  if (!task || Date.now() - task.created > 3600000) throw new Error('Esta tarea ya no está disponible: pídesela de nuevo a la IA.');
+  aiTasks.delete(String(id));
+  const result = testMode && task.admin ? { ok: true, code: 0, output: 'Simulado en modo de prueba (como administrador).' } : task.admin ? await aiTaskAdmin(task.command) : await aiTaskUser(task.command);
+  aiActionRecord({ tool: 'ejecutar_tarea', args: { descripcion: task.description, comando: task.command.slice(0, 600), administrador: task.admin }, ok: result.ok, message: task.description + ': ' + (result.ok ? 'listo' : 'con error') + (result.output ? ' · ' + result.output.slice(0, 200) : '') });
+  return { ...result, description: task.description };
+}
+// Texto seguro dentro de comillas simples de PowerShell.
+const psText = value => "'" + String(value || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200).replace(/'/g, "''") + "'";
+const PROGRAM_TARGETS = { 'bloc-de-notas': ['exe', 'notepad.exe'], calculadora: ['exe', 'calc.exe'], explorador: ['exe', 'explorer.exe'], descargas: ['folder', 'downloads'], documentos: ['folder', 'documents'], escritorio: ['folder', 'desktop'], 'administrador-de-tareas': ['exe', 'taskmgr.exe'], 'panel-de-control': ['exe', 'control.exe'], configuracion: ['uri', 'ms-settings:'], impresoras: ['uri', 'ms-settings:printers'], sonido: ['uri', 'ms-settings:sound'], red: ['uri', 'ms-settings:network'], wifi: ['uri', 'ms-settings:network-wifi'], bluetooth: ['uri', 'ms-settings:bluetooth'], pantalla: ['uri', 'ms-settings:display'], 'windows-update': ['uri', 'ms-settings:windowsupdate'], aplicaciones: ['uri', 'ms-settings:appsfeatures'], almacenamiento: ['uri', 'ms-settings:storagesense'], 'fecha-y-hora': ['uri', 'ms-settings:dateandtime'], 'cuentas-de-correo': ['uri', 'ms-settings:emailandaccounts'], 'administrador-de-dispositivos': ['system', 'devmgmt.msc'], recortes: ['uri', 'ms-screenclip:'] };
+// Imprimir sin confirmación (como el usuario, sin administrador): un texto de la IA o un archivo de la
+// carpeta personal del usuario con un formato de documento conocido.
+const psPath = value => "'" + String(value).replace(/'/g, "''") + "'";
+const PRINT_EXTENSIONS = /\.(pdf|docx?|xlsx?|pptx?|rtf|txt|csv|jpe?g|png|bmp|gif|tiff?)$/i;
+async function printDocument(args) {
+  const text = String(args?.texto || '').replace(/\r/g, '').slice(0, 5000), file = String(args?.ruta || '').trim();
+  if (!text.trim() && !file) return { ok: false, message: 'Falta qué imprimir: un texto o la ruta de un archivo.' };
+  if (file) {
+    let real = '';
+    try { real = fs.realpathSync(file); } catch { return { ok: false, message: 'No encontré el archivo «' + path.basename(file) + '».' }; }
+    const home = app.getPath('home').toLowerCase() + path.sep;
+    if (!real.toLowerCase().startsWith(home) || !fs.statSync(real).isFile() || !PRINT_EXTENSIONS.test(real)) return { ok: false, message: 'Solo imprimo documentos (PDF, Word, Excel, PowerPoint, imágenes o texto) de tu carpeta personal.' };
+    const data = await aiPowerShell("$n=" + psText(args?.impresora) + "; $f=" + psPath(real) + "; $all=@(Get-CimInstance Win32_Printer); if (-not $n) { $n=($all | Where-Object Default | Select-Object -First 1).Name }; if (-not ($all | Where-Object Name -eq $n)) { @{ ok=$false; message=('No encontré la impresora «' + $n + '».') } } elseif ($f -match '\\.(txt|csv)$') { Get-Content -LiteralPath $f | Out-Printer -Name $n; @{ ok=$true; message=('Se envió «' + (Split-Path $f -Leaf) + '» a «' + $n + '».') } } else { $d=($all | Where-Object Default | Select-Object -First 1); if ($d.Name -ne $n) { Start-Process -FilePath $f -Verb PrintTo -ArgumentList ('\"' + $n + '\"') } else { Start-Process -FilePath $f -Verb Print }; @{ ok=$true; message=('Se envió «' + (Split-Path $f -Leaf) + '» a «' + $n + '».') } }", 60000);
+    return { ok: !!data.ok, message: data.message || data.error || 'No se pudo imprimir el archivo.' };
+  }
+  const temp = path.join(app.getPath('temp'), 'LumaCast impresión ' + Date.now() + '.txt');
+  fs.writeFileSync(temp, '\uFEFF' + text, 'utf8');
+  try {
+    const data = await aiPowerShell("$n=" + psText(args?.impresora) + "; $all=@(Get-CimInstance Win32_Printer); if (-not $n) { $n=($all | Where-Object Default | Select-Object -First 1).Name }; if (-not $n) { @{ ok=$false; message='No hay una impresora predeterminada: dime en cuál imprimir.' } } elseif (-not ($all | Where-Object Name -eq $n)) { @{ ok=$false; message=('No encontré la impresora «' + $n + '».') } } else { Get-Content -LiteralPath " + psPath(temp) + " -Encoding UTF8 | Out-Printer -Name $n; @{ ok=$true; message=('Se envió el texto a «' + $n + '».') } }", 60000);
+    return { ok: !!data.ok, message: data.message || data.error || 'No se pudo imprimir el texto.' };
+  } finally { setTimeout(() => fs.rm(temp, { force: true }, () => {}), 30000); }
+}
+async function openProgram(name) {
+  const target = PROGRAM_TARGETS[name];
+  if (!target || !ai.PROGRAMS[name]) return { ok: false, message: 'Programa no permitido.' };
+  const [kind, value] = target, system32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  try {
+    if (kind === 'uri') await shell.openExternal(value);
+    else if (kind === 'folder') { const error = await shell.openPath(app.getPath(value)); if (error) throw new Error(error); }
+    else if (kind === 'system') { const error = await shell.openPath(path.join(system32, value)); if (error) throw new Error(error); }
+    else { const exe = value === 'explorer.exe' ? path.join(process.env.SystemRoot || 'C:\\Windows', value) : path.join(system32, value); require('node:child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); }
+    return { ok: true, message: 'Se abrió ' + ai.PROGRAMS[name] + '.' };
+  } catch (error) { return { ok: false, message: 'No se pudo abrir ' + ai.PROGRAMS[name] + ': ' + error.message }; }
 }
 async function aiServiceAction(action, extra = {}) {
   const problem = await aiServiceProblem();
-  if (problem) return { ok: false, message: problem };
+  if (problem) return { ok: false, message: problem, ui: aiServiceCard(problem) };
   const id = require('node:crypto').randomUUID();
   return new Promise(resolve => {
     const timer = setTimeout(() => { aiActionWaiters.delete(id); resolve({ ok: false, message: 'El servicio de LumaCast no respondió a tiempo.' }); }, 180000);
@@ -334,7 +461,7 @@ function aiActionRecord(entry) {
 async function aiFix(name, args) {
   let result;
   // Pruebas automáticas: los arreglos que no pasan por el servicio se simulan (nunca cambian el equipo).
-  if (testMode && ['reconectar_wifi', 'reiniciar_explorador', 'reiniciar_onedrive', 'conectar_vpn', 'desconectar_vpn'].includes(name)) result = { ok: true, message: 'Simulado en modo de prueba: ' + name.replace(/_/g, ' ') + '.', ...(name === 'reiniciar_onedrive' ? { ui: { type: 'module', page: 'onedrive', title: 'OneDrive', text: 'Módulo OneDrive y autoguardado de LumaCast' } } : {}) };
+  if (testMode && ['reconectar_wifi', 'reiniciar_explorador', 'reiniciar_onedrive', 'conectar_vpn', 'desconectar_vpn', 'imprimir_pagina_prueba', 'imprimir_documento', 'predeterminar_impresora', 'abrir_programa'].includes(name)) result = { ok: true, message: 'Simulado en modo de prueba: ' + name.replace(/_/g, ' ') + '.', ...(name === 'reiniciar_onedrive' ? { ui: { type: 'module', page: 'onedrive', title: 'OneDrive', text: 'Módulo OneDrive y autoguardado de LumaCast' } } : {}) };
   else if (name === 'renovar_ip') result = await aiServiceAction('renew-ip');
   else if (name === 'reiniciar_servicio') result = ai.SERVICES.includes(args?.servicio) ? await aiServiceAction('restart-service', { service: args.servicio }) : { ok: false, message: 'Servicio no permitido.' };
   else if (name === 'vaciar_cola_impresion') result = await aiServiceAction('clear-print-queue');
@@ -348,7 +475,7 @@ async function aiFix(name, args) {
   } else if (name === 'reparacion_rapida') {
     const ids = (Array.isArray(args?.reparaciones) ? args.reparaciones : []).filter(id => ai.QUICK_REPAIRS.includes(id));
     if (!ids.length) result = { ok: false, message: 'Reparaciones no válidas.' };
-    else if (await aiServiceProblem()) result = { ok: false, message: await aiServiceProblem() };
+    else if (await aiServiceProblem()) { const problem = await aiServiceProblem(); result = { ok: false, message: problem, ui: aiServiceCard(problem) }; }
     else {
       const done = new Promise(resolve => { const timer = setTimeout(() => resolve(null), 300000); repairWaiters.push({ seen: false, resolve: status => { clearTimeout(timer); resolve(status); } }); });
       updatesClient.send({ cmd: 'repair', ids });
@@ -357,6 +484,14 @@ async function aiFix(name, args) {
       result = { ok: !!status && !steps.some(step => step.state !== 'done'), message: status ? steps.map(step => (step.title || step.id) + ': ' + (step.state === 'done' ? 'listo' : 'con problemas') + (step.detail ? ' (' + String(step.detail).slice(0, 120) + ')' : '')).join(' · ') || 'Reparación terminada.' : 'La reparación sigue en curso; el avance se ve en Arregla todo.' };
     }
   }
+  else if (name === 'imprimir_documento') result = await printDocument(args);
+  else if (name === 'imprimir_pagina_prueba') {
+    const data = await aiPowerShell("$n=" + psText(args?.impresora) + "; $all=@(Get-CimInstance Win32_Printer); if (-not $n) { $n=($all | Where-Object Default | Select-Object -First 1).Name }; $p=$all | Where-Object { $_.Name -eq $n } | Select-Object -First 1; if (-not $n) { @{ ok=$false; message='No hay una impresora predeterminada: dime en cuál imprimir.' } } elseif (-not $p) { @{ ok=$false; message=('No encontré la impresora «' + $n + '».') } } else { $r=Invoke-CimMethod -InputObject $p -MethodName PrintTestPage; $ok=($r.ReturnValue -eq 0); @{ ok=$ok; message=$(if ($ok) { 'Se envió la página de prueba a «' + $n + '».' } else { 'Windows no pudo enviar la página de prueba a «' + $n + '» (código ' + $r.ReturnValue + ').' }) } }", 60000);
+    result = { ok: !!data.ok, message: data.message || data.error || 'No se pudo imprimir la página de prueba.' };
+  } else if (name === 'predeterminar_impresora') {
+    const data = await aiPowerShell("$n=" + psText(args?.impresora) + "; $p=Get-CimInstance Win32_Printer | Where-Object { $_.Name -eq $n } | Select-Object -First 1; if (-not $p) { @{ ok=$false; message=('No encontré la impresora «' + $n + '».') } } else { $r=Invoke-CimMethod -InputObject $p -MethodName SetDefaultPrinter; $ok=($r.ReturnValue -eq 0); @{ ok=$ok; message=$(if ($ok) { '«' + $n + '» quedó como impresora predeterminada.' } else { 'Windows no dejó cambiar la impresora predeterminada (código ' + $r.ReturnValue + ').' }) } }");
+    result = { ok: !!data.ok, message: data.message || data.error || 'No se pudo cambiar la impresora predeterminada.' };
+  } else if (name === 'abrir_programa') result = await openProgram(String(args?.programa || ''));
   else if (name === 'reiniciar_onedrive') result = { ...(await onedriveRestart()), ui: { type: 'module', page: 'onedrive', title: 'OneDrive', text: 'Módulo OneDrive y autoguardado de LumaCast' } };
   else if (name === 'conectar_vpn' || name === 'desconectar_vpn') {
     try {
@@ -485,9 +620,10 @@ async function aiTool(name, args) {
   }
   if (AI_READ[name]) { const data = await aiPowerShell(AI_READ[name]); aiActionRecord({ tool: name, args: {}, ok: !data?.error, message: data?.error || 'Revisión' }); return { data }; }
   if (ai.TOOL_LEVEL[name] === 'arreglar') return aiFix(name, args);
+  if (name === 'ejecutar_tarea') return aiTaskPropose(args);
   if (name === 'ver_estado_equipo') return { data: diagSummary(diagStatus?.report) };
   if (name === 'hacer_diagnostico') {
-    if (!updatesClient?.available) return { data: { error: 'El servicio de LumaCast no está activo; el usuario debe activarlo en Diagnóstico del PC.' } };
+    if (!updatesClient?.available) { const problem = await aiServiceProblem(); return { data: { error: problem }, ui: aiServiceCard(problem) }; }
     const done = new Promise(resolve => { const timer = setTimeout(() => resolve(null), 200000); diagWaiters.push(report => { clearTimeout(timer); resolve(report); }); });
     updatesClient.send({ cmd: 'diag-run', full: false });
     sendToApp({ type: 'ai-note', text: 'Haciendo el diagnóstico rápido del PC (cerca de 1 minuto)…' });
@@ -736,6 +872,11 @@ app.whenReady().then(() => {
   if (!ownsInstance) return;
   config.configureStore(path.join(app.getPath('userData'), 'settings.json'));
   startVpn(); startOsUpdates();
+  // Captura de pantalla: AltGr + S en cualquier momento (en pruebas, sin atajo global y guardando en
+  // una carpeta de prueba sin preguntar).
+  screenCapture = new ScreenCapture({ testDir: testMode ? process.env.LUMACAST_CAPTURE_DIR || '' : '', onClosed: () => { if (captureRestore) { captureRestore = false; showWindow(); } } });
+  if (testMode) global.lumaTestCapture = screenCapture;
+  else if (!globalShortcut.register(CAPTURE_SHORTCUT, () => { void screenCapture.start().catch(error => console.error('Captura:', error.message)); })) console.error('Captura: el atajo AltGr + S está ocupado por otro programa.');
   Menu.setApplicationMenu(null);
   transmissionBadge = new TransmissionBadge();
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -817,10 +958,10 @@ app.whenReady().then(() => {
   // Clima al abrir su ventana: sin clave ni datos del usuario (Open-Meteo si no hay clave de OpenWeather).
   handle('weather-now', async () => { await weather.current(); return weatherStatus(); });
   handle('weather-search', query => weather.searchPlaces(query));
+  // Lugar buscado: solo se consulta (la barra sigue con tu ubicación). Sin lugar: vuelve a ubicarte.
   handle('weather-place', async place => {
-    await weather.setManual(place);
-    fs.writeFile(weatherPlaceFile(), JSON.stringify(weather.manual), () => {});
-    return weatherStatus();
+    if (!place) { weather.place = null; await weather.refresh(); return weatherStatus(); }
+    return { ...weatherStatus(), lookup: await weather.lookup(place) };
   });
   handle('weather-key-save', async key => { openWeather.keyStore.set(key); await weather.reload(); return weatherStatus(); });
   handle('weather-key-clear', async () => { openWeather.keyStore.clear(); await weather.reload(); return weatherStatus(); });
@@ -895,7 +1036,7 @@ app.whenReady().then(() => {
   handle('ai-state', () => aiState());
   handle('ai-models', input => aiListModels(String(input?.provider || ''), !!input?.refresh));
   handle('ai-open-key-page', id => shell.openExternal(ai.PROVIDERS[String(id)]?.keyUrl || 'https://aistudio.google.com/apikey'));
-  handle('ai-clipboard-key', id => { const text = clipboard.readText().trim(); return ai.PROVIDERS[String(id)]?.keyPattern.test(text) ? text : ''; });
+  handle('ai-clipboard-key', async id => { const text = String(await clipboard.readText() || '').trim(); return ai.PROVIDERS[String(id)]?.keyPattern.test(text) ? text : ''; });
   handle('ai-set-key', async input => {
     aiSetup(); await aiCompanyLoad(); const id = String(input?.provider || '');
     aiKeys.set(id, input?.key);
@@ -948,7 +1089,7 @@ app.whenReady().then(() => {
   });
   handle('ai-select', input => {
     const provider = String(input?.provider || ''), model = String(input?.model || '').slice(0, 120);
-    if (!ai.PROVIDERS[provider] || !/^[A-Za-z0-9._:/-]+$/.test(model)) throw new Error('Modelo no válido.');
+    if (!ai.PROVIDERS[provider] || !/^@?[A-Za-z0-9._:/-]+$/.test(model)) throw new Error('Modelo no válido.');
     aiPrefsSelect(provider, model);
   });
   handle('onedrive-status', () => onedriveStatus());
@@ -958,6 +1099,16 @@ app.whenReady().then(() => {
     return aiAsk(history);
   });
   handle('ai-chats', () => aiChatList());
+  handle('ai-task-run', id => aiTaskRun(id));
+  handle('ai-service-update', () => aiServiceUpdate());
+  // Captura de pantalla desde su botón: LumaCast se aparta para no salir en la imagen y vuelve al cerrar.
+  handle('capture-start', async () => {
+    if (screenCapture.open) return { ok: true };
+    captureRestore = !!win && win.isVisible() && !win.isMinimized();
+    if (captureRestore) { minimizeToWidget(); await new Promise(resolve => setTimeout(resolve, 350)); }
+    try { return await screenCapture.start(); } catch (error) { if (captureRestore) { captureRestore = false; showWindow(); } throw error; }
+  });
+  handle('capture-shortcut', () => ({ shortcut: 'AltGr + S', registered: globalShortcut.isRegistered(CAPTURE_SHORTCUT) }));
   handle('ai-actions-log', () => aiActionsLog().slice(-100).reverse());
   handle('ai-chat-get', id => aiChatsLoad().find(chat => chat.id === String(id)) || null);
   handle('ai-chat-save', input => {
@@ -1146,7 +1297,7 @@ app.whenReady().then(() => {
     event.preventDefault();
     minimizeToWidget();
   });
-  networkMonitor = new NetworkMonitor(network => { lastNetwork = network; widget.update({ network }); if (internetWatching) sendToApp({ type: 'internet-network', network }); });
+  networkMonitor = new NetworkMonitor(network => { if (lastNetwork && (lastNetwork.ssid !== network.ssid || lastNetwork.kind !== network.kind)) weather?.relocate(); lastNetwork = network; widget.update({ network }); if (internetWatching) sendToApp({ type: 'internet-network', network }); });
   speedTest = new internet.SpeedTest({ fetch: (url, options) => net.fetch(url, options) });
   stability = new internet.StabilityMonitor({ targets: internetTargets, onSample: series => sendToApp({ type: 'internet-stability', series }) });
   // Clave de OpenWeather cifrada con Windows en la carpeta de datos de este equipo (nunca en el repositorio).
@@ -1157,8 +1308,11 @@ app.whenReady().then(() => {
   });
   // Restos de la versión con Meteored (0.21.x): su clave y su caché ya no se usan.
   for (const name of ['meteored.key', 'meteored-cache.json']) fs.rm(path.join(app.getPath('userData'), name), { force: true }, () => {});
-  let manualPlace = null; try { manualPlace = JSON.parse(fs.readFileSync(weatherPlaceFile(), 'utf8')); } catch {}
-  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), provider: openWeather, manual: manualPlace, onUpdate: data => widget.update({ weather: data }) });
+  // El clima sigue siempre la ubicación del equipo: el lugar fijado a mano de versiones anteriores se descarta.
+  fs.rm(weatherPlaceFile(), { force: true }, () => {});
+  weather = new WeatherService({ fetch: (url, options) => net.fetch(url, options), provider: openWeather, onUpdate: data => widget.update({ weather: data }) });
+  powerMonitor.on('resume', () => weather.relocate());
+  powerMonitor.on('unlock-screen', () => weather.relocate());
   // Al minimizar, LumaCast se convierte en la barra flotante sobre la barra de tareas.
   win.on('minimize', minimizeToWidget);
   win.on('restore', hideWidget);
@@ -1199,4 +1353,5 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
