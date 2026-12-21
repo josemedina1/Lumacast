@@ -209,3 +209,13 @@ test('lanzamiento: solo un golpe brusco al soltar; moverla de lugar (aunque sea 
   const down = path(() => 2.4, 3);
   assert.equal(throwSide(down, end(down), display), null, 'Hacia abajo');
 });
+
+test('sacudida: frases al azar sin repetir la anterior, cortas para el globo, y de mareo aparte', () => {
+  const { SHOUT_TEXTS, SHOUT_DIZZY_TEXTS, shoutPick } = require('../src/floating-widget');
+  assert.ok(SHOUT_TEXTS.length >= 12 && SHOUT_DIZZY_TEXTS.length >= 6);
+  for (const text of [...SHOUT_TEXTS, ...SHOUT_DIZZY_TEXTS]) assert.ok(text.length <= 18, 'cabe en el globo: ' + text);
+  let previous = '', seen = new Set();
+  for (let i = 0; i < 200; i++) { const text = shoutPick(SHOUT_TEXTS, previous); assert.notEqual(text, previous); previous = text; seen.add(text); }
+  assert.ok(seen.size >= SHOUT_TEXTS.length - 2, 'salen casi todas');
+  assert.equal(shoutPick(['a', 'b'], 'a', () => 0.99), 'b');
+});

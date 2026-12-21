@@ -1283,3 +1283,7 @@ main:has(>#lab:not([hidden])){max-width:1440px}
 .ai-log-row[data-ok=false]{border-color:#79404a}
 .ai-log-row .ai-log-time{color:#8fa5bc;font-variant-numeric:tabular-nums}
 .ai-log-row span:last-child{color:#b8c9da;overflow-wrap:anywhere}
+/* Tarea propuesta por la IA: el comando se ve completo antes de ejecutarlo. */
+.ai-task{align-self:stretch}
+.ai-task-code{margin:0;max-height:160px;overflow:auto;padding:7px 9px;border-radius:8px;background:#0b1118;color:#cfe6ff;font:11.5px/1.4 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-word}
+:root[data-theme=light] .ai-task-code{background:#eef3f8;color:#13304d}

@@ -1,8 +1,47 @@
-# LumaCast 0.23.5
+# LumaCast 0.23.6
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
 ## Cambios de esta entrega
+
+### Captura de pantalla (nueva)
+- **AltGr + S** en cualquier momento (o el botón «Captura de pantalla» del inicio) congela la pantalla donde está el mouse, como Lightshot.
+- Cuatro formas: **Rectángulo** (se arrastra y luego se ajusta con las agarraderas o se mueve), **Círculo** (siempre redondo), **Libre** (se dibuja el contorno manteniendo el clic) y **Pantalla completa**.
+- **Destacar:** recuadros de color (rojo, amarillo, verde, azul o rosado) sobre la captura, con Deshacer.
+- **Copiar** deja la imagen en el portapapeles; **Guardar** pregunta dónde (propone Imágenes\Capturas-LumaCast, con fecha y hora) en el formato elegido: PNG, JPG o WEBP. El círculo y el contorno libre quedan con fondo transparente en PNG y WEBP.
+- Atajos: R, C, L y P cambian la forma; D destaca; Ctrl + Z, Ctrl + C, Ctrl + S y Esc.
+
+### Servicio de LumaCast al día
+- Arreglo: después de «Actualizar servicio» el chat seguía pidiendo actualizarlo, porque el servicio nuevo se identificaba con la versión anterior. Ahora queda reconocido y la IA hace el arreglo (vaciar la cola, reiniciar el servicio de impresión…).
+- Las actualizaciones automáticas de LumaCast también actualizan el servicio cuando la versión nueva trae uno más reciente (Windows pide permiso de administrador esa vez).
+- El selector de modelos del chat es una lista simple, sin títulos de grupo.
+- **Imprimir sin confirmar:** «imprime una hoja que diga…» o «imprime este PDF» ya no pide «Ejecutar»: la IA imprime al instante un texto o un documento de tu carpeta personal (PDF, Word, Excel, PowerPoint, imágenes o texto) en la impresora predeterminada o la que digas.
+
+### La IA ejecuta tareas en el equipo (0.23.6)
+- **Tareas directas:** la IA imprime la página de prueba de Windows, cambia la impresora predeterminada y abre programas, carpetas y pantallas de configuración (Bluetooth, sonido, Wi-Fi, Windows Update…) sin pasar por el servicio.
+- **Cualquier otra tarea:** si ninguna herramienta la hace, la IA prepara un comando de PowerShell. El chat muestra qué hará y el comando completo; solo se ejecuta cuando el usuario presiona «Ejecutar» (las de administrador piden el permiso de Windows). El resultado vuelve a la IA, que sigue con la conversación. Cada tarea corre una sola vez y queda en el Registro de Configuraciones.
+- **Servicio desde el chat:** si un arreglo necesita el servicio de LumaCast y está desactualizado o sin activar, el chat muestra el botón «Actualizar servicio» (o «Activar servicio»); al aceptarlo, la IA reintenta sola.
+- Arreglo: las revisiones de la IA ya no fallan cuando PowerShell muestra «Preparando módulos para el primer uso».
+- **Mientras responde**, el chat dice «Ejecutando tareas…» cuando le pides una acción (imprimir, abrir, crear, reiniciar…) o cuando la IA empieza a hacer algo en el equipo, y «Pensando…» cuando es una pregunta.
+
+### Modelos gratis sin cuenta ni clave
+- Configuraciones de la IA → **Modelos** ya no pide claves: solo muestra los **Modelos gratis de LumaCast** (listos para usar) y la IA local opcional. Las claves guardadas por versiones anteriores siguen funcionando y se pueden quitar.
+- El selector del chat ofrece: **Gemini** (Google), **GPT-OSS 120B y 20B** (OpenAI), **Llama 3.3 70B** (Meta) y **Mistral Small 3.1**. Todos aceptan las herramientas y los agentes de LumaCast.
+- Los modelos abiertos corren en el servidor de LumaCast con Cloudflare Workers AI (cupo gratis diario de la cuenta, sin clave de nadie). Si Gemini se satura o llega a su límite, LumaCast cambia solo a GPT-OSS, y al revés.
+
+### Sacudidas
+- Al sacudir fuerte la burbuja, las **estrellas de mareo** giran mientras la sacudes y siguen al soltarla.
+- El globo dice frases al azar sin repetir la anterior (16 frases), y con la sacudida fuerte cambia a frases de mareo («¡Veo estrellas!», «¡Todo da vueltas!»…).
+
+### Agentes especialistas y cambio automático de modelo
+- La IA trabaja con **agentes por rol**: Redes y VPN, Impresoras, Office y OneDrive, Diagnóstico del PC, Tareas y Soporte general. Un enrutador local (sin gastar consultas) elige el agente según lo que pides; si sigues conversando, continúa el mismo.
+- Cada agente recibe solo las herramientas de su área: respuestas más precisas, menos tokens por consulta y espacio para sumar herramientas nuevas sin chocar con el límite de 30.
+- Si el pedido mezcla áreas, el agente **deriva** a otro especialista en la misma respuesta. El chat muestra qué agente respondió (por ejemplo «Agente: Impresoras → Office y OneDrive»).
+- **Cambio automático de modelo:** si el modelo elegido llega a su límite, se cae o no responde, LumaCast sigue con otro modelo conectado que acepte herramientas (Gemini de LumaCast, Gemini con clave, Groq, OpenRouter o la IA local), sin repetir lo que ya hizo, y avisa en una línea a cuál cambió. Con el tope diario del Gemini de LumaCast alcanzado también pasa a otro modelo, si hay uno conectado.
+
+### El clima sigue tu ubicación
+- El clima de la barra y de LumaCast usa siempre la ubicación real del equipo y se actualiza solo: cada pocos minutos, al cambiar de red Wi-Fi o cable, y al volver de suspensión o desbloquear el equipo.
+- En la ventana del clima puedes buscar cualquier comuna, ciudad o país: se muestra como «Consultando: …», sin fijarlo, y «Volver a mi ubicación» regresa al clima automático. El lugar fijado a mano de versiones anteriores se descarta.
 
 ### Burbuja flotante con mini chat (0.23.5)
 - **Nuevo diseño en la esquina:** la barra sobre la barra de tareas es más compacta, con el avatar a la izquierda. A su lado muestra el clima unos segundos y luego la conexión: icono Wi-Fi o de cable en verde (hasta 80 ms), amarillo (hasta 200 ms) o rojo (más lenta o sin red), con los ms debajo. Se repite en ciclo.

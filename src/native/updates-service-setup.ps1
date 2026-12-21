@@ -3,10 +3,12 @@
 #   -Mode install   : copia el servicio a «Archivos de programa\LumaCast Actualizaciones», crea el
 #                     servicio de Windows (cuenta del sistema) y lo inicia. Pide permiso de
 #                     administrador una vez (el instalador de LumaCast ya lo tiene).
+#   -Mode update    : como install, pero solo si el servicio ya está instalado y el nuevo es más
+#                     reciente (lo usan las actualizaciones automáticas de LumaCast).
 #   -Mode uninstall : detiene y quita el servicio y sus archivos.
 # Resultado: una línea JSON (también en -Result, para el proceso elevado).
 param(
-  [ValidateSet('status', 'install', 'uninstall')][string]$Mode = 'status',
+  [ValidateSet('status', 'install', 'update', 'uninstall')][string]$Mode = 'status',
   [string]$ServiceExe = '',
   [string]$Result = '',
   [switch]$Elevated
@@ -59,6 +61,12 @@ function Install-UpdatesService {
 
 try {
   if ($Mode -eq 'status') { Write-Result (Get-Status); exit 0 }
+  if ($Mode -eq 'update') {
+    # Sin servicio o ya al día: no se pide permiso de administrador.
+    $current = Get-Status
+    $new = if ($ServiceExe -and (Test-Path $ServiceExe)) { [version](Get-Item $ServiceExe).VersionInfo.FileVersion } else { $null }
+    if (-not $current.installed -or -not $new -or ($current.version -and [version]$current.version -ge $new)) { $current.updated = $false; Write-Result $current; exit 0 }
+  }
 
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if (-not $admin) {

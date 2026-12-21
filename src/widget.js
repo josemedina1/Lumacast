@@ -150,6 +150,8 @@ function renderDrag(drag) {
   stage.style.setProperty('--squash', String(1 - stretch * 0.6));
   stage.classList.toggle('near-top', !!drag.nearTop);
   setShaking(drag.shake > 0);
+  // Sacudida fuerte: las estrellas de mareo ya giran mientras lo sacuden.
+  stage.classList.toggle('dizzy-live', drag.shake >= 2);
 }
 // Sacudidas: el avatar reclama con un globo de texto mientras lo sacuden y, si fueron más de 3 s
 // seguidos, al soltarlo queda mareado (parpadea rápido, se tambalea y le giran estrellas).
@@ -168,7 +170,7 @@ function setStuck(side) {
 }
 function resetDrag() {
   setShaking(false);
-  stage.classList.remove('dragging', 'near-top');
+  stage.classList.remove('dragging', 'near-top', 'dizzy-live');
   for (const name of ['--tilt', '--stretch-angle', '--stretch', '--squash']) stage.style.removeProperty(name);
 }
 // Entrada al minimizar LumaCast: la barra emerge desde el avatar.
@@ -371,6 +373,7 @@ async function endPress(event) {
   dragging = false; suppressClick = true; resetDrag();
   setTimeout(() => { suppressClick = false; }, 400);
   const result = await api.dragEnd();
+  stage.classList.remove('dizzy-live');
   if (result) setDocked(result.docked);
   // Lanzada: el vuelo y el «chicle» llegan después (stuck); si no, mareo al soltarla.
   if (result?.thrown) return;

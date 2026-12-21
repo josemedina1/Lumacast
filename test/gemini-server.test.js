@@ -68,3 +68,32 @@ test('servidor de Gemini: un modelo que no responde a tiempo pasa al siguiente',
     assert.equal(response.status, 200); assert.equal(models.length, 2);
   } finally { global.fetch = original; }
 });
+
+test('servidor de LumaCast: modelos gratis de Workers AI sin clave, con herramientas', async () => {
+  const worker = (await load()).default;
+  const original = global.fetch; global.fetch = async () => { throw new Error('no debe llamar a Google'); };
+  try {
+    const runs = [];
+    const AI = { async run(model, input) {
+      runs.push({ model, input });
+      if (model.includes('mistral')) return { response: null, tool_calls: [{ name: 'ver_impresoras', arguments: {} }], usage: { prompt_tokens: 5 } };
+      if (model.endsWith('oss-20b')) throw new Error('4006: you have used up your daily free allocation of 10,000 neurons');
+      return { choices: [{ message: { role: 'assistant', content: 'Hola' } }] };
+    } };
+    const env = { AI, PER_INSTALL: { async limit() { return { success: true }; } }, PER_IP: { async limit() { return { success: true }; } } };
+    const models = await (await worker.fetch(new Request('https://x.workers.dev/v1/models'), env)).json();
+    assert.ok(models.data.some(model => model.id === '@cf/openai/gpt-oss-120b' && model.owned_by === 'openai'));
+    assert.ok(!(await (await worker.fetch(new Request('https://x.workers.dev/v1/models'), {})).json()).data.some(model => model.id.startsWith('@cf/')), 'sin binding no se ofrecen');
+    // Sin clave de Gemini también funcionan; la respuesta vuelve en formato OpenAI.
+    const ok = await (await worker.fetch(post({ model: '@cf/openai/gpt-oss-120b', messages: [{ role: 'user', content: 'hola' }] }), env)).json();
+    assert.equal(ok.choices[0].message.content, 'Hola');
+    const tools = await (await worker.fetch(post({ model: '@cf/mistralai/mistral-small-3.1-24b-instruct', messages: [{ role: 'user', content: 'impresora' }, { role: 'assistant', content: null, tool_calls: [{ id: 'a', type: 'function', function: { name: 'x', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'a', content: '{}' }], tools: [{ type: 'function', function: { name: 'ver_impresoras' } }] }), env)).json();
+    assert.equal(tools.choices[0].message.tool_calls[0].function.name, 'ver_impresoras');
+    assert.equal(tools.choices[0].message.tool_calls[0].function.arguments, '{}');
+    assert.equal(runs[1].input.messages[1].content, '', 'contenido vacío en vez de null');
+    assert.equal(runs[1].input.tools.length, 1);
+    const spent = await worker.fetch(post({ model: '@cf/openai/gpt-oss-20b', messages: [{ role: 'user', content: 'x' }] }), env);
+    assert.equal(spent.status, 429); assert.match((await spent.json()).error.message, /uso gratis/);
+    assert.equal((await worker.fetch(post({ model: '@cf/openai/gpt-oss-120b', messages: [{ role: 'user', content: 'x' }] }), { PER_INSTALL: env.PER_INSTALL, PER_IP: env.PER_IP })).status, 503);
+  } finally { global.fetch = original; }
+});

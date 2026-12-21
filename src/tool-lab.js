@@ -71,20 +71,6 @@
       help: 'Reinicia OneDrive con el comando oficial de Microsoft y revisa por qué un archivo no tiene autoguardado.'
     },
     {
-      id: 'capture', icon: 'capture', name: 'Captura de pantalla', tagline: 'Captura, destaca y comparte lo que ves.', level: 'Fácil',
-      action: 'Nueva captura',
-      preview: { title: 'Se guarda en', rows: [['Carpeta', 'Imágenes\\Capturas-LumaCast']] },
-      features: [
-        ['Zona, ventana o pantalla', 'Elige qué capturar.'],
-        ['Dibuja encima', 'Flechas, recuadros, marcador y texto para destacar el contenido.'],
-        ['Copiar', 'Al portapapeles para pegar en un correo o chat.'],
-        ['Guardar', 'En Imágenes\\Capturas-LumaCast, con fecha y hora.']
-      ],
-      decisions: ['Atajo de teclado para capturar.'],
-      settings: ['Carpeta de las capturas', 'Atajo de teclado', 'Copiar al portapapeles al capturar'],
-      help: 'Captura la pantalla, dibuja encima para destacar y cópiala o guárdala en Imágenes\\Capturas-LumaCast.'
-    },
-    {
       id: 'search', icon: 'search', name: 'Buscador de archivos en red', tagline: 'Encuentra dónde está un archivo en las carpetas de la empresa.', level: 'Alta',
       action: 'Buscar',
       preview: { title: 'Índice', rows: [['Carpetas', '—'], ['Archivos', '—'], ['Actualizado', '—']] },

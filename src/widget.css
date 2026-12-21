@@ -208,7 +208,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
    Mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo que sigue al
    cursor. Se estira en la dirección del movimiento y se ilumina cerca del borde superior. */
 .stage.dragging{display:grid;place-items:center;position:absolute;inset:0;width:auto;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.stage.dragging .bubbles,.stage.dragging .dock-end,.stage.dragging .bar>:not(.logo){display:none!important}
+.stage.dragging .bubbles,.stage.dragging .dock-end,.stage.dragging .bar>:not(.logo):not(.dizzy-stars){display:none!important}
 .stage.dragging .bar{position:relative;inset:auto;order:0;flex:none;display:grid;place-items:center;width:42px;height:42px;padding:0;border-radius:50%;
   background:radial-gradient(circle at 50% 35%,var(--glass-hover),var(--glass));border:1px solid var(--edge);
   box-shadow:0 3px 8px #00000080,0 0 0 2px #5cc2ff2e;cursor:grabbing;
@@ -360,7 +360,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .dizzy-stars i{position:absolute;left:-4px;top:-6px;font-size:10px;font-style:normal;line-height:1;color:#ffd54a;text-shadow:0 0 3px #000a;animation:dz-orbit 1s linear infinite}
 .dizzy-stars i:nth-child(2){animation-delay:-.33s}.dizzy-stars i:nth-child(3){animation-delay:-.66s}
 @keyframes dz-orbit{from{transform:rotate(0) translateX(15px) rotate(0) scale(1,2.2)}to{transform:rotate(360deg) translateX(15px) rotate(-360deg) scale(1,2.2)}}
-.stage.dizzy:not(.dragging) .dizzy-stars{display:block}
+.stage.dizzy:not(.dragging) .dizzy-stars,.stage.dizzy-live .dizzy-stars{display:block}
 .stage.dizzy:not(.dragging) .logo{animation:dz-wobble .6s ease-in-out 4}
 @keyframes dz-wobble{0%,100%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}}
 .stage.flying .logo{animation:fly-spin .3s linear infinite}

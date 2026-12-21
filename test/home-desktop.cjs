@@ -122,7 +122,7 @@ const root = path.resolve(__dirname, '..');
 
     // Herramientas: Transmitir pantalla primero y destacada.
     const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-vpn', 'home-lab']);
+    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-capture', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-vpn', 'home-lab']);
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
     // Tema, actualización y barra flotante ya no están en Inicio (Configuración arriba y minimizar).

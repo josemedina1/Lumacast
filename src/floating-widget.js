@@ -80,7 +80,14 @@ function orbBounds(point, display) {
 const SHAKE_SPEED = 8, SHAKE_WINDOW = 700, SHAKE_GRACE = 500, SHAKE_TALK = 1000, SHAKE_DIZZY = 2000, SHOUT_READ = 2000;
 // Globo de texto: ventana aparte, transparente y sin clics, que acompaña al avatar (así el círculo
 // nunca cambia de tamaño mientras se arrastra: sin parpadeos ni saltos).
-const SHOUT_WIDTH = 190, SHOUT_HEIGHT = 46, SHOUT_TEXTS = ['¡Suéltame!', '¡No me sacudas!', '¡Ayudaaa!', '¡Me mareo!'];
+// Frases al azar mientras lo sacuden (sin repetir la anterior); con la sacudida fuerte, frases de mareo.
+const SHOUT_WIDTH = 190, SHOUT_HEIGHT = 46;
+const SHOUT_TEXTS = ['¡Suéltame!', '¡No me sacudas!', '¡Ayudaaa!', '¡Bájame!', '¡Oye, tranquilo!', '¡Que me caigo!', '¡Alto ahí!', '¡Socorro!', '¡Así no!', '¡Me despeinas!', '¡Con cuidado!', '¡Ey, ey, ey!', '¡Pido tregua!', '¡No soy maraca!', '¡Llamen a TI!', '¡Bájale!'];
+const SHOUT_DIZZY_TEXTS = ['¡Me mareo!', '¡Todo da vueltas!', '¡Veo estrellas!', '¡Ay, mi cabeza!', '¡Voy a vomitar!', '¡Para, por favor!', '¿Dónde estoy?', '¡Qué mareo!'];
+function shoutPick(list, previous, random = Math.random) {
+  const options = list.filter(text => text !== previous);
+  return options[Math.floor(random() * options.length)] || list[0];
+}
 // Ayuda al pasar el mouse (dos etiquetas blancas).
 const HINT_WIDTH = 210, HINT_HEIGHT = 74;
 const SHOUT_PAD = 0;
@@ -103,8 +110,8 @@ function shakeTracker() {
       peak = Math.max(peak, level);
       return level;
     },
-    // Mareado al soltar: llegó a 3 s y seguía sacudiendo hace poco.
-    dizzy(now) { return peak >= 2 && now - lastFlip <= 900; }
+    // Mareado al soltar: la sacudida llegó a SHAKE_DIZZY y siguió hasta hace poco (2,5 s).
+    dizzy(now) { return peak >= 2 && now - lastFlip <= 2500; }
   };
 }
 // Lanzamiento: un golpe brusco del mouse hacia un costado al soltar. El avatar vuela hasta ese borde
@@ -347,6 +354,8 @@ class FloatingWidget {
     chatGuard('wchat-list', () => this.chat?.list() || []);
     chatGuard('wchat-get', id => this.chat?.get(id) || null);
     chatGuard('wchat-repair', ids => this.chat?.repair(ids));
+    chatGuard('wchat-task', id => { this.touch(); return this.chat?.task(id); });
+    chatGuard('wchat-service', () => this.chat?.service());
     chatGuard('wchat-open', page => { this.send('widget-close'); return this.chat?.open(page); });
     // Vuelve sola a la esquina si nadie la usa (revisión cada 30 s).
     this.idleTimer = setInterval(() => { if (this.visible && Date.now() - this.lastActivity >= this.idleMs) { this.lastActivity = Date.now(); this.goHome(); } }, Math.min(30000, Math.max(250, this.idleMs / 4)));
@@ -460,6 +469,7 @@ class FloatingWidget {
     return x - bounds.x < margin || bounds.x + bounds.width - x < margin || y - bounds.y < margin || bounds.y + bounds.height - y < margin;
   }
   // Avisos de la IA (lo que hizo en el equipo) también en el mini chat.
+  chatPhase(phase) { if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.webContents.send('wchat-phase', phase); }
   chatNote(payload) { if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.webContents.send('wchat-note', payload); }
   get visible() { return this.alive && this.window.isVisible(); }
   // ---- Posición ----
@@ -546,7 +556,7 @@ class FloatingWidget {
       const top = orbNearTop(cursor, display);
       const level = shake.step(velocity, now);
       if (level !== shout) {
-        const was = shout; shout = level;
+        const was = shout; shout = level; this.shoutLevel = level;
         if (shout && !was) this.showShout(orb, display); else if (!shout) this.endShout();
         sent.top = null; // fuerza el envío con el nivel nuevo
       }
@@ -633,10 +643,10 @@ class FloatingWidget {
   }
   showShout(orb, display) {
     this.ensureShout(); this.hinting = false;
-    let index = 0;
     const say = () => {
       const win = this.shoutWindow; if (!win || win.isDestroyed()) return;
-      win.webContents.send('shout-text', { text: SHOUT_TEXTS[index++ % SHOUT_TEXTS.length], below: this.shoutBelow });
+      this.shoutText = shoutPick(this.shoutLevel >= 2 ? SHOUT_DIZZY_TEXTS : SHOUT_TEXTS, this.shoutText);
+      win.webContents.send('shout-text', { text: this.shoutText, below: this.shoutBelow });
       this.shoutSaidAt = Date.now();
     };
     this.moveShout(orb, display);
@@ -921,4 +931,4 @@ class FloatingWidget {
   }
 }
 
-module.exports = { MENU_SIZE, MENU_SETS, ringLayout, creditSpot, ringBox, floatingMenuBounds, EDGE_GAP, chatBounds, CHAT_WIDTH, CHAT_SMALL, CHAT_FULL, MENU_WIDTH, WIDGET_IDLE, shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
+module.exports = { SHOUT_TEXTS, SHOUT_DIZZY_TEXTS, shoutPick, MENU_SIZE, MENU_SETS, ringLayout, creditSpot, ringBox, floatingMenuBounds, EDGE_GAP, chatBounds, CHAT_WIDTH, CHAT_SMALL, CHAT_FULL, MENU_WIDTH, WIDGET_IDLE, shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };

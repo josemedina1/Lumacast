@@ -11,6 +11,18 @@ test('compara versiones del servicio y detecta uno antiguo', () => {
   assert.equal(osUpdates.outdated({ installed: false, version: '' }), false);
 });
 
+// La versión que lee el estado (FileVersion del .exe) debe ser la del servicio: si no, LumaCast
+// pide «Actualizar servicio» para siempre aunque ya esté actualizado.
+test('la versión de archivo de los servicios coincide con su versión', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  for (const [file, expected] of [['native/updates-service/LumaCastUpdatesService.cs', osUpdates.SERVICE_VERSION], ['native/vpn-service/LumaCastVpnService.cs', require('../src/vpn').SERVICE_VERSION]]) {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    const fileVersion = source.match(/AssemblyFileVersion\("([\d.]+)"\)/)[1], version = source.match(/const string Version = "([\d.]+)"/)[1];
+    assert.equal(fileVersion, version + '.0', file);
+    assert.equal(version, expected, file);
+  }
+});
+
 test('agrupa normales, opcionales y nuevas versiones', () => {
   const result = osUpdates.summarize({ updates: [
     { id: 'a', kind: 'normal', state: 'available' }, { id: 'b', kind: 'optional', state: 'installed' },

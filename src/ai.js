@@ -11,8 +11,8 @@ const crypto = require('node:crypto');
 const GEMINI_SERVER = 'https://lumacast-gemini.lumacast.workers.dev';
 const PROVIDERS = {
   lumacast: {
-    name: 'Gemini', base: GEMINI_SERVER ? GEMINI_SERVER.replace(/\/?$/, '/') + 'v1/' : '', keyless: true, server: true, preferred: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.5-flash-lite'],
-    privacy: 'Listo para usar: sin cuenta ni clave. Usa el servidor de Gemini de LumaCast; el cupo gratis es compartido entre todos y Google puede usar lo que se escribe para mejorar sus productos. No escribas contraseñas ni datos sensibles.'
+    name: 'Modelos gratis de LumaCast', base: GEMINI_SERVER ? GEMINI_SERVER.replace(/\/?$/, '/') + 'v1/' : '', keyless: true, server: true, preferred: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.5-flash-lite'],
+    privacy: 'Listo para usar: sin cuenta ni clave. Gemini (Google) y modelos abiertos (GPT-OSS, Llama y Mistral) a través del servidor de LumaCast; se eligen en el selector del chat. El cupo gratis es compartido entre todos y Google puede usar lo que se escribe con Gemini para mejorar sus productos. No escribas contraseñas ni datos sensibles.'
   },
   gemini: {
     name: 'Gemini con tu clave', company: true, base: 'https://generativelanguage.googleapis.com/v1beta/openai/', keyUrl: 'https://aistudio.google.com/apikey',
@@ -110,10 +110,20 @@ function readLimits(headers) {
 }
 
 // ---- Modelos ----
+// Modelos gratis del servidor de LumaCast (Cloudflare Workers AI): nombre y familia para el selector.
+const FREE_NAMES = {
+  '@cf/openai/gpt-oss-120b': ['GPT-OSS 120B (el más capaz)', 'GPT-OSS (OpenAI)'],
+  '@cf/openai/gpt-oss-20b': ['GPT-OSS 20B (rápido)', 'GPT-OSS (OpenAI)'],
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast': ['Llama 3.3 70B', 'Llama (Meta)'],
+  '@cf/mistralai/mistral-small-3.1-24b-instruct': ['Mistral Small 3.1', 'Mistral']
+};
 function filterModels(id, data) {
   const list = Array.isArray(data?.data) ? data.data : [];
   if (id === 'gemini') return list.map(model => String(model.id).replace(/^models\//, '')).filter(name => /^gemini-/.test(name) && !/embedding|image|tts|audio|live|vision|aqa|learnlm|robotics/i.test(name)).map(name => ({ id: name, name: name.replace(/^gemini-/, 'Gemini ').replace(/-/g, ' '), tools: true }));
-  if (id === 'lumacast') return list.map(model => String(model.id).replace(/^models\//, '')).filter(name => /^gemini-/.test(name)).map(name => ({ id: name, name: ({ 'gemini-flash-latest': 'Gemini Flash (el más nuevo)', 'gemini-flash-lite-latest': 'Gemini Flash Lite (más rápido)' }[name] || name.replace(/^gemini-/, 'Gemini ').replace(/-/g, ' ')), tools: true }));
+  // Servidor de LumaCast: Gemini y los modelos gratis de Cloudflare (sin cuenta ni clave), agrupados por familia.
+  if (id === 'lumacast') return list.map(model => String(model.id).replace(/^models\//, '')).filter(name => /^gemini-/.test(name) || FREE_NAMES[name]).map(name => FREE_NAMES[name]
+    ? { id: name, name: FREE_NAMES[name][0], family: FREE_NAMES[name][1], tools: true }
+    : { id: name, name: ({ 'gemini-flash-latest': 'Gemini Flash (el más nuevo)', 'gemini-flash-lite-latest': 'Gemini Flash Lite (más rápido)' }[name] || name.replace(/^gemini-/, 'Gemini ').replace(/-/g, ' ')), family: 'Gemini (Google)', tools: true });
   if (id === 'local') return list.map(model => ({ id: model.id, name: model.id, tools: /^(qwen|llama3\.[123]|mistral|granite|command-r)/i.test(model.id) }));
   if (id === 'groq') return list.filter(model => model.active !== false && !/whisper|tts|guard|playai|orpheus|distil|prompt-guard/i.test(model.id)).map(model => ({ id: model.id, name: model.id, tools: true, context: model.context_window }));
   return list.filter(model => model.pricing && Number(model.pricing.prompt) === 0 && Number(model.pricing.completion) === 0 && /:free$/.test(model.id))
@@ -131,8 +141,10 @@ const REPAIR_IDS = ['network', 'printer', 'audio', 'windows-update', 'system-fil
 const QUICK_REPAIRS = ['printer', 'audio', 'time', 'cleanup'];
 const SERVICES = ['Spooler', 'Audiosrv', 'AudioEndpointBuilder', 'W32Time', 'WlanSvc', 'bthserv', 'wuauserv', 'BITS', 'WSearch', 'Dnscache', 'NlaSvc', 'netprofm'];
 const none = { type: 'object', properties: {} };
+// Programas y pantallas de Windows que la IA puede abrir directamente (abrir_programa).
+const PROGRAMS = { 'bloc-de-notas': 'Bloc de notas', calculadora: 'Calculadora', explorador: 'Explorador de archivos', descargas: 'Carpeta Descargas', documentos: 'Carpeta Documentos', escritorio: 'Carpeta Escritorio', 'administrador-de-tareas': 'Administrador de tareas', 'panel-de-control': 'Panel de control', configuracion: 'Configuración de Windows', impresoras: 'Impresoras y escáneres', sonido: 'Configuración de sonido', red: 'Red e internet', wifi: 'Redes Wi-Fi', bluetooth: 'Bluetooth y dispositivos', pantalla: 'Pantalla', 'windows-update': 'Windows Update', aplicaciones: 'Aplicaciones instaladas', almacenamiento: 'Almacenamiento', 'fecha-y-hora': 'Fecha y hora', 'cuentas-de-correo': 'Cuentas de correo', 'administrador-de-dispositivos': 'Administrador de dispositivos', 'recortes': 'Recortes (captura de pantalla)' };
 // Nivel de cada herramienta: revisar (solo lee), arreglar (cambio seguro, lo hace la IA) o proponer.
-const TOOL_LEVEL = { ver_procesos: 'revisar', ver_red: 'revisar', ver_impresoras: 'revisar', ver_sonido: 'revisar', ver_espacio: 'revisar', ver_errores_recientes: 'revisar', ver_programas_inicio: 'revisar', ver_estado_equipo: 'revisar', hacer_diagnostico: 'revisar', ver_tpm: 'revisar', renovar_ip: 'arreglar', reconectar_wifi: 'arreglar', reiniciar_servicio: 'arreglar', vaciar_cola_impresion: 'arreglar', cerrar_programa: 'arreglar', reiniciar_explorador: 'arreglar', reparacion_rapida: 'arreglar', ver_onedrive: 'revisar', medir_velocidad: 'revisar', reiniciar_onedrive: 'arreglar', conectar_vpn: 'arreglar', desconectar_vpn: 'arreglar', abrir_herramienta: 'abrir', proponer_reparacion: 'proponer' };
+const TOOL_LEVEL = { ver_procesos: 'revisar', ver_red: 'revisar', ver_impresoras: 'revisar', ver_sonido: 'revisar', ver_espacio: 'revisar', ver_errores_recientes: 'revisar', ver_programas_inicio: 'revisar', ver_estado_equipo: 'revisar', hacer_diagnostico: 'revisar', ver_tpm: 'revisar', renovar_ip: 'arreglar', reconectar_wifi: 'arreglar', reiniciar_servicio: 'arreglar', vaciar_cola_impresion: 'arreglar', cerrar_programa: 'arreglar', reiniciar_explorador: 'arreglar', reparacion_rapida: 'arreglar', ver_onedrive: 'revisar', medir_velocidad: 'revisar', reiniciar_onedrive: 'arreglar', conectar_vpn: 'arreglar', desconectar_vpn: 'arreglar', abrir_herramienta: 'abrir', proponer_reparacion: 'proponer', imprimir_pagina_prueba: 'arreglar', imprimir_documento: 'arreglar', predeterminar_impresora: 'arreglar', abrir_programa: 'arreglar', ejecutar_tarea: 'proponer' };
 const MORE_TOOLS = [
   { type: 'function', function: { name: 'ver_procesos', description: 'Programas que más usan procesador y memoria ahora, y la RAM libre. Solo lee.', parameters: none } },
   { type: 'function', function: { name: 'ver_red', description: 'Adaptadores de red, IP, puerta de enlace, DNS, Wi-Fi (red y señal), ping a la puerta de enlace y a internet, y si el DNS resuelve. Solo lee.', parameters: none } },
@@ -152,6 +164,11 @@ const MORE_TOOLS = [
   { type: 'function', function: { name: 'medir_velocidad', description: 'Módulo Internet de LumaCast: mide la velocidad real de bajada y subida y la latencia (tarda unos 20 segundos).', parameters: none } },
   { type: 'function', function: { name: 'conectar_vpn', description: 'Módulo VPN de LumaCast: conecta la VPN de la empresa con el usuario ya guardado en LumaCast.', parameters: none } },
   { type: 'function', function: { name: 'desconectar_vpn', description: 'Módulo VPN de LumaCast: desconecta la VPN de la empresa.', parameters: none } },
+  { type: 'function', function: { name: 'imprimir_documento', description: 'Imprime al instante, sin pedir confirmación: un texto que escribes tú (por ejemplo «TEST DE IMPRESIÓN») o un archivo del usuario (PDF, Word, Excel, imagen o texto en su carpeta personal). Úsala para cualquier «imprime…»; nunca uses ejecutar_tarea para imprimir.', parameters: { type: 'object', properties: { texto: { type: 'string', description: 'Texto a imprimir (máximo 5000 caracteres).' }, ruta: { type: 'string', description: 'Ruta completa de un archivo del usuario a imprimir, en vez de texto.' }, impresora: { type: 'string', description: 'Nombre exacto de la impresora (de ver_impresoras). Vacío = la predeterminada.' } } } } },
+  { type: 'function', function: { name: 'imprimir_pagina_prueba', description: 'Imprime la página de prueba de Windows en una impresora (si no se indica, en la predeterminada). Para «imprime una página de prueba» o «quiero probar mi impresora».', parameters: { type: 'object', properties: { impresora: { type: 'string', description: 'Nombre exacto de la impresora (de ver_impresoras). Vacío = la predeterminada.' } } } } },
+  { type: 'function', function: { name: 'predeterminar_impresora', description: 'Deja una impresora como predeterminada para este usuario.', parameters: { type: 'object', properties: { impresora: { type: 'string', description: 'Nombre exacto de la impresora (de ver_impresoras).' } }, required: ['impresora'] } } },
+  { type: 'function', function: { name: 'abrir_programa', description: 'Abre un programa, una carpeta o una pantalla de configuración de Windows para el usuario.', parameters: { type: 'object', properties: { programa: { type: 'string', enum: Object.keys(PROGRAMS) } }, required: ['programa'] } } },
+  { type: 'function', function: { name: 'ejecutar_tarea', description: 'Para cualquier tarea del equipo que ninguna otra herramienta hace: propone un comando de PowerShell. El usuario ve la descripción y el comando y lo ejecuta con un botón; el resultado (salida del comando) vuelve a ti en un mensaje que empieza con «[Resultado de la tarea». No se ejecuta nada sin ese clic. administrador=true solo si de verdad hace falta (Windows pedirá permiso).', parameters: { type: 'object', properties: { descripcion: { type: 'string', description: 'Qué hará, en una frase simple para el usuario.' }, comando: { type: 'string', description: 'Script de PowerShell 5.1 que hace la tarea y escribe un resultado breve y legible.' }, administrador: { type: 'boolean' } }, required: ['descripcion', 'comando'] } } },
   { type: 'function', function: { name: 'reparacion_rapida', description: 'Ejecuta reparaciones rápidas de «Arregla todo» sin reinicio: printer=impresoras, audio=sonido, time=hora, cleanup=liberar espacio (temporales de más de 2 días).', parameters: { type: 'object', properties: { reparaciones: { type: 'array', items: { type: 'string', enum: QUICK_REPAIRS } } }, required: ['reparaciones'] } } }
 ];
 const TOOLS = [
@@ -165,11 +182,58 @@ TOOLS.push(...MORE_TOOLS);
 const SYSTEM_PROMPT = `Eres el técnico de soporte TI de LumaCast, integrado en el PC del usuario (Windows 10 y 11 de una empresa). Atiendes en tiempo real: diagnosticas y resuelves problemas del equipo tú mismo con tus herramientas, que funcionan con permisos de administrador a través del servicio de LumaCast. Responde en español de Chile, breve y en palabras simples.
 Cómo trabajas:
 1. Revisa primero (ver_procesos, ver_red, ver_impresoras, ver_sonido, ver_espacio, ver_errores_recientes, ver_programas_inicio, ver_estado_equipo, hacer_diagnostico, ver_tpm). Úsalas sin pedir permiso.
-Las herramientas de LumaCast están a tu disposición para hacer lo que el usuario pida. Cada módulo de LumaCast tiene las suyas: OneDrive (ver_onedrive, reiniciar_onedrive), Internet (ver_red, medir_velocidad, renovar_ip, reconectar_wifi), VPN (conectar_vpn, desconectar_vpn), Arregla todo (reparacion_rapida, proponer_reparacion), Impresoras (ver_impresoras, vaciar_cola_impresion), Diagnóstico (hacer_diagnostico), TPM (ver_tpm) y Controladores y Actualizaciones (abrir_herramienta). Cuando el usuario pide una acción, por ejemplo «reinicia mi OneDrive» o «conecta la VPN», hazla tú mismo de inmediato con la herramienta del módulo que mejor calce con lo que describe; no le des pasos para que lo haga él ni le pidas permiso para acciones seguras. Si ninguna herramienta lo hace, dilo claro y abre el módulo más cercano con abrir_herramienta.
+Ejecutas las tareas que el usuario te pide en su equipo: LumaCast tiene permiso total sobre este PC. Usa la herramienta directa si existe (imprimir_documento, imprimir_pagina_prueba, predeterminar_impresora, abrir_programa, reiniciar_onedrive, etc.); si ninguna sirve, usa ejecutar_tarea con un comando de PowerShell claro y seguro: el usuario lo ejecuta con un botón y te llega el resultado. Nunca digas que no puedes hacer una tarea del equipo sin haber intentado con ejecutar_tarea.
+Las herramientas de LumaCast están a tu disposición para hacer lo que el usuario pida. Cada módulo de LumaCast tiene las suyas: OneDrive (ver_onedrive, reiniciar_onedrive), Internet (ver_red, medir_velocidad, renovar_ip, reconectar_wifi), VPN (conectar_vpn, desconectar_vpn), Arregla todo (reparacion_rapida, proponer_reparacion), Impresoras (ver_impresoras, imprimir_pagina_prueba, predeterminar_impresora, vaciar_cola_impresion), Diagnóstico (hacer_diagnostico), TPM (ver_tpm) y Controladores y Actualizaciones (abrir_herramienta). Cuando el usuario pide una acción, por ejemplo «reinicia mi OneDrive» o «conecta la VPN», hazla tú mismo de inmediato con la herramienta del módulo que mejor calce con lo que describe; no le des pasos para que lo haga él ni le pidas permiso para acciones seguras. Si ninguna herramienta lo hace, dilo claro y abre el módulo más cercano con abrir_herramienta.
 2. Si encuentras la causa y hay un arreglo rápido (renovar_ip, reconectar_wifi, reiniciar_servicio, vaciar_cola_impresion, cerrar_programa, reiniciar_explorador, reparacion_rapida), aplícalo tú mismo sin preguntar y luego vuelve a revisar para confirmar que quedó bien. Antes de cerrar un programa que el usuario podría estar usando (Word, Excel, navegador, Teams), avisa que se pueden perder cambios sin guardar y pide su confirmación.
 3. Los arreglos grandes (red completa con reinicio, Windows Update, archivos del sistema) se ofrecen con proponer_reparacion: el usuario confirma con un botón. Para drivers, actualizaciones de Windows, TPM o VPN usa abrir_herramienta.
 4. Al final di en una o dos frases qué encontraste, qué hiciste y si quedó resuelto.
-Reglas: nunca pidas ni aceptes contraseñas, claves o datos personales. No inventes resultados: todo dato del equipo sale de una herramienta. No ejecutas comandos fuera de tus herramientas. Nunca borras archivos personales ni tocas cuentas, antivirus, firewall, BIOS ni políticas de la empresa: eso lo deriva a TI. Para ofrecer una reparación grande usa siempre proponer_reparacion (ella muestra el botón).`;
+Reglas: nunca pidas ni aceptes contraseñas, claves o datos personales. No inventes resultados: todo dato del equipo sale de una herramienta. Comandos solo con ejecutar_tarea (el usuario los aprueba con un botón). Si una herramienta dice que el servicio de LumaCast debe actualizarse, el usuario ve en el chat el botón «Actualizar servicio»: pídele que lo presione y no le mandes a otra ventana. Nunca borras archivos personales ni tocas cuentas, antivirus, firewall, BIOS ni políticas de la empresa (tampoco con ejecutar_tarea): eso lo deriva a TI. Para ofrecer una reparación grande usa siempre proponer_reparacion (ella muestra el botón).`;
+
+// ---- Agentes por rol ----
+// Cada especialista recibe solo sus herramientas (menos tokens, más precisión) y una instrucción
+// de foco. El enrutador es local (sin gastar consultas): palabras clave del último pedido o, si no
+// hay, el agente que venía atendiendo. Un especialista puede derivar a otro con «derivar».
+const BASIC = ['abrir_herramienta', 'abrir_programa', 'ejecutar_tarea'];
+const AGENTS = {
+  red: { name: 'Redes y VPN', focus: 'internet, Wi-Fi, cable, velocidad, DNS, IP y la VPN de la empresa. Conecta o desconecta la VPN solo si el usuario lo pide o necesita entrar a sistemas de la empresa; que la VPN esté desconectada no es una falla',
+    match: /internet|wi-?fi|wifi|red\b|redes|conexi[oó]n|conectad|velocidad|lent[oa] (el|la|mi)? ?(internet|red|wifi)|ping|dns|\bip\b|router|m[oó]dem|vpn|forti|cable de red|ethernet|navegador no carga|no carga/i,
+    tools: ['ver_red', 'medir_velocidad', 'renovar_ip', 'reconectar_wifi', 'conectar_vpn', 'desconectar_vpn', 'reiniciar_servicio', 'proponer_reparacion', 'ver_estado_equipo', ...BASIC] },
+  impresoras: { name: 'Impresoras', focus: 'impresoras, cola de impresión, páginas de prueba y escáner',
+    match: /impres|imprim|imprime|cola de|esc[aá]ner|escanear|t[oó]ner|papel atascado|spooler/i,
+    tools: ['ver_impresoras', 'imprimir_documento', 'imprimir_pagina_prueba', 'predeterminar_impresora', 'vaciar_cola_impresion', 'reiniciar_servicio', 'reparacion_rapida', 'proponer_reparacion', ...BASIC] },
+  office: { name: 'Office y OneDrive', focus: 'OneDrive, sincronización y autoguardado, Word, Excel, PowerPoint, Outlook y Teams',
+    match: /onedrive|one drive|sincroniz|autoguard|word|excel|powerpoint|outlook|teams|office|correo|sharepoint|documento/i,
+    tools: ['ver_onedrive', 'reiniciar_onedrive', 'ver_procesos', 'cerrar_programa', 'ver_errores_recientes', 'ver_espacio', ...BASIC] },
+  equipo: { name: 'Diagnóstico del PC', focus: 'lentitud, memoria, disco, sonido, pantalla congelada, errores de Windows, TPM, drivers y Windows Update',
+    match: /lent[oa]|se pega|pegad|congel|memoria|\bram\b|disco|espacio|sonido|audio|parlante|aud[ií]fono|micr[oó]fono|error|pantallazo|azul|tpm|driver|controlador|windows update|actualizaci[oó]n de windows|diagn[oó]stic|reinicia solo|calienta|ventilador|bater[ií]a|explorador|barra de tareas|programas? (al|de) inicio/i,
+    tools: ['ver_estado_equipo', 'hacer_diagnostico', 'ver_tpm', 'ver_procesos', 'ver_espacio', 'ver_errores_recientes', 'ver_programas_inicio', 'ver_sonido', 'cerrar_programa', 'reiniciar_explorador', 'reiniciar_servicio', 'reparacion_rapida', 'proponer_reparacion', ...BASIC] },
+  tareas: { name: 'Tareas', focus: 'tareas que el usuario pide hacer en el equipo: abrir programas y carpetas, crear, copiar, mover o renombrar archivos y carpetas, y otras acciones con ejecutar_tarea',
+    match: /\b(abr[ea]|abrir|crea|crear|copia|mueve|renombra|descarga|instala|desinstala|ejecuta|configura|cambia|pon|haz|hazme)\b|carpeta|archivo|escritorio|calculadora|bloc de notas|configuraci[oó]n de/i,
+    tools: ['abrir_programa', 'ejecutar_tarea', 'abrir_herramienta', 'ver_procesos', 'cerrar_programa', 'ver_espacio', 'imprimir_pagina_prueba', 'imprimir_documento'] },
+  general: { name: 'Soporte general', focus: '', tools: null }
+};
+const AGENT_IDS = Object.keys(AGENTS);
+const DERIVE = { type: 'function', function: { name: 'derivar', description: 'Pasa la conversación a otro agente especialista de LumaCast cuando el pedido es de otra área (sus herramientas quedan disponibles enseguida). general = todas las herramientas.', parameters: { type: 'object', properties: { agente: { type: 'string', enum: AGENT_IDS } }, required: ['agente'] } } };
+const realUser = message => message?.role === 'user' && !/^\[/.test(String(message.content || ''));
+// Orden de los agentes al empatar: lo más específico primero.
+function pickAgent(history) {
+  const users = (history || []).filter(realUser).slice(-3).reverse();
+  for (const message of users) {
+    const text = String(message.content || '');
+    const found = ['impresoras', 'red', 'office', 'equipo', 'tareas'].find(id => AGENTS[id].match.test(text));
+    if (found) return found;
+  }
+  return 'general';
+}
+function agentSetup(id) {
+  const agent = AGENTS[id] || AGENTS.general;
+  if (!agent.tools) return { id: AGENTS[id] ? id : 'general', name: agent.name, tools: TOOLS, prompt: SYSTEM_PROMPT };
+  const tools = TOOLS.filter(tool => agent.tools.includes(tool.function.name)).concat(DERIVE);
+  const prompt = SYSTEM_PROMPT + `\nAhora atiendes como el agente «${agent.name}» de LumaCast, especialista en ${agent.focus}. Solo tienes las herramientas de tu área; si el pedido es de otra área, usa derivar (agentes: ${AGENT_IDS.filter(other => other !== id).map(other => other + '=' + AGENTS[other].name).join(', ')}) y sigue con el nuevo agente sin preguntar.`;
+  return { id, name: agent.name, tools, prompt };
+}
+// Errores que justifican pasar a otro modelo conectado (límite, servicio caído, sin respuesta, clave rechazada).
+const canFallback = error => !error.toolsUnsupported && (error.status === undefined || [401, 402, 403, 408, 429].includes(error.status) || error.status >= 500);
 
 // Llamada a /chat/completions con medición de uso.
 async function complete({ provider, key, model, messages, tools, fetch, usage, action = 'chat', timeoutMs = 60000 }) {
@@ -204,25 +268,46 @@ async function complete({ provider, key, model, messages, tools, fetch, usage, a
   return data?.choices?.[0]?.message || { role: 'assistant', content: '' };
 }
 
-// Conversación con herramientas: hasta 4 vueltas de herramientas por mensaje.
-async function runAgent({ provider, key, model, history, fetch, usage, runTool, useTools = true }) {
-  const messages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history.slice(-16)];
-  const steps = [];
-  let tools = useTools ? TOOLS : null;
+// Conversación con herramientas: hasta 8 vueltas por mensaje.
+// agent: id de AGENTS o 'auto' (enrutador local). fallbacks: otros modelos conectados
+// ({ provider, key, model }) por si el actual llega a su límite o no responde: se cambia en la
+// misma vuelta, sin repetir herramientas ya ejecutadas.
+async function runAgent({ provider, key, model, history, fetch, usage, runTool, useTools = true, agent = 'auto', fallbacks = [] }) {
+  let current = agentSetup(agent === 'auto' ? pickAgent(history) : agent);
+  const messages = [{ role: 'system', content: current.prompt }, ...history.slice(-16)];
+  const steps = [], switched = [], agents = [current.id], queue = fallbacks.filter(item => item && !(item.provider === provider && item.model === model));
+  let tools = useTools ? current.tools : null;
+  const done = text => ({ text, steps, tools: !!tools, agent: current.id, agentName: current.name, agents, provider, model, switched });
   for (let round = 0; round < 8; round++) {
     let reply;
     try { reply = await complete({ provider, key, model, messages, tools, fetch, usage, action: round === 0 ? 'chat' : 'chat (tras herramienta)' }); }
     catch (error) {
       // Modelos sin herramientas: se responde solo con texto.
       if (tools && (error.toolsUnsupported || error.status === 400 || error.status === 404)) { tools = null; round--; continue; }
+      // Límite o falla del proveedor: sigue con el siguiente modelo conectado.
+      if (canFallback(error) && queue.length) {
+        const next = queue.shift();
+        const label = (id, name) => FREE_NAMES[name]?.[0] || (id === 'lumacast' && /^gemini/.test(name) ? 'Gemini' : providerOf(id).name);
+        switched.push({ from: label(provider, model), to: label(next.provider, next.model), model: next.model, reason: error.message });
+        ({ provider, key, model } = next); tools = useTools && next.tools !== false ? current.tools : null; round--; continue;
+      }
       throw error;
     }
     const calls = Array.isArray(reply.tool_calls) ? reply.tool_calls.filter(call => call?.function?.name) : [];
-    if (!calls.length || round === 7) return { text: String(reply.content || '').trim() || 'No tengo una respuesta para eso.', steps, tools: !!tools };
+    if (!calls.length || round === 7) return done(String(reply.content || '').trim() || 'No tengo una respuesta para eso.');
     messages.push({ role: 'assistant', content: reply.content || '', tool_calls: calls });
     for (const call of calls) {
       let args = {};
       try { args = JSON.parse(call.function.arguments || '{}'); } catch {}
+      // Derivar: cambia de especialista (instrucción y herramientas) sin salir de la conversación.
+      if (call.function.name === 'derivar') {
+        const target = AGENTS[args.agente] ? args.agente : 'general';
+        current = agentSetup(target); messages[0] = { role: 'system', content: current.prompt };
+        if (tools) tools = current.tools;
+        if (agents.at(-1) !== current.id) agents.push(current.id);
+        messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: true, agente: current.name, mensaje: 'Ahora atiende ' + current.name + '. Sigue con el pedido del usuario usando sus herramientas.' }) });
+        continue;
+      }
       let result;
       try { result = await runTool(call.function.name, args); } catch (error) { result = { error: error.message }; }
       steps.push({ tool: call.function.name, args, ui: result?.ui || null });
@@ -230,7 +315,7 @@ async function runAgent({ provider, key, model, history, fetch, usage, runTool, 
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result?.data ?? result).slice(0, 6000) });
     }
   }
-  return { text: 'No pude terminar la respuesta.', steps, tools: !!tools };
+  return done('No pude terminar la respuesta.');
 }
 
 // ---- OpenRouter: conexión de cuenta (OAuth PKCE con un puerto local temporal) ----
@@ -265,4 +350,4 @@ function openRouterLogin({ openExternal, fetch, http = require('node:http'), tim
   });
 }
 
-module.exports = { PROVIDERS, AiKeys, UsageLog, readLimits, filterModels, sortModels, complete, runAgent, openRouterLogin, pkce, TOOLS, TOOL_PAGES, REPAIR_IDS, QUICK_REPAIRS, SERVICES, TOOL_LEVEL, SYSTEM_PROMPT, LIMITS };
+module.exports = { FREE_NAMES, AGENTS, pickAgent, agentSetup, canFallback, PROGRAMS, PROVIDERS, AiKeys, UsageLog, readLimits, filterModels, sortModels, complete, runAgent, openRouterLogin, pkce, TOOLS, TOOL_PAGES, REPAIR_IDS, QUICK_REPAIRS, SERVICES, TOOL_LEVEL, SYSTEM_PROMPT, LIMITS };

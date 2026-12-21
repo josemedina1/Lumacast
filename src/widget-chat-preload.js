@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('lumaChat', {
   list: () => ipcRenderer.invoke('wchat-list'),
   get: id => ipcRenderer.invoke('wchat-get', String(id)),
   repair: ids => ipcRenderer.invoke('wchat-repair', ids),
+  task: id => ipcRenderer.invoke('wchat-task', String(id)),
+  service: () => ipcRenderer.invoke('wchat-service'),
   open: page => ipcRenderer.invoke('wchat-open', String(page || '')),
-  on: (name, callback) => { if (['wchat-show', 'wchat-hide', 'wchat-place', 'wchat-note'].includes(name)) ipcRenderer.on(name, (_event, data) => callback(data)); }
+  on: (name, callback) => { if (['wchat-show', 'wchat-hide', 'wchat-place', 'wchat-note', 'wchat-phase'].includes(name)) ipcRenderer.on(name, (_event, data) => callback(data)); }
 });

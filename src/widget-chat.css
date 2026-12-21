@@ -19,6 +19,8 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .msg.assistant p{margin:0 0 4px}.msg.assistant p:last-child{margin:0}.msg.assistant ul{margin:2px 0 4px;padding-left:18px}
 .msg.note{align-self:stretch;max-width:none;font-size:11.5px;color:#9ff0c4;background:#3ddc9714;border:1px solid #3ddc9733}
 :root[data-theme=light] .msg.note{color:#106b3c}
+.agent{align-self:flex-start;margin:2px 0 -4px 2px;font-size:10.5px;font-weight:600;letter-spacing:.02em;color:#8fb4d8}
+:root[data-theme=light] .agent{color:#3c6a96}
 .msg.error{align-self:stretch;max-width:none;font-size:11.5px;color:#ffb3bb;background:#ff6b7a14;border:1px solid #ff6b7a33}
 :root[data-theme=light] .msg.error{color:#a3192b}
 .msg.wait{color:var(--muted);font-style:italic}
@@ -46,3 +48,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .head .gem{width:16px;height:16px;flex:none;margin-right:5px}
 .head strong{margin-left:0}
 .hello{margin:auto 6px;color:var(--muted);font-size:12px;line-height:1.45;text-align:center}
+.card .code{margin:0;max-height:120px;overflow:auto;padding:6px 8px;border-radius:8px;background:#0b1118;color:#cfe6ff;font:11px/1.4 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-word}
+:root[data-theme=light] .card .code{background:#eef3f8;color:#13304d}
+.card .row{display:flex;gap:6px}
+.card button.ghost{background:none;border:1px solid var(--edge);color:var(--text)}

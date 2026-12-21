@@ -480,6 +480,7 @@ api.onEvent(message => {
   if (message.type === 'diag-memory') { $('diag-tool-message').textContent = message.message; }
   if (message.type === 'os-updates-error') { $('osu-message').textContent = message.message; }
   if (message.type === 'internet-stability') renderStability(message.series);
+  if (message.type === 'ai-phase' && message.phase === 'task' && aiWaiting) aiWaiting.textContent = WAIT_TASK;
   if (message.type === 'internet-network') renderInternetConnection(message.network);
   if (message.type === 'vpn-progress') { vpnLoad.remote = message.value; vpnLoad.remoteAt = Date.now(); }
   if (message.type === 'vpn-state-error') { status('VPN: ' + message.message); renderVpn(null, message.message, true); }
@@ -1124,7 +1125,7 @@ const WEATHER_ICONS = {
   storm: '<path d="M7 15h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 15Z"/><path d="m12.5 15-2 3.5h3l-2 3.5"/>'
 };
 function renderWeatherNow(info) {
-  const last = info?.last;
+  const last = info?.lookup || info?.last;
   const icon = WEATHER_ICONS[last?.icon] ? last.icon : 'cloud';
   $('weather-now-icon').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + WEATHER_ICONS[icon] + '</svg>';
   $('weather-now-icon').dataset.icon = icon;
@@ -1145,12 +1146,14 @@ function renderWeatherNow(info) {
   } else {
     $('weather-now-place').textContent = info ? 'No se pudo obtener el clima' : 'Buscando tu ubicación…';
     $('weather-now-temp').textContent = '--'; $('weather-now-text').textContent = '';
-    $('weather-now-meta').textContent = info ? 'Revisa la conexión a internet o elige tu comuna abajo.' : '';
+    $('weather-now-meta').textContent = info ? 'Revisa la conexión a internet o busca tu comuna abajo.' : '';
   }
   $('weather-now').classList.toggle('is-loading', !info);
-  const manual = info?.manual;
-  $('weather-place-mode').textContent = manual ? [manual.name, manual.country].filter(Boolean).join(', ') : 'automática';
-  $('weather-place-auto').hidden = !manual;
+  // Lo buscado es solo una consulta: la barra y LumaCast siguen con tu ubicación, que se actualiza sola.
+  const lookup = info?.lookup;
+  $('weather-place-label').firstChild.textContent = lookup ? 'Consultando: ' : 'Ubicación: ';
+  $('weather-place-mode').textContent = lookup ? [lookup.city, lookup.country].filter(Boolean).join(', ') : 'automática (se actualiza sola)';
+  $('weather-place-auto').hidden = !lookup;
   const provider = last?.provider === 'OpenWeather' ? 'OpenWeather' : 'Open-Meteo';
   $('weather-credit').replaceChildren(provider === 'OpenWeather' ? 'Weather data provided by ' : 'Datos del clima: ', Object.assign(document.createElement('b'), { textContent: provider }));
 }
@@ -1663,6 +1666,11 @@ function openInternet() {
 }
 function stopInternet() { void api.internetWatch(false).catch(() => {}); }
 $('home-internet').onclick = openInternet;
+// Captura de pantalla (también con AltGr + S): LumaCast se aparta y vuelve al cerrar la captura.
+$('home-capture').onclick = () => {
+  const line = $('home-capture').querySelector('p'), usual = 'AltGr + S: zona, círculo, libre o pantalla completa';
+  void api.captureStart().catch(error => { line.textContent = cleanError(error); setTimeout(() => { line.textContent = usual; }, 6000); });
+};
 $('internet-back').onclick = () => { if (!busy) void initialize(); };
 $('picker-back').onclick = () => $('cancel-picker').click();
 $('settings-back').onclick = () => $('settings-cancel').click();
@@ -2122,7 +2130,10 @@ function aiRich(text) {
   }
   return box;
 }
+// Resultados de tareas y avisos que se envían a la IA: se muestran como nota, no como mensaje del usuario.
+const aiIsResult = text => /^\[(Resultado de la tarea|El servicio de LumaCast)/.test(String(text || ''));
 function aiAdd(role, text, meta) {
+  if (role === 'user' && aiIsResult(text)) role = 'note';
   const item = el('div', 'ai-msg'); item.dataset.role = role;
   if (role === 'assistant') item.append(aiRich(text)); else item.append(document.createTextNode(text));
   if (meta) item.append(el('small', '', meta));
@@ -2141,6 +2152,36 @@ function aiRepairCard(ui) {
   };
   open.onclick = () => { void openRepairs('fixall').then(() => { fixSelected = new Set(ui.ids); renderFix(); }); };
   row.append(run, open); card.append(row);
+  $('ai-log').append(card); $('ai-log').scrollTop = $('ai-log').scrollHeight;
+}
+// Tarea propuesta por la IA (ejecutar_tarea): se ve el comando y solo corre con «Ejecutar». El
+// resultado vuelve a la IA para que siga.
+const aiTaskResult = (ui, result) => '[Resultado de la tarea «' + ui.description + '»] ' + (result.ok ? 'Terminó bien.' : 'Terminó con error (código ' + result.code + ').') + (result.output ? '\nSalida:\n' + result.output : ' Sin salida.');
+function aiTaskCard(ui) {
+  const card = el('div', 'ai-action ai-task');
+  card.append(el('span', '', (ui.admin ? 'Tarea como administrador: ' : 'Tarea: ') + ui.description), el('pre', 'ai-task-code', ui.command));
+  const row = el('div'), run = el('button', 'primary', 'Ejecutar'), cancel = el('button', 'secondary', 'Cancelar');
+  run.type = cancel.type = 'button';
+  run.onclick = async () => {
+    run.disabled = cancel.disabled = true; run.textContent = ui.admin ? 'Acepta el permiso de Windows…' : 'Ejecutando tareas…';
+    try { const result = await api.aiTaskRun(ui.id); run.textContent = result.ok ? 'Listo' : 'Terminó con error'; void aiChatSend(aiTaskResult(ui, result)); }
+    catch (error) { run.textContent = 'Ejecutar'; run.disabled = cancel.disabled = false; aiAdd('error', cleanError(error)); }
+  };
+  cancel.onclick = () => { run.disabled = cancel.disabled = true; cancel.textContent = 'Cancelada'; };
+  row.append(run, cancel); card.append(row);
+  $('ai-log').append(card); $('ai-log').scrollTop = $('ai-log').scrollHeight;
+}
+// Servicio de LumaCast sin activar o desactualizado: botón aquí mismo (permiso de Windows) y la IA reintenta.
+function aiServiceCard(ui) {
+  const card = el('div', 'ai-action');
+  card.append(el('span', '', ui.text));
+  const row = el('div'), run = el('button', 'primary', ui.label); run.type = 'button';
+  run.onclick = async () => {
+    run.disabled = true; run.textContent = 'Acepta el permiso de Windows…';
+    try { await api.aiServiceUpdate(); run.textContent = 'Servicio listo'; void aiChatSend('[El servicio de LumaCast quedó listo. Reintenta lo que te pedí.]'); }
+    catch (error) { run.disabled = false; run.textContent = ui.label; aiAdd('error', cleanError(error)); }
+  };
+  row.append(run); card.append(row);
   $('ai-log').append(card); $('ai-log').scrollTop = $('ai-log').scrollHeight;
 }
 // Aro de uso: se llena según el tope diario o semanal (el que vaya más alto) del modelo elegido.
@@ -2172,17 +2213,17 @@ async function aiInit(refresh = false) {
     const connected = aiView.providers.filter(provider => provider.connected);
     aiUsageChip(aiView.usage);
     const select = $('ai-model'); select.replaceChildren();
-    if (!connected.length) { select.append(new Option('Sin modelo: conecta una IA', '')); select.disabled = true; $('ai-input').placeholder = 'Conecta Gemini, Groq u OpenRouter (gratis) para hablar con la IA'; aiReady = true; return; }
+    if (!connected.length) { select.append(new Option('Sin modelo disponible', '')); select.disabled = true; $('ai-input').placeholder = 'Los modelos gratis de LumaCast no están disponibles: revisa la conexión a internet'; aiReady = true; return; }
     select.disabled = false; $('ai-input').placeholder = 'Pregúntale a la IA: «no tengo sonido», «el PC anda lento»…';
     let first = null;
     for (const provider of connected) {
-      const group = document.createElement('optgroup'); group.label = provider.name;
+      // Modelos gratis de LumaCast: una lista simple, sin títulos de grupo (Gemini, GPT-OSS, Llama, Mistral).
+      const groupFor = () => select;
       try {
         const models = await api.aiModels(provider.id, refresh);
-        for (const model of models) { const option = new Option(model.name + (model.tools ? '' : ' (solo chat)'), provider.id + '|' + model.id); group.append(option); first = first || option.value; }
-        if (!models.length) group.append(Object.assign(new Option('Sin modelos gratis disponibles', ''), { disabled: true }));
-      } catch (error) { group.append(Object.assign(new Option(cleanError(error), ''), { disabled: true })); }
-      select.append(group);
+        for (const model of models) { const option = new Option(model.name + (model.tools ? '' : ' (solo chat)'), provider.id + '|' + model.id); groupFor(model.family || provider.name).append(option); first = first || option.value; }
+        if (!models.length) groupFor(provider.name).append(Object.assign(new Option('Sin modelos gratis disponibles', ''), { disabled: true }));
+      } catch (error) { groupFor(provider.name).append(Object.assign(new Option(cleanError(error), ''), { disabled: true })); }
     }
     const saved = aiView.selected ? aiView.selected.provider + '|' + aiView.selected.model : '';
     const value = [...select.options].some(option => option.value === saved && saved) ? saved : first;
@@ -2191,31 +2232,49 @@ async function aiInit(refresh = false) {
   } catch (error) { $('ai-input').placeholder = cleanError(error); }
 }
 $('ai-model').onchange = () => { const [provider, ...rest] = $('ai-model').value.split('|'); aiUsageChip(aiUsageNow); if (provider) void api.aiSelect(provider, rest.join('|')).catch(error => aiAdd('error', cleanError(error))); };
-$('ai-form').onsubmit = async event => {
+$('ai-form').onsubmit = event => {
   event.preventDefault();
   const text = $('ai-input').value.trim();
   if (!text || aiBusy) return;
+  $('ai-input').value = '';
+  void aiChatSend(text);
+};
+// Pedidos de acción («imprime…», «abre…», «crea…») muestran «Ejecutando tareas…»; preguntas, «Pensando…».
+const TASK_WORDS = /(^|[^a-záéíóúñ])(imprim|abr(e|ir|a|eme)\b|crea|ejecut|instal|desinstal|reinici|arregl|repar|conect|desconect|borr|elimin|limpi|vac[ií]a|cambi|configur|activ|desactiv|apag|enciend|cierr|mide|medir|actualiz|muev|copi|renombr|descarg|optimiz|liber|predetermin|haz |hazme|pon |sube |baja |agreg|instál|ábr)/i;
+const WAIT_TASK = 'Ejecutando tareas…', WAIT_THINK = 'Pensando…';
+const waitText = text => !/^\[/.test(String(text || '')) && TASK_WORDS.test(String(text || '')) ? WAIT_TASK : WAIT_THINK;
+let aiWaiting = null;
+const AI_AGENT_NAMES = { red: 'Redes y VPN', impresoras: 'Impresoras', office: 'Office y OneDrive', equipo: 'Diagnóstico del PC', tareas: 'Tareas', general: 'Soporte general' };
+async function aiChatSend(text) {
+  // Un resultado de tarea que llega mientras la IA responde espera su turno.
+  while (aiBusy) await new Promise(resolve => setTimeout(resolve, 300));
   if (!aiView) { try { aiView = await api.aiState(); } catch {} }
   if (!aiView?.providers?.some(provider => provider.connected)) { void openAiDialog('accounts'); return; }
-  aiHistory.push({ role: 'user', content: text }); $('ai-input').value = '';
+  aiHistory.push({ role: 'user', content: text });
   aiAdd('user', text);
   aiBusy = true; $('ai-send').disabled = true;
-  const thinking = aiAdd('note', 'Pensando…'); window.LumaMotion?.wake();
+  const thinking = aiAdd('note', waitText(text)); aiWaiting = thinking; window.LumaMotion?.wake();
   const model = $('ai-model').selectedOptions[0]?.textContent || '';
   const started = performance.now();
   try {
     const result = await api.aiSend(aiHistory.map(({ role, content }) => ({ role, content })));
     thinking.remove();
     const last = result.usage?.recent?.find(item => item.action === 'chat' || item.action === 'chat (tras herramienta)');
-    for (const step of result.steps) if (step.ui?.type === 'repair') aiRepairCard(step.ui);
-    const meta = model + ' · ' + ((performance.now() - started) / 1000).toFixed(1).replace('.', ',') + ' s' + (last ? ' · ' + aiNumber(last.input + last.output) + ' tokens' : '') + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
+    for (const step of result.steps) {
+      if (step.ui?.type === 'repair') aiRepairCard(step.ui);
+      else if (step.ui?.type === 'task') aiTaskCard(step.ui);
+      else if (step.ui?.type === 'service') aiServiceCard(step.ui);
+    }
+    if (result.notice) aiAdd('note', result.notice);
+    // Quién respondió: el agente especialista (o la cadena si derivó) y el modelo realmente usado.
+    const meta = (result.agents || []).map(id => AI_AGENT_NAMES[id] || id).join(' → ') + ' · ' + (result.switched?.length ? result.model : model) + ' · ' + ((performance.now() - started) / 1000).toFixed(1).replace('.', ',') + ' s' + (last ? ' · ' + aiNumber(last.input + last.output) + ' tokens' : '') + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
     aiHistory.push({ role: 'assistant', content: result.text, meta });
     aiAdd('assistant', result.text, meta);
     aiUsageChip(result.usage);
     void api.aiChatSave({ id: aiChatId, messages: aiHistory }).catch(() => {});
   } catch (error) { thinking.remove(); aiHistory.pop(); aiAdd('error', cleanError(error)); }
-  finally { aiBusy = false; $('ai-send').disabled = false; $('ai-input').focus(); }
-};
+  finally { aiBusy = false; aiWaiting = null; $('ai-send').disabled = false; $('ai-input').focus(); }
+}
 function aiNewChat() { aiHistory = []; aiChatId = crypto.randomUUID(); $('ai-log').replaceChildren(); $('ai-log').hidden = true; $('home').classList.remove('ai-active'); }
 $('ai-clear').onclick = () => { aiNewChat(); $('ai-input').focus(); };
 async function aiOpenChat(id) {
@@ -2248,7 +2307,7 @@ function aiTab(tab) {
 $('ai-tab-chats').onclick = () => aiTab('chats');
 $('ai-tab-accounts').onclick = () => aiTab('accounts');
 $('ai-tab-log').onclick = () => aiTab('log');
-const AI_TOOL_NAMES = { ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida' };
+const AI_TOOL_NAMES = { ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida', imprimir_pagina_prueba: 'Imprimió una página de prueba', imprimir_documento: 'Imprimió', predeterminar_impresora: 'Cambió la impresora predeterminada', abrir_programa: 'Abrió un programa', ejecutar_tarea: 'Ejecutó una tarea', actualizar_servicio: 'Actualizó el servicio de LumaCast', reiniciar_onedrive: 'Reinició OneDrive', conectar_vpn: 'Conectó la VPN', desconectar_vpn: 'Desconectó la VPN', medir_velocidad: 'Midió la velocidad', ver_onedrive: 'Revisó OneDrive' };
 async function renderAiLog() {
   const list = await api.aiActionsLog().catch(() => []);
   const panel = $('ai-log-panel');
@@ -2261,8 +2320,10 @@ async function renderAiLog() {
 }
 // Conectar proveedores
 async function openAiDialog(tab = 'chats') { try { const pull = aiView?.local?.pull; aiView = await api.aiState(); if (pull && !aiView.local.pull) aiView.local.pull = pull; } catch {} renderAiProviders(); aiTab(tab); $('ai-dialog-message').textContent = ''; $('ai-dialog').showModal(); }
+// Sin claves para el usuario: solo los modelos gratis de LumaCast y la IA local. Una clave guardada
+// por una versión anterior sigue funcionando y aquí solo se puede quitar.
 function renderAiProviders() {
-  $('ai-providers').replaceChildren(...(aiView?.providers || []).map(provider => {
+  $('ai-providers').replaceChildren(...(aiView?.providers || []).filter(provider => provider.keyless || provider.connected).map(provider => {
     const box = el('div', 'ai-provider'); box.dataset.provider = provider.id;
     const local = provider.id === 'local' ? aiView.local : null;
     const chipText = provider.keyless && !local ? 'Listo para usar' : local ? (local.running ? (local.models.length ? 'Funcionando' : 'Falta el modelo') : local.installed ? 'Cerrada' : 'No instalada') : provider.company ? 'Clave de empresa' : provider.connected ? 'Conectado' : 'Sin conectar';
@@ -2289,23 +2350,6 @@ function renderAiProviders() {
       const remove = el('button', 'secondary', 'Quitar'); remove.type = 'button';
       remove.onclick = () => aiDialogCommand(async () => { aiView = await api.aiRemove(provider.id); renderAiProviders(); await aiInit(); });
       row.append(remove);
-    } else {
-      const input = el('input'); input.type = 'password'; input.placeholder = 'Pega aquí la clave (' + provider.keyHint + ')'; input.setAttribute('aria-label', 'Clave de ' + provider.name);
-      const open = el('button', provider.oauth ? 'secondary' : 'primary', provider.id === 'gemini' ? 'Conectar con Google' : 'Crear clave en ' + provider.name);
-      const paste = el('button', 'secondary', 'Pegar'), save = el('button', 'primary', 'Guardar');
-      let company = null;
-      if (provider.companyCapable) { company = el('label', 'ai-company'); const check = el('input'); check.type = 'checkbox'; check.checked = true; company.append(check, el('span', '', 'Clave de empresa: para todos los usuarios de este equipo (sin cuenta propia)')); }
-      for (const button of [open, paste, save]) button.type = 'button';
-      open.onclick = () => aiDialogCommand(async () => { await api.aiOpenKeyPage(provider.id); $('ai-dialog-message').textContent = provider.id === 'gemini' ? 'Se abrió Google AI Studio: entra con tu cuenta de Google, presiona «Create API key», cópiala y vuelve aquí.' : 'Se abrió ' + provider.name + ': crea una clave gratis, cópiala y vuelve aquí.'; });
-      paste.onclick = () => aiDialogCommand(async () => { const key = await api.aiClipboardKey(provider.id); if (key) input.value = key; else $('ai-dialog-message').textContent = 'El portapapeles no tiene una clave de ' + provider.name + '.'; });
-      save.onclick = () => aiDialogCommand(async () => { $('ai-dialog-message').textContent = 'Comprobando la clave…'; aiView = await api.aiSetKey(provider.id, input.value, !!company?.querySelector('input').checked); $('ai-dialog-message').textContent = provider.name + ' quedó conectado' + (company?.querySelector('input').checked ? ' para todos los usuarios de este equipo.' : '.'); renderAiProviders(); await aiInit(); });
-      if (provider.oauth) {
-        const login = el('button', 'primary', 'Conectar cuenta de ' + provider.name); login.type = 'button';
-        login.onclick = () => aiDialogCommand(async () => { $('ai-dialog-message').textContent = 'Se abrió OpenRouter en tu navegador: inicia sesión y autoriza a LumaCast.'; aiView = await api.aiOauth(provider.id); $('ai-dialog-message').textContent = 'OpenRouter quedó conectado.'; renderAiProviders(); await aiInit(); });
-        const row2 = el('div', 'ai-provider-row'); row2.append(login); box.append(row2);
-      }
-      row.append(open, input, paste, save);
-      if (company) { box.append(row, company); return box; }
     }
     box.append(row); return box;
   }));
