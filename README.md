@@ -1,8 +1,9 @@
 # LumaCast 0.23.7
 
-[![Descargar LumaCast para Windows](https://img.shields.io/badge/Descargar-LumaCast%20para%20Windows-0b6ea8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/josemedina1/Lumacast/releases/latest/download/LumaCast-Instalador.exe)
-
-El botón descarga siempre la última versión (Windows 10 u 11, 64 bits). Ábrelo y sigue los pasos; después LumaCast se actualiza solo. También puedes ver [todas las versiones](https://github.com/josemedina1/Lumacast/releases).
+<p align="center">
+  <a href="https://github.com/josemedina1/Lumacast/releases/latest/download/LumaCast-Instalador.exe"><img alt="Descargar LumaCast para Windows" src="docs/descargar.svg" width="360"></a>
+</p>
+<p align="center"><sub>Descarga siempre la última versión. Ábrela y sigue los pasos; después LumaCast se actualiza solo. · <a href="https://github.com/josemedina1/Lumacast/releases">Todas las versiones</a></sub></p>
 
 Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
 
@@ -10,6 +11,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 ### Descarga directa
 - El README tiene un botón **Descargar** que baja siempre la última versión de LumaCast desde GitHub.
+- La página de cada versión en GitHub muestra arriba un botón grande de descarga y una tabla «Descargas» con un botón por archivo (instaladores en azul), su tamaño y su SHA-256; luego las novedades y los pasos para instalar.
 
 ### Dock del escritorio (nuevo)
 - Configuraciones (tuerca de Inicio o menú ☰ → Preferencias) → **Dock del escritorio**. Viene apagado: solo aparece si lo activas.

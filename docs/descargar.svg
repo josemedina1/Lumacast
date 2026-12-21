@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="76" viewBox="0 0 360 76" role="img" aria-label="Descargar LumaCast para Windows">
+  <title>Descargar LumaCast para Windows</title>
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2aa7f0"/>
+      <stop offset="1" stop-color="#0a5fa6"/>
+    </linearGradient>
+    <linearGradient id="brillo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="sombra" x="-10%" y="-20%" width="120%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#062a4a" flood-opacity=".45"/>
+    </filter>
+  </defs>
+  <g filter="url(#sombra)">
+    <rect x="4" y="2" width="352" height="68" rx="16" fill="url(#fondo)"/>
+    <rect x="4" y="2" width="352" height="34" rx="16" fill="url(#brillo)"/>
+    <rect x="4.5" y="2.5" width="351" height="67" rx="15.5" fill="none" stroke="#fff" stroke-opacity=".25"/>
+  </g>
+  <circle cx="44" cy="36" r="21" fill="#fff" fill-opacity=".18"/>
+  <g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 25v15"/>
+    <path d="M37.5 34.5 44 41l6.5-6.5"/>
+    <path d="M35 46h18"/>
+  </g>
+  <text x="78" y="33" fill="#fff" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="21" font-weight="700">Descargar LumaCast</text>
+  <text x="78" y="53" fill="#e3f3ff" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="13">Última versión · Windows 10 y 11 (64 bits)</text>
+</svg>
