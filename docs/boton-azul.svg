@@ -1,12 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="136" height="38" viewBox="0 0 136 38" role="img" aria-label="Descargar">
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="36" viewBox="0 0 132 36" role="img" aria-label="Descargar">
   <title>Descargar</title>
-  <defs>
-    <linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2aa7f0"/><stop offset="1" stop-color="#0a5fa6"/></linearGradient>
-    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-  </defs>
-  <rect x="1" y="1" width="134" height="36" rx="10" fill="url(#f)"/>
-  <rect x="1" y="1" width="134" height="18" rx="10" fill="url(#b)"/>
-  <rect x="1.5" y="1.5" width="133" height="35" rx="9.5" fill="none" stroke="#ffffff" stroke-opacity=".22"/>
-  <g fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M26 11v11"/><path d="M21.5 18 26 22.5l4.5-4.5"/><path d="M20 27h12"/></g>
-  <text x="40" y="24" fill="#ffffff" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600">Descargar</text>
+  <defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2aa7f0"/><stop offset="1" stop-color="#0a5fa6"/></linearGradient></defs>
+  <rect width="132" height="36" rx="18" fill="url(#f)"/>
+  <rect x=".5" y=".5" width="131" height="35" rx="17.500" fill="none" stroke="#fff" stroke-opacity=".25"/>
+  <g fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v10.500M17.500 16.300 22 20.800l4.500-4.500M16.500 25.500h11"/></g>
+  <text x="37" y="23" fill="#fff" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="14.500" font-weight="600">Descargar</text>
 </svg>

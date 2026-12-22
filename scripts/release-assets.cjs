@@ -18,11 +18,14 @@ const FIXED = 'LumaCast-Instalador.exe';
 
 // Tamaño como lo muestra GitHub: «97 Bytes», «1.16 KB», «111 MB».
 const humanSize = bytes => !bytes ? '' : bytes < 1024 ? bytes + ' Bytes' : bytes < 1048576 ? (bytes / 1024).toFixed(2) + ' KB' : Math.round(bytes / 1048576) + ' MB';
-const PURPOSE = {
-  'latest.json': 'Lo usa LumaCast para actualizarse solo.',
-  [FIXED]: 'Instalador (el mismo del botón grande).'
-};
-const purpose = (name, version) => PURPOSE[name] || (name === `LumaCast-${version}-Instalador.exe` ? 'El mismo instalador, con la versión en el nombre.' : name.endsWith('.sha256') ? 'Suma para verificar la descarga.' : '');
+// Orden, ícono y descripción de cada archivo en la tabla: primero el instalador recomendado.
+function describe(name, version) {
+  if (name === FIXED) return { order: 0, icon: 'icono-instalador.svg', note: 'El instalador para tu PC.', main: true };
+  if (name === `LumaCast-${version}-Instalador.exe`) return { order: 1, icon: 'icono-instalador.svg', note: 'El mismo instalador, con la versión en el nombre.' };
+  if (name.endsWith('.sha256')) return { order: 2, icon: 'icono-verificar.svg', note: 'Suma para verificar la descarga.' };
+  if (name === 'latest.json') return { order: 3, icon: 'icono-datos.svg', note: 'Lo usa LumaCast para actualizarse solo.' };
+  return { order: 4, icon: 'icono-datos.svg', note: '' };
+}
 
 // Notas de la Release en Markdown de GitHub: solo HTML permitido, sin estilos propios. Los botones
 // son imágenes SVG de docs/ del mismo commit de la versión (ref), para que no cambien después.
@@ -31,17 +34,19 @@ function releaseNotes({ version, assets = [], section, ref = 'main' }) {
   const image = file => `https://raw.githubusercontent.com/josemedina1/Lumacast/${ref}/docs/${file}`;
   const url = name => `${REPO}/releases/download/v${version}/${name}`;
   const installer = assets.find(asset => asset.name === FIXED);
-  const rows = [...assets].sort((x, y) => x.name.localeCompare(y.name)).map(asset => ({ ...asset, href: url(asset.name), main: /\.exe$/i.test(asset.name) }));
-  rows.push({ name: 'Source code (zip)', href: `${REPO}/archive/refs/tags/v${version}.zip`, note: 'Código fuente de esta versión.' }, { name: 'Source code (tar.gz)', href: `${REPO}/archive/refs/tags/v${version}.tar.gz`, note: 'Código fuente de esta versión.' });
+  const rows = assets.map(asset => ({ ...asset, ...describe(asset.name, version), href: url(asset.name) })).sort((x, y) => x.order - y.order || x.name.localeCompare(y.name));
+  for (const type of ['zip', 'tar.gz']) rows.push({ name: `Source code (${type})`, href: `${REPO}/archive/refs/tags/v${version}.${type}`, icon: 'icono-codigo.svg', note: 'Código fuente de esta versión.' });
+  // nowrap y &nbsp;: que ni el nombre ni el tamaño se corten en dos líneas.
   const table = [
     '<table>',
-    '  <tr><th></th><th align="left">Archivo</th><th align="right">Tamaño</th><th align="left">SHA-256</th></tr>',
+    '  <tr><th></th><th align="left">Archivo</th><th align="center">Tamaño</th><th align="center">SHA-256</th><th></th></tr>',
     ...rows.map(row => [
       '  <tr>',
-      `    <td><a href="${row.href}"><img alt="Descargar ${row.name}" src="${image(row.main ? 'boton-azul.svg' : 'boton-gris.svg')}" width="136"></a></td>`,
-      `    <td><a href="${row.href}"><b>${row.name}</b></a><br><sub>${row.note || purpose(row.name, version)}</sub></td>`,
-      `    <td align="right">${humanSize(row.size)}</td>`,
-      `    <td>${row.sha256 ? '<code>sha256:' + row.sha256.toLowerCase().slice(0, 16) + '…</code>' : ''}</td>`,
+      `    <td align="center"><img alt="" src="${image(row.icon)}" width="40" height="40"></td>`,
+      `    <td nowrap><a href="${row.href}"><b>${row.name}</b></a>${row.main ? `&nbsp; <img alt="Recomendado" src="${image('recomendado.svg')}" height="18" align="absmiddle">` : ''}<br><sub>${row.note}</sub></td>`,
+      `    <td align="center" nowrap>${humanSize(row.size).replace(' ', '&nbsp;') || '—'}</td>`,
+      `    <td align="center" nowrap>${row.sha256 ? '<code>' + row.sha256.toLowerCase().slice(0, 12) + '…</code>' : '—'}</td>`,
+      `    <td align="center"><a href="${row.href}"><img alt="Descargar ${row.name}" src="${image(row.main ? 'boton-azul.svg' : 'boton-suave.svg')}" width="132"></a></td>`,
       '  </tr>'
     ].join('\n')),
     '</table>'

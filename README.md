@@ -11,7 +11,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 ### Descarga directa
 - El README tiene un botón **Descargar** que baja siempre la última versión de LumaCast desde GitHub.
-- La página de cada versión en GitHub muestra arriba un botón grande de descarga y una tabla «Descargas» con un botón por archivo (instaladores en azul), su tamaño y su SHA-256; luego las novedades y los pasos para instalar.
+- La página de cada versión en GitHub muestra arriba un botón grande de descarga y una tabla «Descargas» con ícono, tamaño, SHA-256 y botón por archivo (primero el instalador recomendado); luego las novedades y los pasos para instalar.
 
 ### Dock del escritorio (nuevo)
 - Configuraciones (tuerca de Inicio o menú ☰ → Preferencias) → **Dock del escritorio**. Viene apagado: solo aparece si lo activas.
