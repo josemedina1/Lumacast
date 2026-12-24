@@ -162,11 +162,11 @@ class Updater {
   }
 }
 
-// Vigilante de actualizaciones: consulta latest.json cada minuto (no tiene límite de la API) y
+// Vigilante de actualizaciones: consulta latest.json cada 15 minutos (no tiene límite de la API) y
 // además en cuanto hay señales de que conviene mirar (vuelve de suspensión, se desbloquea la
 // sesión, se abre la ventana o aparece la barra flotante), sin repetir consultas muy seguidas.
 class UpdateWatcher {
-  constructor({ check, onResult = () => {}, interval = 60 * 1000, minGap = 15 * 1000, now = () => Date.now(), timers = { setTimeout, clearTimeout, setInterval, clearInterval } }) {
+  constructor({ check, onResult = () => {}, interval = 15 * 60 * 1000, minGap = 15 * 1000, now = () => Date.now(), timers = { setTimeout, clearTimeout, setInterval, clearInterval } }) {
     Object.assign(this, { check, onResult, interval, minGap, now, timers });
     this.last = -Infinity; this.running = false; this.loop = null; this.retry = null;
   }
@@ -182,7 +182,7 @@ class UpdateWatcher {
     if (this.running || (!force && this.now() - this.last < this.minGap)) return false;
     this.running = true; this.last = this.now();
     Promise.resolve().then(() => this.check()).then(result => this.onResult(result, reason), () => {
-      // Sin conexión: se reintenta pronto en vez de esperar al siguiente minuto completo.
+      // Sin conexión: se reintenta pronto en vez de esperar a la siguiente vuelta.
       this.timers.clearTimeout(this.retry);
       this.retry = this.timers.setTimeout(() => this.poke('reintento', true), Math.min(this.interval, 20 * 1000));
     }).finally(() => { this.running = false; });

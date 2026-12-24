@@ -30,6 +30,18 @@ function compareVersions(a, b) {
 }
 const outdated = setup => !!setup?.installed && compareVersions(String(setup.version || '0').split('.').slice(0, 3).join('.'), SERVICE_VERSION) < 0;
 
+// Cuántas actualizaciones normales faltan, para el aviso de la barra flotante. Solo consulta, con el
+// usuario actual: el servicio, al buscar, además reactiva Windows Update y quita las pausas.
+function countPending({ script, exec = execFile, timeout = 5 * 60 * 1000 }) {
+  return new Promise((resolve, reject) => {
+    exec(powershell(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script], { windowsHide: true, timeout }, (error, stdout) => {
+      let result = null;
+      try { result = JSON.parse(String(stdout || '').trim().split(/\r?\n/).filter(Boolean).pop()); } catch {}
+      if (result?.ok) resolve(Number(result.pending) || 0); else reject(new Error(result?.error || 'No se pudo consultar Windows Update.'));
+    });
+  });
+}
+
 // Cuenta y agrupa las actualizaciones que informa el servicio.
 function summarize(status) {
   const updates = Array.isArray(status?.updates) ? status.updates : [];
@@ -39,4 +51,4 @@ function summarize(status) {
   return { groups, total: updates.length, pending: pending.length, installed: updates.length - pending.length };
 }
 
-module.exports = { SERVICE_VERSION, PIPE, runSetup, compareVersions, outdated, summarize };
+module.exports = { SERVICE_VERSION, PIPE, runSetup, compareVersions, outdated, countPending, summarize };

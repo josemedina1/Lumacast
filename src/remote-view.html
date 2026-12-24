@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob: mediastream:">
+<title>LumaCast · Conexión remota</title>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="remote-view.css">
+</head>
+<body>
+<main id="start">
+  <section class="card">
+    <h1>Este equipo</h1>
+    <p class="muted">Da esta ID a TI para que se conecte. Siempre te pedirá permiso antes.</p>
+    <div class="my-id"><b id="my-id">— — —</b><button id="copy" type="button">Copiar</button></div>
+    <p class="state"><i class="dot" id="my-dot"></i><span id="my-state">Conectando…</span></p>
+  </section>
+  <section class="card">
+    <h1>Conectarse a otro equipo</h1>
+    <form id="connect"><label for="other-id">ID del equipo</label><div class="row"><input id="other-id" inputmode="numeric" autocomplete="off" placeholder="123 456 789" maxlength="15"><button class="main" type="submit">Conectar</button></div></form>
+    <form id="activate" hidden><p class="muted">Solo TI puede conectarse a otros equipos. Ingresa el código de TI una vez en este equipo.</p><label for="tech-code">Código de TI</label><div class="row"><input id="tech-code" type="password" autocomplete="off" maxlength="200"><button class="main" type="submit">Activar</button></div></form>
+    <div id="calling" hidden><p>Esperando que el usuario acepte…</p><p class="muted">Código para confirmar con esa persona</p><b id="call-code" class="big-code">····</b><button id="cancel" type="button">Cancelar</button></div>
+    <p id="start-error" class="error" role="alert"></p>
+  </section>
+  <section class="card wide" id="recents-card" hidden><h1>Equipos recientes</h1><div id="recents"></div></section>
+</main>
+<div id="session" hidden>
+  <div class="toolbar">
+    <button id="hang" class="end" type="button">Desconectar</button>
+    <span id="mode-chip" class="chip"></span><span id="link-chip" class="chip soft"></span>
+    <span class="gap"></span>
+    <select id="display" aria-label="Pantalla del equipo" hidden></select>
+    <select id="quality" aria-label="Calidad de imagen"><option value="auto">Calidad automática</option><option value="fluid">Más fluido</option><option value="sharp">Más nítido</option></select>
+    <button data-combo="91" type="button" title="Tecla Windows en el equipo remoto">Win</button><button data-combo="91,9" type="button" title="Ver las ventanas abiertas">Ventanas</button><button data-combo="17,16,27" type="button" title="Abrir el Administrador de tareas">Administrador de tareas</button>
+    <button id="full" type="button">Pantalla completa</button><button id="toggle-panel" type="button" aria-pressed="true">Panel</button>
+  </div>
+  <div class="stage" id="stage" tabindex="0" aria-label="Pantalla del equipo remoto"><video id="video" autoplay muted playsinline></video><div id="wait"><b>Conectando con el equipo…</b><span id="wait-text">La imagen va directo entre los dos equipos.</span></div><p id="stage-note" hidden></p></div>
+  <aside id="panel">
+    <header class="who"><span class="win" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5.6 10.4 4.500v7H3zM11.400 4.400 21 3v8.500h-9.600zM3 12.500h7.400v7L3 18.400zM11.400 12.500H21V21l-9.600-1.400z"/></svg></span><div><h2 id="who-host">Equipo remoto</h2><p><i class="dot on"></i><span id="who-line">En línea</span></p><p id="who-mail" class="muted"></p></div></header>
+    <nav role="tablist"><button role="tab" data-tab="summary" aria-selected="true">Análisis</button><button role="tab" data-tab="apps" aria-selected="false">Procesos</button><button role="tab" data-tab="pc" aria-selected="false">Equipo</button></nav>
+    <div class="body">
+      <section id="tab-summary">
+        <div class="meters" id="meters"></div>
+        <h3>Qué está pasando</h3><div id="findings"><p class="muted">Midiendo el equipo…</p></div>
+        <h3>Análisis con IA</h3><div id="ai"><p class="muted">Empieza cuando haya datos suficientes.</p></div>
+        <div class="row"><button id="ai-plan" class="main" type="button" disabled>Proponer solución</button><button id="ai-again" type="button" disabled>Analizar de nuevo</button></div>
+        <div id="plan"></div><p id="ai-cost" class="muted"></p>
+        <div id="log-wrap" hidden><h3>Hecho en esta sesión</h3><ul id="log"></ul></div>
+      </section>
+      <section id="tab-apps" hidden><div class="row"><select id="sort" aria-label="Ordenar por"><option value="ram">Más memoria</option><option value="cpu">Más procesador</option><option value="gpu">Más gráficos</option><option value="io">Más disco</option></select><button id="normal" type="button">Prioridades normales</button></div><table><thead><tr><th>Programa</th><th>RAM</th><th>CPU</th><th>GPU</th><th></th></tr></thead><tbody id="apps"></tbody></table></section>
+      <section id="tab-pc" hidden><dl id="facts"><p class="muted">Leyendo los datos del equipo…</p></dl><h3>Se abren con Windows</h3><div id="startup"></div><h3>Diagnóstico completo de LumaCast</h3><button id="diag" type="button">Hacer el diagnóstico (1 minuto)</button><div id="diag-result"></div></section>
+    </div>
+  </aside>
+</div>
+<script src="remote-view.js"></script>
+</body>
+</html>

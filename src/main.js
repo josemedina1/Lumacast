@@ -1,7 +1,17 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage, Notification, clipboard, globalShortcut } = require('electron');
 const { ScreenCapture, SHORTCUT: CAPTURE_SHORTCUT } = require('./screen-capture');
 let screenCapture = null, captureRestore = false;
+const { DesktopDock } = require('./desktop-dock');
+const { RemoteDesktop } = require('./remote');
+const { RemoteLink, loadIdentity } = require('./remote-link');
+const sap = require('./sap');
+const sapHelper = require('./helper-host');
+let desktopDock = null;
 const osUpdates = require('./os-updates');
+const { OsUpdatesNotice } = require('./os-updates-notice');
+const { Features } = require('./features');
+const { CompactWindow, startHeight, COMPACT_WIDTH } = require('./compact-window');
+let compactWindow = null;
 const repairs = require('./repairs');
 const drivers = require('./drivers');
 const diagnostics = require('./diagnostics');
@@ -49,7 +59,8 @@ function hideWindow() {
 }
 
 // ---- Barra flotante (al minimizar) ----
-function widgetState() { return { role: config.getConfiguration().isReceiver ? 'receiver' : 'sender', sending, update: latestUpdate, vpn: !!vpnConnection().connected, vpnBusy: vpnBusy?.kind || '' }; }
+let features = null; // funciones visibles en este equipo (features.js)
+function widgetState() { return { hiddenTools: features?.hiddenBubbles() || [], weatherOff: !!features && !features.allows('weather'), role: config.getConfiguration().isReceiver ? 'receiver' : 'sender', sending, update: features?.allows('update') === false ? null : latestUpdate, vpn: !!vpnConnection().connected, vpnBusy: vpnBusy?.kind || '' }; }
 function pushWidgetState() { widget?.update(widgetState()); }
 function setSending(value) {
   if (sending === value) return;
@@ -57,6 +68,7 @@ function setSending(value) {
   if (value && win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(false);
 }
 function showWidget() {
+  if (!features.allows('widget')) return;
   updateWatcher?.poke('barra');
   if (!widget) return;
   widget.show();
@@ -67,7 +79,17 @@ function showWidget() {
   }
   const settings = config.getConfiguration();
   networkMonitor.start(!settings.isReceiver && settings.receiverHost ? settings.receiverHost : '');
-  weather.start();
+  if (features.allows('weather')) weather.start();
+}
+// Aplica las funciones visibles a la barra flotante y al atajo de captura.
+function applyFeatures() {
+  widget?.setHiddenTools(features.hiddenBubbles()); pushWidgetState();
+  if (tray && !tray.isDestroyed()) tray.refreshMenu();
+  if (!features.allows('widget')) { widgetMode = false; hideWidget(); }
+  if (testMode) return;
+  const on = globalShortcut.isRegistered(CAPTURE_SHORTCUT), want = features.allows('capture');
+  if (on && !want) globalShortcut.unregister(CAPTURE_SHORTCUT);
+  else if (!on && want && !globalShortcut.register(CAPTURE_SHORTCUT, () => { void screenCapture.start().catch(error => console.error('Captura:', error.message)); })) console.error('Captura: el atajo AltGr + S está ocupado por otro programa.');
 }
 // El receptor vuelve a segundo plano al terminar una presentación: si estaba en la barra, la muestra.
 function backToBackground() { hideWindow(); if (widgetMode) showWidget(); }
@@ -133,6 +155,13 @@ function startIdleWatch() {
 }
 function minimizeToWidget() {
   if (!win || win.isDestroyed()) return;
+  // Barra flotante oculta en este equipo: el emisor queda minimizado en la barra de tareas de Windows,
+  // donde el usuario lo encuentra; el receptor, en el icono junto al reloj.
+  if (!features.allows('widget')) {
+    if (config.getConfiguration().isReceiver) hideWindow();
+    else { win.setSkipTaskbar(false); if (!win.isMinimized()) win.minimize(); }
+    return;
+  }
   widgetMode = true;
   if (config.getConfiguration().isReceiver) hideWindow();
   else { win.hide(); win.setSkipTaskbar(true); }
@@ -251,6 +280,17 @@ function tickVpnProgress() {
 }
 // ---- Actualizaciones S.O (servicio «LumaCast Actualizaciones») ----
 let updatesClient = null, updatesSetup = null, updatesPhase = '';
+// La barra flotante avisa «Tienes actualizaciones pendientes»; un clic en el globo abre la herramienta.
+let updatesNotice = null;
+function countPendingUpdates() {
+  if (testMode) return Promise.resolve(Number(process.env.LUMACAST_OSU_PENDING) || 0);
+  const script = unpacked(path.join(__dirname, 'native', 'os-updates-check.ps1'));
+  return osUpdates.countPending({ script });
+}
+function showUpdatesNotice(text) {
+  if (sending || !features.allows('osupdates')) return false; // no interrumpe una presentación
+  return !!widget?.showNotice(text, () => { showWindow(); setTimeout(() => sendToApp({ type: 'ai-open', page: 'osupdates' }), 250); });
+}
 // «Arregla todo» y TPM: el mismo servicio ejecuta las reparaciones y avisa su avance.
 let repairStatus = null, tpmStatus = null, repairWasBusy = false;
 // Controladores y diagnóstico (mismo servicio).
@@ -292,28 +332,29 @@ async function aiAsk(history) {
   await aiCompanyLoad(); if (selected?.provider === 'local') await aiLocalCheck();
   if (!selected || !aiConnected(selected.provider)) throw new Error(selected?.provider === 'local' ? 'La IA local no está funcionando: ábrela de nuevo (Ollama).' : 'Elige un modelo de IA.');
   const fallbacks = await aiFallbacks(selected);
-  const budget = aiUsage.summary().budget[selected.provider];
-  // Tope de Gemini de LumaCast alcanzado: si hay otro modelo conectado, sigue con ese.
-  if (selected.provider === 'lumacast' && budget?.reached && fallbacks.length) return aiRun(fallbacks[0], fallbacks.slice(1), history, { from: 'LumaCast', reason: 'tope de este equipo' });
-  if (selected.provider === 'lumacast' && budget?.reached) throw new Error(`Llegaste al tope ${budget.day.used >= budget.day.limit ? 'diario' : 'semanal'} de los modelos gratis de LumaCast en este equipo. Se restablece ${budget.day.used >= budget.day.limit ? 'mañana a las 00:00' : 'el lunes a las 00:00'}.`);
+  const budget = aiUsage.budget(selected.provider, selected.model);
+  // Cuota de este modelo agotada: si hay otro modelo con cuota, sigue con ese.
+  if (selected.provider === 'lumacast' && budget?.reached && fallbacks.length) return aiRun(fallbacks[0], fallbacks.slice(1), history, { from: ai.modelLabel(selected.provider, selected.model), reason: budget.spent ? 'cupo de hoy' : 'tope de este equipo' });
+  if (selected.provider === 'lumacast' && budget?.reached) throw new Error(budget.spent ? `Se acabó el cupo gratis de hoy de este modelo. Se restablece a las ${new Date(budget.day.resetsAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })}. Prueba otro modelo.` : `Llegaste al tope ${budget.reached === 'semana' ? 'semanal' : 'diario'} de este modelo en este equipo. Se restablece ${budget.reached === 'semana' ? 'el lunes' : 'mañana'} a las 00:00. Prueba otro modelo.`);
   if (!history.length || history[history.length - 1].role !== 'user') throw new Error('Escribe un mensaje.');
   const models = aiModels[selected.provider]?.models;
   const tools = models ? models.find(model => model.id === selected.model)?.tools !== false : true;
   return aiRun({ provider: selected.provider, key: aiKey(selected.provider), model: selected.model, tools }, fallbacks, history);
 }
 // Otros modelos conectados, en orden, para cuando el elegido llega a su límite o no responde.
-// Solo modelos que aceptan herramientas; el Gemini de LumaCast se salta si ya llegó a su tope.
+// Solo modelos que aceptan herramientas; los de LumaCast se saltan si su cuota ya se agotó.
 async function aiFallbacks(selected) {
   // La lista del servidor de LumaCast se pide una vez (queda en caché 24 h).
   if (aiConnected('lumacast')) await aiListModels('lumacast').catch(() => null);
-  const summary = aiUsage.summary(), skip = selected.provider;
+  const skip = selected.provider, free = model => !aiUsage.budget('lumacast', model).reached;
   // Dentro del servidor de LumaCast: Gemini ↔ modelo gratis abierto (otro proveedor, otro cupo).
   const served = (aiModels.lumacast?.models || []).map(model => model.id);
-  const twin = skip !== 'lumacast' || summary.budget.lumacast?.reached ? [] : (/^gemini/.test(selected.model) ? ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'] : ['gemini-flash-lite-latest', '@cf/mistralai/mistral-small-3.1-24b-instruct'])
-    .filter(model => model !== selected.model && served.includes(model)).map(model => ({ provider: 'lumacast', key: aiKey('lumacast'), model, tools: true }));
-  return twin.concat(['lumacast', 'gemini', 'groq', 'openrouter', 'local'].filter(id => id !== skip && ai.PROVIDERS[id] && aiConnected(id) && !(id === 'lumacast' && summary.budget.lumacast?.reached)).map(id => {
-    const listed = (aiModels[id]?.models || []).filter(model => model.tools !== false);
-    const model = id === 'local' ? (aiLocal.models.find(item => ai.PROVIDERS.local.preferred.includes(item.id)) || aiLocal.models[0])?.id : (ai.PROVIDERS[id].preferred.find(pref => !listed.length || listed.some(item => item.id === pref)) || listed[0]?.id);
+  const twin = skip !== 'lumacast' ? [] : (/^gemini/.test(selected.model) ? ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'] : ['gemini-flash-lite-latest', '@cf/mistralai/mistral-small-3.1-24b-instruct'])
+    .filter(model => model !== selected.model && served.includes(model) && free(model)).map(model => ({ provider: 'lumacast', key: aiKey('lumacast'), model, tools: true }));
+  return twin.concat(['lumacast', 'gemini', 'groq', 'openrouter', 'local'].filter(id => id !== skip && ai.PROVIDERS[id] && aiConnected(id)).map(id => {
+    const usable = model => id !== 'lumacast' || free(model);
+    const listed = (aiModels[id]?.models || []).filter(model => model.tools !== false && usable(model.id));
+    const model = id === 'local' ? (aiLocal.models.find(item => ai.PROVIDERS.local.preferred.includes(item.id)) || aiLocal.models[0])?.id : (ai.PROVIDERS[id].preferred.find(pref => usable(pref) && (!listed.length || listed.some(item => item.id === pref))) || listed[0]?.id);
     return model ? { provider: id, key: aiKey(id), model, tools: true } : null;
   }).filter(Boolean));
 }
@@ -321,9 +362,9 @@ async function aiRun(first, fallbacks, history, early = null) {
   // Mientras corre una herramienta que hace algo (no solo revisa), los chats muestran «Ejecutando tareas…».
   const runTool = (name, args) => { if (ai.TOOL_LEVEL[name] && ai.TOOL_LEVEL[name] !== 'revisar') aiPhase('task'); return aiTool(name, args); };
   const result = await ai.runAgent({ provider: first.provider, key: first.key, model: first.model, history, fetch: net.fetch.bind(net), usage: aiUsage, runTool, useTools: first.tools !== false, fallbacks });
-  if (early) result.switched.unshift({ from: early.from, to: ai.PROVIDERS[first.provider].name, model: first.model, reason: early.reason });
+  if (early) result.switched.unshift({ from: early.from, to: ai.modelLabel(first.provider, first.model), model: first.model, reason: early.reason });
   // Aviso breve del cambio de modelo (sin el texto técnico del error).
-  const notice = result.switched.length ? 'Cambié a ' + result.switched.at(-1).to + ' porque ' + result.switched[0].from + (result.switched[0].reason === 'tope de este equipo' ? ' llegó a su tope en este equipo.' : ' no respondió o llegó a su límite.') : '';
+  const notice = result.switched.length ? 'Cambié a ' + result.switched.at(-1).to + ' porque ' + result.switched[0].from + (result.switched[0].reason === 'tope de este equipo' ? ' llegó a su tope en este equipo.' : result.switched[0].reason === 'cupo de hoy' ? ' agotó su cupo gratis de hoy.' : ' no respondió o llegó a su límite.') : '';
   return { ...result, notice, usage: aiUsage.summary() };
 }
 // ---- OneDrive (módulo «OneDrive y autoguardado») ----
@@ -458,7 +499,7 @@ function aiActionRecord(entry) {
   try { fs.writeFileSync(aiActionsFile(), JSON.stringify(list)); } catch {}
   sendToApp({ type: 'ai-action-done', entry: list[list.length - 1] });
 }
-async function aiFix(name, args) {
+async function aiFix(name, args, { quiet = false } = {}) {
   let result;
   // Pruebas automáticas: los arreglos que no pasan por el servicio se simulan (nunca cambian el equipo).
   if (testMode && ['reconectar_wifi', 'reiniciar_explorador', 'reiniciar_onedrive', 'conectar_vpn', 'desconectar_vpn', 'imprimir_pagina_prueba', 'imprimir_documento', 'predeterminar_impresora', 'abrir_programa'].includes(name)) result = { ok: true, message: 'Simulado en modo de prueba: ' + name.replace(/_/g, ' ') + '.', ...(name === 'reiniciar_onedrive' ? { ui: { type: 'module', page: 'onedrive', title: 'OneDrive', text: 'Módulo OneDrive y autoguardado de LumaCast' } } : {}) };
@@ -506,8 +547,64 @@ async function aiFix(name, args) {
   result = result || { ok: false, message: 'Acción desconocida.' };
   aiActionRecord({ tool: name, args: args || {}, ok: !!result.ok, message: result.message });
   const note = { text: (result.ok ? 'Hecho: ' : 'No resultó: ') + result.message, role: result.ok ? 'action' : 'error' };
-  sendToApp({ type: 'ai-note', ...note }); widget?.chatNote(note);
+  if (!quiet) { sendToApp({ type: 'ai-note', ...note }); widget?.chatNote(note); }
   return { data: { resultado: result.ok ? 'ok' : 'error', detalle: result.message }, ...(result.ui ? { ui: result.ui } : {}) };
+}
+
+// ---- Conexión remota ----
+let remoteDesktop = null;
+// Una consulta corta por paso, con un modelo distinto para analizar y para elegir la solución. Si uno
+// está ocupado o sin cupo, sigue el otro.
+const REMOTE_MODELS = { analyze: ['gemini-flash-lite-latest', '@cf/openai/gpt-oss-20b'], plan: ['@cf/openai/gpt-oss-20b', 'gemini-flash-lite-latest'] };
+async function remoteAi({ kind, system, user, maxTokens }) {
+  aiSetup(); let failure;
+  for (const model of REMOTE_MODELS[kind]) {
+    let tokens = 0;
+    try {
+      const reply = await ai.complete({ provider: 'lumacast', key: aiKey('lumacast'), model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], fetch: net.fetch.bind(net), usage: aiUsage, action: kind === 'plan' ? 'conexión remota: solución' : 'conexión remota: análisis', maxTokens, timeoutMs: 45000, onUsage: count => { tokens = count; } });
+      if (String(reply.content || '').includes('{')) return { text: reply.content, model: ai.FREE_NAMES[model]?.[0] || 'Gemini Flash Lite', tokens };
+      failure = new Error('La IA no entregó una respuesta. Intenta de nuevo.');
+    } catch (error) { failure = error; }
+  }
+  throw failure;
+}
+// ---- SAP: carpetas del servidor y errores del cliente ----
+let sapTool = null;
+// El cuadro de clave es de Windows y la prueba también: LumaCast solo recibe si funcionó.
+function sapConnect(host, share) {
+  if (testMode) return Promise.resolve(JSON.parse(process.env.LUMACAST_SAP_CONNECT || '{"cancelled":true}'));
+  const handle = win.getNativeWindowHandle(), parent = handle.length === 8 ? handle.readBigInt64LE() : BigInt(handle.readInt32LE());
+  return new Promise(resolve => require('node:child_process').execFile(powershellExe(), sapHelper.scriptArgs(sapHelper.nativeScript('sap-connect.ps1')), { windowsHide: true, timeout: 300000, env: { ...process.env, LUMACAST_SAP_HOST: host, LUMACAST_SAP_SHARE: share, LUMACAST_SAP_PARENT: String(parent) } }, (error, stdout) => {
+    try { resolve(JSON.parse(String(stdout).trim().split('\n').pop())); } catch { resolve({ code: 1 }); }
+  }));
+}
+function startSap() {
+  const mock = testMode && process.env.LUMACAST_SAP_MOCK ? require(process.env.LUMACAST_SAP_MOCK) : {};
+  sapTool = new sap.SapTool({ file: path.join(app.getPath('userData'), 'sap.json'), ps: aiPowerShell, connect: sapConnect,
+    changed: () => sendToApp({ type: 'sap', state: sapTool.state() }),
+    notify: (title, body) => { if (Notification.isSupported()) { const note = new Notification({ title, body }); note.on('click', () => { showWindow(); sendToApp({ type: 'widget-command', command: 'sap' }); }); note.show(); } }, ...mock });
+  if (testMode) { global.lumaTestSap = sapTool; return; }
+  // Tras encender o volver de suspensión la red tarda un poco en estar lista.
+  sapTool.schedule(45000); powerMonitor.on('resume', () => sapTool.schedule(15000));
+}
+async function remoteDiagnosis() {
+  if (testMode && !process.env.LUMACAST_UPDATES_PIPE) return { title: 'Simulado en modo de prueba', categories: [] };
+  if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo en ese equipo.');
+  const done = new Promise(resolve => { const timer = setTimeout(() => resolve(null), 200000); diagWaiters.push(report => { clearTimeout(timer); resolve(report); }); });
+  updatesClient.send({ cmd: 'diag-run', full: false });
+  const report = await done; if (!report) throw new Error('El diagnóstico no terminó a tiempo.');
+  return diagnostics.diagnose(report);
+}
+function startRemote() {
+  try {
+    const server = testMode ? process.env.LUMACAST_REMOTE_SERVER || '' : undefined;
+    if (server === '') return;
+    const link = new RemoteLink({ key: loadIdentity(path.join(app.getPath('userData'), 'remoto.id'), safeStorage), ...(server ? { server } : {}) });
+    remoteDesktop = new RemoteDesktop({ link, ps: aiPowerShell, ai: remoteAi, diagnose: remoteDiagnosis, log: aiActionRecord, folder: app.getPath('userData'), icon: path.join(__dirname, 'icon.ico'), testMode,
+      fix: async (name, args) => { const { data } = await aiFix(name, args, { quiet: true }); return { ok: data.resultado === 'ok', message: data.detalle }; } });
+    link.start(); powerMonitor.on('resume', () => link.reconnectNow());
+    if (testMode) global.lumaTestRemote = remoteDesktop;
+  } catch (error) { console.error('Conexión remota:', error.message); }
 }
 
 // ---- Asistente de IA ----
@@ -601,7 +698,7 @@ async function aiListModels(id, refresh = false) {
   aiUsage.add({ provider: id, model: '—', action: 'lista de modelos', ok: response.ok, ms: Date.now() - started, input: 0, output: 0, status: response.status });
   if (response.status === 401 || response.status === 403) throw new Error(ai.PROVIDERS[id].name + ' rechazó la clave.');
   if (!response.ok) throw new Error('No se pudo leer la lista de modelos de ' + ai.PROVIDERS[id].name + '.');
-  const models = ai.sortModels(id, ai.filterModels(id, await response.json()));
+  const models = ai.sortModels(id, ai.filterModels(id, await response.json())).map(model => ({ ...model, quota: ai.quotaKey(id, model.id), shared: ai.quotaShared(ai.quotaKey(id, model.id)) }));
   aiModels[id] = { at: Date.now(), models };
   return models;
 }
@@ -660,6 +757,7 @@ async function updatesState(refresh = false) {
 }
 function startOsUpdates() {
   if (process.platform !== 'win32') return;
+  updatesNotice = new OsUpdatesNotice({ check: countPendingUpdates, show: showUpdatesNotice }).start(testMode ? { delay: 0, every: 500 } : {});
   const pipe = testMode && /^[A-Za-z0-9]{1,40}$/.test(process.env.LUMACAST_UPDATES_PIPE || '') ? '\\\\.\\pipe\\' + process.env.LUMACAST_UPDATES_PIPE : osUpdates.PIPE;
   updatesClient = new vpn.ServiceClient({ pipe, retry: testMode ? 1000 : 5000 }).start();
   updatesClient.on('available', async () => { updatesClient.send({ cmd: 'repair-status' }); updatesClient.send({ cmd: 'drivers-status' }); sendToApp({ type: 'os-updates', state: await updatesState(true) }); });
@@ -689,6 +787,8 @@ function startOsUpdates() {
     if (status.phase === 'done' && updatesPhase && updatesPhase !== 'done' && !win?.isVisible() && Notification.isSupported()) {
       new Notification({ title: 'LumaCast · Actualizaciones de Windows', body: status.rebootRequired ? 'Se instalaron las actualizaciones. Reinicia el equipo cuando puedas para terminar.' : 'Windows quedó actualizado.' }).show();
     }
+    // Terminó de instalar: se vuelve a contar para no avisar de algo que ya está hecho.
+    if (status.phase === 'done' && updatesPhase && updatesPhase !== 'done') updatesNotice?.recheck();
     updatesPhase = status.phase;
     sendToApp({ type: 'os-updates', state: await updatesState() });
   });
@@ -810,6 +910,7 @@ async function openFortiClient() {
 }
 function sendToApp(message) { if (win && !win.isDestroyed()) win.webContents.send('session-event', message); }
 function widgetCommand(command) {
+  if (features && !features.allowsCommand(command)) return false;
   if (command === 'menu') showWindow();
   else if (command === 'transmit' || command === 'vpn' || command === 'updates' || command === 'weather' || command === 'home' || command === 'internet') { showWindow(); sendToApp({ type: 'widget-command', command }); }
   else if (command === 'stop') sendToApp({ type: 'widget-command', command });
@@ -871,12 +972,20 @@ function handle(name, handler) {
 app.whenReady().then(() => {
   if (!ownsInstance) return;
   config.configureStore(path.join(app.getPath('userData'), 'settings.json'));
-  startVpn(); startOsUpdates();
+  features = new Features({ file: path.join(app.getPath('userData'), 'features.json') });
+  startVpn(); startOsUpdates(); startRemote(); startSap();
   // Captura de pantalla: AltGr + S en cualquier momento (en pruebas, sin atajo global y guardando en
   // una carpeta de prueba sin preguntar).
   screenCapture = new ScreenCapture({ testDir: testMode ? process.env.LUMACAST_CAPTURE_DIR || '' : '', onClosed: () => { if (captureRestore) { captureRestore = false; showWindow(); } } });
   if (testMode) global.lumaTestCapture = screenCapture;
-  else if (!globalShortcut.register(CAPTURE_SHORTCUT, () => { void screenCapture.start().catch(error => console.error('Captura:', error.message)); })) console.error('Captura: el atajo AltGr + S está ocupado por otro programa.');
+  // Dock del escritorio (Configuraciones → Dock del escritorio): solo si el usuario lo activa.
+  desktopDock = new DesktopDock({
+    file: path.join(app.getPath('userData'), 'dock.json'), powershell: powershellExe(), script: unpacked(path.join(__dirname, 'native', 'dock-icons.ps1')), testMode,
+    onChange: state => sendToApp({ type: 'dock-changed', state }),
+    onSettings: section => { showWindow(); sendToApp({ type: 'dock-settings', section: section || '' }); }
+  });
+  if (testMode) global.lumaTestDock = desktopDock;
+  applyFeatures();
   Menu.setApplicationMenu(null);
   transmissionBadge = new TransmissionBadge();
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -898,14 +1007,25 @@ app.whenReady().then(() => {
       callback(source ? { video: source, ...(audio ? {audio:'loopback'} : {}) } : {});
     } catch { callback({}); }
   });
-  handle('configuration', () => ({ ...config.getConfiguration(), version: app.getVersion() }));
+  handle('configuration', () => ({ ...config.getConfiguration(), version: app.getVersion(), features: features.state() }));
+  handle('features-state', () => features.state());
+  handle('features-unlock', pin => features.unlock(pin));
+  handle('features-lock', () => { features.lock(); });
+  handle('features-save', input => {
+    const before = features.state().castOnly, state = features.save(input); applyFeatures();
+    if (before && !state.castOnly) compactWindow.full();
+    return state;
+  });
+  handle('window-compact', height => { compactWindow.set(features.state().castOnly && !config.getConfiguration().isReceiver && Number(height) > 0 ? Number(height) : 0); });
   handle('save-configuration', async input => {
     if (signaling.socket) throw new Error('Detén la transmisión antes de cambiar la configuración.');
     config.validateSettings(input);
+    if (features.shown && features.needsPin && !config.getConfiguration().needsSetup) throw new Error('Este equipo está configurado por TI. Escribe el PIN en Funciones visibles para cambiarlo.');
     await stop();
     const settings = config.saveSettings(input);
     const startup = configureReceiverStartup(app, process.env, settings.isReceiver && settings.autoStartReceiver);
     if (!settings.isReceiver) win.setFullScreen(false);
+    features.lock();
     return { ...settings, startup };
   });
   handle('sources', async () => {
@@ -1108,6 +1228,32 @@ app.whenReady().then(() => {
     if (captureRestore) { minimizeToWidget(); await new Promise(resolve => setTimeout(resolve, 350)); }
     try { return await screenCapture.start(); } catch (error) { if (captureRestore) { captureRestore = false; showWindow(); } throw error; }
   });
+  handle('sap-state', () => sapTool.state());
+  handle('sap-scan', async () => { await sapTool.scan(); return sapTool.state(); });
+  handle('sap-add', value => sapTool.addPath(value));
+  handle('sap-remove', value => sapTool.removePath(value));
+  handle('sap-watch', on => sapTool.setWatch(on));
+  handle('sap-reconnect', () => sapTool.reconnect());
+  handle('sap-credential', host => sapTool.credential(host));
+  // Windows pide el permiso de administrador; LumaCast solo abre SAP.
+  handle('sap-admin', async () => {
+    if (testMode) return; const result = await aiPowerShell("try { Start-Process -FilePath '" + sapTool.program.replace(/'/g, "''") + "' -Verb RunAs -ErrorAction Stop; @{ ok = $true } } catch { @{ ok = $false } }", 120000);
+    if (!result?.ok) throw new Error('SAP no se abrió: no se aceptó el permiso de administrador.');
+  });
+  handle('sap-explain', async input => {
+    const text = String(input?.text || '').trim(); if (text.length < 5) throw new Error('Pega o escribe el mensaje que muestra SAP.');
+    const known = sap.explainError(text); if (known) return { title: known.title, cause: known.cause, steps: known.steps };
+    return sap.readAiAnswer((await remoteAi({ kind: 'analyze', system: sap.AI_PROMPT, user: sap.cleanForAi(text, sapTool.server), maxTokens: 500 })).text);
+  });
+  handle('remote-open', () => { if (!remoteDesktop) throw new Error('La conexión remota no pudo iniciarse en este equipo.'); remoteDesktop.open(); });
+  handle('dock-state', () => desktopDock.state());
+  handle('dock-update', changes => desktopDock.update({ enabled: changes?.enabled, edge: changes?.edge, autoHide: changes?.autoHide }));
+  handle('dock-apps', () => require('./desktop-dock').startMenuApps());
+  handle('dock-add-apps', paths => desktopDock.addApps(paths));
+  handle('dock-pick', kind => desktopDock.pick(kind === 'folder' ? 'folder' : 'file'));
+  handle('dock-remove', id => desktopDock.remove(String(id)));
+  handle('dock-move-item', (id, index) => desktopDock.move(String(id), Number(index)));
+  handle('dock-rename', (id, name) => desktopDock.rename(String(id), name));
   handle('capture-shortcut', () => ({ shortcut: 'AltGr + S', registered: globalShortcut.isRegistered(CAPTURE_SHORTCUT) }));
   handle('ai-actions-log', () => aiActionsLog().slice(-100).reverse());
   handle('ai-chat-get', id => aiChatsLoad().find(chat => chat.id === String(id)) || null);
@@ -1245,10 +1391,10 @@ app.whenReady().then(() => {
     ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, manifest: process.env.LUMACAST_UPDATE_MANIFEST || null, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
-  // Detección automática: al iniciar, luego cada minuto y además al volver de suspensión, al
+  // Detección automática: al iniciar, luego cada 15 minutos y además al volver de suspensión, al
   // desbloquear la sesión, al abrir la ventana o al mostrar la barra flotante. Así el punto rojo
   // aparece en cuanto GitHub publica la versión. Solo avisa; nunca instala sin confirmar.
-  const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 60 * 1000;
+  const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 15 * 60 * 1000;
   updateWatcher = new UpdateWatcher({
     interval, minGap: testMode ? 200 : 15 * 1000,
     check: () => updater.busy ? Promise.resolve(null) : updater.check(),
@@ -1271,8 +1417,10 @@ app.whenReady().then(() => {
   returnToTray = startHidden;
   configureAppStartup(app, process.env);
   const workArea = screen.getPrimaryDisplay().workArea;
-  const initialWidth = Math.min(1080, workArea.width - 24);
-  const initialHeight = Math.min(740, workArea.height - 24);
+  // «Solo transmitir» abre ya con la ventana pequeña, sin verse grande un instante.
+  const startCompact = features.state().castOnly && !initial.isReceiver && !initial.needsSetup;
+  const initialWidth = Math.min(startCompact ? COMPACT_WIDTH : 1080, workArea.width - 24);
+  const initialHeight = Math.min(startCompact ? startHeight(features.allows('avatar')) : 740, workArea.height - 24);
   win = new BrowserWindow({
     show: false,
     title: `LumaCast ${app.getVersion()}`, icon: path.join(__dirname, 'icon.ico'), width: initialWidth, height: initialHeight, minWidth: Math.min(640, initialWidth), minHeight: Math.min(420, initialHeight),
@@ -1280,15 +1428,17 @@ app.whenReady().then(() => {
     minimizable: true, maximizable: true, closable: true, resizable: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
+  compactWindow = new CompactWindow({ win, compact: startCompact, areaOf: bounds => screen.getDisplayMatching(bounds).workArea });
   widget = new FloatingWidget({
     getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json'),
     idleMs: testMode && Number(process.env.LUMACAST_WIDGET_IDLE_MS) > 0 ? Number(process.env.LUMACAST_WIDGET_IDLE_MS) : undefined,
     chat: widgetChat
   });
+  applyFeatures();
   startIdleWatch();
   // Pruebas: acceso a la barra para fijar el fondo adaptativo sin depender del escritorio real.
   if (testMode) global.lumaTestWidget = widget;
-  tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, resetWidget: () => widget.resetPosition(), quit: () => { quitting = true; app.quit(); } });
+  tray = createTray(path.join(__dirname, 'icon.ico'), { open: () => showWindow(), hide: minimizeToWidget, widgetVisible: () => features.allows('widget'), resetWidget: () => widget.resetPosition(), features: () => { showWindow(); setTimeout(() => sendToApp({ type: 'features-open' }), 250); }, quit: () => { quitting = true; app.quit(); } });
   win.once('ready-to-show', () => { if (startHidden) win.setSkipTaskbar(true); else if (startInWidget) minimizeToWidget(); else showWindow(); });
   // La X no cierra LumaCast: sigue funcionando en la barra flotante. Para salir de verdad:
   // icono junto al reloj > clic derecho > Cerrar LumaCast.
@@ -1334,7 +1484,7 @@ app.whenReady().then(() => {
     const bounds = win.getBounds();
     const area = screen.getDisplayMatching(bounds).workArea;
     const width = Math.min(bounds.width, area.width); const height = Math.min(bounds.height, area.height);
-    win.setMinimumSize(Math.min(640, area.width), Math.min(420, area.height));
+    win.setMinimumSize(...compactWindow.minimum(area));
     if (width !== bounds.width || height !== bounds.height) win.setBounds({width,height,x:Math.max(area.x,Math.min(bounds.x,area.x+area.width-width)),y:Math.max(area.y,Math.min(bounds.y,area.y+area.height-height))});
   }
   win.on('move', fitWorkArea);
@@ -1354,4 +1504,4 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('before-quit', () => { quitting = true; clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; updatesNotice?.stop(); clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); desktopDock?.dispose(); remoteDesktop?.dispose(); sapTool?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });

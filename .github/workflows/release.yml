@@ -10,6 +10,7 @@ on:
     paths:
       - package.json
       - .github/workflows/release.yml
+      - scripts/release-assets.cjs
   workflow_dispatch:
 
 permissions:
@@ -50,6 +51,17 @@ jobs:
             echo "existe=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Versión ya publicada: solo se renueva su página (botón de descarga y notas), sin recompilar.
+      - name: Actualizar la página de una versión ya publicada
+        if: steps.version.outputs.existe == 'true'
+        shell: bash
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          mkdir -p dist
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$v" --jq '[.assets[] | {name, size, digest}]' > dist/assets.json
+          node scripts/release-assets.cjs --notes-only --assets dist/assets.json --ref "${{ github.sha }}"
+          gh release edit "v$v" --notes-file dist/release-notes.md
+
       - uses: actions/setup-node@v4
         if: steps.version.outputs.existe == 'false'
         with:
@@ -78,7 +90,7 @@ jobs:
         if: steps.version.outputs.existe == 'false'
         run: |
           node scripts/verify-installer.cjs
-          node scripts/release-assets.cjs
+          node scripts/release-assets.cjs --ref "${{ github.sha }}"
 
       - name: Publicar Release
         if: steps.version.outputs.existe == 'false'
@@ -91,6 +103,7 @@ jobs:
             if gh release create "v$v" \
               "dist/LumaCast-$v-Instalador.exe" \
               "dist/LumaCast-$v-Instalador.exe.sha256" \
+              "dist/LumaCast-Instalador.exe" \
               "dist/latest.json" \
               --title "LumaCast $v" \
               --notes-file dist/release-notes.md \

@@ -62,7 +62,13 @@ function clampBar(bar, display) {
 }
 // Ventana para la barra en `bar`. Expandida crece hacia arriba; si no cabe (barra cerca del
 // borde superior), crece hacia abajo y las burbujas se despliegan bajo la barra (flip).
-function dockWidth(display) { return display.bounds.width >= DOCK_WIDTH + 160 ? DOCK_WIDTH : Math.min(DOCK_COMPACT_WIDTH, display.bounds.width); }
+// Burbujas ocultas en este equipo (Funciones visibles): no ocupan lugar en el anillo ni en el menú fijado.
+let hiddenTools = [];
+const visibleTools = set => (MENU_SETS[set] || MENU_SETS.tools).filter(id => !hiddenTools.includes(id));
+function dockWidth(display) {
+  if (display.bounds.width < DOCK_WIDTH + 160) return Math.min(DOCK_COMPACT_WIDTH, display.bounds.width);
+  return Math.max(DOCK_COMPACT_WIDTH, DOCK_WIDTH - 64 * hiddenTools.length);
+}
 function nearTop(bar, display) { return bar.y <= display.bounds.y + DOCK_EDGE; }
 // Ventana del círculo centrada en el cursor, siempre dentro de la pantalla.
 function orbBounds(point, display) {
@@ -91,6 +97,9 @@ function shoutPick(list, previous, random = Math.random) {
 // Ayuda al pasar el mouse (dos etiquetas blancas).
 const HINT_WIDTH = 210, HINT_HEIGHT = 74;
 const SHOUT_PAD = 0;
+// Aviso hablado del avatar (por ejemplo, actualizaciones pendientes): queda NOTICE_READ a la vista.
+const NOTICE_WIDTH = 270, NOTICE_HEIGHT = 50, NOTICE_READ = 12000;
+const shoutEntry = pathToFileURL(path.join(__dirname, 'shout.html')).href;
 function shakeTracker() {
   let sign = { x: 0, y: 0 }, flips = [], since = 0, lastFlip = 0, peak = 0;
   return {
@@ -257,7 +266,7 @@ function floatingMenuBounds(bar, display, set = 'tools') {
   const x = Math.round(Math.min(Math.max(cx - width / 2, bounds.x), bounds.x + bounds.width - width));
   const y = Math.round(Math.min(Math.max(cy - height / 2, bounds.y), bounds.y + bounds.height - height));
   const center = { x: cx - x, y: cy - y };
-  const ring = ringLayout(MENU_SETS[set] || MENU_SETS.tools, center, { width, height });
+  const ring = ringLayout(visibleTools(set), center, { width, height });
   return { x, y, width, height, flip: false, floating: true, orbX: center.x, orbY: center.y, ring: ring.points, radius: ring.radius, credit: creditSpot(ring.points, center, { width, height }) };
 }
 function widgetBounds(display, expanded = false, bar = defaultBar(display), docked = false, set = 'tools') {
@@ -338,6 +347,13 @@ class FloatingWidget {
     guard('widget-drag-start', () => this.dragStart());
     guard('widget-drag-end', () => this.dragEnd());
     guard('widget-hint', on => this.setHint(!!on));
+    // Clic en el aviso del avatar (solo mientras está a la vista): abre lo que anuncia.
+    ipcMain.handle('shout-click', event => {
+      const win = this.shoutWindow;
+      if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame?.url !== shoutEntry) throw new Error('Origen no autorizado.');
+      const action = this.noticing; if (!action) return;
+      this.touch(); this.hideNotice(); action();
+    });
     // Pulso del arrastre desde la barra en cada cuadro de la pantalla (requestAnimationFrame):
     // mueve el círculo al ritmo del monitor. El temporizador de dragStart queda de respaldo.
     // Mini chat: solo la ventana del chat puede usar estos canales.
@@ -375,7 +391,7 @@ class FloatingWidget {
   goHome() {
     if (!this.visible || this.dragging || this.flying || this.homing) return false;
     if (this.atHome()) { if (this.expanded) this.send('widget-close'); return false; }
-    this.setHint(false); this.hideChat();
+    this.setHint(false); this.hideNotice(); this.hideChat();
     const display = this.displayFor(this.bar), home = defaultBar(display);
     const now = this.window.getBounds();
     const start = this.docked ? { x: now.x + 24, y: now.y + now.height / 2 } : this.floating && !this.expanded ? { x: now.x + now.width / 2, y: now.y + now.height / 2 } : { x: (this.bar?.x ?? home.x) + AVATAR_X, y: (this.bar?.y ?? home.y) + BAR_HEIGHT / 2 };
@@ -510,7 +526,7 @@ class FloatingWidget {
   dragStart() {
     if (!this.alive || this.homing) return false;
     this.touch();
-    this.setHint(false);
+    this.setHint(false); this.hideNotice();
     clearInterval(this.dragTimer);
     // Avatar flotante con el menú de burbujas abierto: se mueve todo junto y el menú sigue abierto.
     if (this.expanded && this.floating && !this.docked) return this.menuDragStart();
@@ -600,9 +616,9 @@ class FloatingWidget {
   // Va en la misma ventana aparte del globo (transparente y sin clics): así no parpadea ni
   // cambia el tamaño de la barra.
   setHint(on) {
-    const blocked = this.dragging || this.shouting || this.expanded || this.docked || this.flying || !this.visible;
+    const blocked = this.dragging || this.shouting || this.noticing || this.expanded || this.docked || this.flying || !this.visible;
     if (!on || blocked) {
-      if (this.hinting) { this.hinting = false; if (!this.shouting && this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.hide(); }
+      if (this.hinting) { this.hinting = false; if (!this.shouting && !this.noticing && this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.hide(); }
       return;
     }
     this.ensureShout();
@@ -617,6 +633,35 @@ class FloatingWidget {
       win.setBounds(rect); win.webContents.send('shout-hint', { below });
       win.showInactive(); win.moveTop();
     });
+  }
+  // ---- Aviso hablado del avatar ----
+  // Usa la ventana del globo; aquí sí recibe el clic (abre lo que anuncia). Devuelve false si la barra
+  // está oculta u ocupada, para intentarlo más tarde.
+  showNotice(text, onClick = () => {}) {
+    if (!this.visible || this.dragging || this.shouting || this.expanded || this.flying || this.homing || this.noticing) return false;
+    this.setHint(false); this.ensureShout();
+    this.noticing = onClick;
+    void this.shoutReady.then(() => {
+      const win = this.shoutWindow;
+      if (this.noticing !== onClick || !this.visible || !win || win.isDestroyed()) return;
+      const bar = this.window.getBounds(), { bounds } = screen.getDisplayMatching(bar);
+      // La punta del globo señala al avatar: al centro si está solo en su círculo, a la izquierda en la barra.
+      const avatar = bar.x + (bar.width <= ORB_SIZE + 2 ? bar.width / 2 : AVATAR_X);
+      const below = bar.y - NOTICE_HEIGHT < bounds.y;
+      const x = Math.round(Math.min(Math.max(avatar - NOTICE_WIDTH / 2, bounds.x), bounds.x + bounds.width - NOTICE_WIDTH));
+      win.setBounds({ x, y: below ? bar.y + bar.height - 2 : bar.y - NOTICE_HEIGHT + 2, width: NOTICE_WIDTH, height: NOTICE_HEIGHT });
+      win.setIgnoreMouseEvents(false);
+      win.webContents.send('shout-notice', { text, below, tail: Math.round(avatar - x) });
+      win.showInactive(); win.moveTop();
+      clearTimeout(this.noticeTimer); this.noticeTimer = setTimeout(() => this.hideNotice(), NOTICE_READ);
+    });
+    return true;
+  }
+  hideNotice() {
+    clearTimeout(this.noticeTimer); this.noticeTimer = null;
+    if (!this.noticing) return;
+    this.noticing = null;
+    if (this.shoutWindow && !this.shoutWindow.isDestroyed()) { this.shoutWindow.setIgnoreMouseEvents(true); if (!this.shouting) this.shoutWindow.hide(); }
   }
   // ---- Globo de texto al sacudirlo ----
   shoutRect(orb, display) {
@@ -878,7 +923,7 @@ class FloatingWidget {
     if (window.webContents.isLoading()) window.webContents.once('did-finish-load', reveal); else reveal();
   }
   hide() {
-    this.hideChat();
+    this.hideChat(); this.hideNotice();
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false;
     if (!this.alive) return;
@@ -901,7 +946,7 @@ class FloatingWidget {
   setExpanded(value, set = 'tools') {
     if (!this.alive || this.homing) return { expanded: false, flip: false };
     this.touch();
-    if (value) this.setHint(false);
+    if (value) { this.setHint(false); this.hideNotice(); }
     if (this.docked) return { expanded: false, flip: false, docked: true };
     this.expanded = !!value;
     if (this.expanded) this.menuSet = set === 'settings' ? 'settings' : 'tools';
@@ -917,9 +962,10 @@ class FloatingWidget {
   update(part) { Object.assign(this.data, part); this.send('widget-data', part); }
   // Estado completo (también al cargar la vista): incluye si es el círculo flotante, para que no se
   // vea la barra completa apretada dentro del círculo.
+  setHiddenTools(ids) { hiddenTools = ids.filter(id => [...MENU_SETS.tools, ...MENU_SETS.settings].includes(id)); if (this.visible && !this.dragging && !this.flying && !this.homing) this.place(); }
   pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, floating: !!this.floating && !this.docked, edge: this.nearEdge(), ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
   dispose() {
-    clearInterval(this.idleTimer); this.hideChat();
+    clearInterval(this.idleTimer); this.hideChat(); this.hideNotice(); ipcMain.removeHandler('shout-click');
     if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.destroy();
     for (const name of ['wchat-grow', 'wchat-close', 'wchat-send', 'wchat-list', 'wchat-get', 'wchat-repair', 'wchat-open', 'widget-activity', 'widget-hint']) ipcMain.removeHandler(name);
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();

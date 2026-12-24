@@ -1,0 +1,224 @@
+// Ventana del técnico: conectar con una ID, ver y controlar el equipo, y el panel con su análisis.
+const $ = id => document.getElementById(id);
+const make = (tag, text, className) => { const element = document.createElement(tag); if (text != null) element.textContent = text; if (className) element.className = className; return element; };
+const formatId = id => String(id || '').replace(/(\d{3})(?=\d)/g, '$1 ');
+const gb = mb => (mb / 1024).toFixed(1).replace('.', ',') + ' GB';
+const cleanError = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+let state = {}, online = new Set(), peer = null, control = null, mouse = null, pending = [], session = null, statsTimer = null;
+
+// ---- Inicio ----
+function paintStart() {
+  $('my-id').textContent = state.id ? formatId(state.id) : '— — —'; $('copy').disabled = !state.id;
+  $('my-dot').classList.toggle('on', !!state.online); $('my-state').textContent = state.online ? 'En línea' : 'Sin conexión con LumaCast. Se reintenta solo.';
+  const calling = !$('calling').hidden; $('connect').hidden = calling || !state.tech; $('activate').hidden = calling || !!state.tech || !state.online;
+  const list = state.recents || []; $('recents-card').hidden = !list.length || !state.tech;
+  $('recents').replaceChildren(...list.map(item => {
+    const row = make('div', null, 'recent'), dot = make('i', null, 'dot' + (online.has(item.id) ? ' on' : '')), text = make('div'), go = make('button', 'Conectar'), forget = make('button', 'Quitar');
+    dot.title = online.has(item.id) ? 'En línea' : 'Desconectado';
+    text.append(make('b', item.host || formatId(item.id)), make('span', [item.name, item.email, 'ID ' + formatId(item.id)].filter(Boolean).join(' · '), 'muted'));
+    go.onclick = () => void connect(item.id); forget.onclick = () => remote.ask('forget', item.id); go.disabled = !online.has(item.id);
+    row.append(dot, text, go, forget); return row;
+  }));
+}
+async function connect(id) {
+  $('start-error').textContent = ''; $('call-code').textContent = '····'; $('calling').hidden = false; paintStart();
+  try { await remote.ask('connect', id); } catch (error) { stopCalling(cleanError(error)); }
+}
+function stopCalling(message = '') { $('calling').hidden = true; $('start-error').textContent = message; paintStart(); }
+$('connect').onsubmit = event => { event.preventDefault(); void connect($('other-id').value); };
+$('activate').onsubmit = event => { event.preventDefault(); $('start-error').textContent = ''; void remote.ask('activate', $('tech-code').value); $('tech-code').value = ''; };
+$('cancel').onclick = () => { void remote.ask('end'); stopCalling(); };
+$('copy').onclick = async () => { await navigator.clipboard.writeText(state.id).catch(() => {}); $('copy').textContent = 'Copiada'; setTimeout(() => { $('copy').textContent = 'Copiar'; }, 1500); };
+setInterval(() => { if (state.tech && state.online && !session && document.visibilityState === 'visible') void remote.ask('status'); }, 15000);
+
+const ENDED = { rejected: 'El usuario rechazó la conexión.', busy: 'Ese equipo ya está en otra conexión remota.', timeout: 'El usuario no respondió.', ended: 'La conexión terminó.', gone: 'El equipo se desconectó.' };
+remote.on(message => {
+  if (message.t === 'state') { const first = !state.online && message.state.online; state = message.state; paintStart(); if (first && state.tech) void remote.ask('status'); }
+  else if (message.t === 'tech') $('start-error').textContent = message.ok ? '' : message.error;
+  else if (message.t === 'status') { online = new Set(message.online); paintStart(); }
+  else if (message.t === 'calling') $('call-code').textContent = message.code;
+  else if (message.t === 'call-failed') stopCalling(message.error);
+  else if (message.t === 'go') begin(message);
+  else if (message.t === 'signal') void signal(message.data || {}).catch(() => {});
+  else if (message.t === 'ended') { finish(); stopCalling(ENDED[message.reason] || ENDED.ended); }
+  else if (message.t === 'fullscreen') $('full').textContent = 'Pantalla completa';
+});
+
+// ---- Conexión directa ----
+function begin({ ice, mode }) {
+  session = { mode, control: mode === 'control', samples: 0, facts: null, apps: [], refs: new Map(), next: 1, summary: '', digest: '' };
+  $('calling').hidden = true; $('start').hidden = true; $('session').hidden = false; $('wait').hidden = false; resetPanel(); paintMode();
+  peer = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' });
+  peer.onicecandidate = ({ candidate }) => { if (candidate) remote.tell('signal', { candidate: candidate.toJSON() }); };
+  peer.ontrack = ({ track, receiver }) => {
+    // Sin colchón de imagen: cada cuadro se muestra apenas llega.
+    try { receiver.jitterBufferTarget = 0; } catch { /* versión anterior */ } try { receiver.playoutDelayHint = 0; } catch { /* no disponible */ }
+    $('video').srcObject = new MediaStream([track]);
+  };
+  peer.ondatachannel = ({ channel }) => { if (channel.label === 'mouse') mouse = channel; else { control = channel; channel.onmessage = event => { let data; try { data = JSON.parse(event.data); } catch { return; } receive(data); }; } };
+  peer.onconnectionstatechange = () => { if (peer?.connectionState === 'failed') { $('wait-text').textContent = 'No hubo conexión directa entre las dos redes.'; void remote.ask('end'); finish(); stopCalling('No se pudo conectar directo: una de las redes lo bloquea.'); } };
+  statsTimer = setInterval(stats, 1000);
+}
+async function signal({ sdp, candidate }) {
+  if (sdp?.type === 'offer') { await peer.setRemoteDescription(sdp); for (const item of pending.splice(0)) await peer.addIceCandidate(item).catch(() => {}); const answer = await peer.createAnswer(); await peer.setLocalDescription(answer); remote.tell('signal', { sdp: { type: 'answer', sdp: answer.sdp } }); }
+  else if (candidate) { if (peer?.remoteDescription) await peer.addIceCandidate(candidate).catch(() => {}); else pending.push(candidate); }
+}
+function finish() { clearInterval(statsTimer); peer?.close(); peer = control = mouse = session = null; pending = []; $('video').srcObject = null; $('session').hidden = true; $('start').hidden = false; paintStart(); }
+const send = message => { if (control?.readyState === 'open') control.send(JSON.stringify(message)); };
+let lastFrames = null;
+async function stats() {
+  if (!peer) return; let video, pair, remoteCandidate; const report = await peer.getStats().catch(() => null); if (!report || !session) return;
+  report.forEach(item => { if (item.type === 'inbound-rtp' && item.kind === 'video') video = item; if (item.type === 'candidate-pair' && item.nominated && item.state === 'succeeded') pair = item; });
+  if (pair) remoteCandidate = report.get(pair.localCandidateId);
+  if (!video) return; const fps = lastFrames && video.framesDecoded >= lastFrames.n ? Math.round((video.framesDecoded - lastFrames.n) / ((video.timestamp - lastFrames.t) / 1000)) : 0; lastFrames = { n: video.framesDecoded, t: video.timestamp };
+  session.stats = { fps, rtt: Math.round((pair?.currentRoundTripTime || 0) * 1000), width: video.frameWidth, height: video.frameHeight, buffer: video.jitterBufferEmittedCount ? Math.round(video.jitterBufferDelay / video.jitterBufferEmittedCount * 1000) : 0, decode: video.framesDecoded ? video.totalDecodeTime / video.framesDecoded * 1000 : 0 };
+  $('link-chip').textContent = `${session.stats.rtt} ms · ${fps} cuadros/s · ${remoteCandidate?.candidateType === 'relay' ? 'por servidor de paso' : 'directa'}`;
+}
+$('video').onresize = () => { $('wait').hidden = true; };
+$('hang').onclick = () => { void remote.ask('end'); finish(); stopCalling(); };
+$('quality').onchange = () => send({ t: 'quality', value: $('quality').value });
+$('display').onchange = () => send({ t: 'display', id: $('display').value });
+$('full').onclick = async () => { $('full').textContent = (await remote.ask('fullscreen')) ? 'Salir de pantalla completa' : 'Pantalla completa'; $('stage').focus(); };
+$('toggle-panel').onclick = () => { const off = $('session').classList.toggle('no-panel'); $('toggle-panel').setAttribute('aria-pressed', String(!off)); };
+function paintMode() { $('mode-chip').textContent = session.control ? 'Ver y controlar' : session.mode === 'control' ? 'Control en pausa' : 'Solo ver'; for (const button of document.querySelectorAll('[data-combo]')) button.disabled = !session.control; $('stage').classList.toggle('control', session.control); }
+
+// ---- Mouse y teclado ----
+const stage = $('stage'), video = $('video');
+function place(event) {
+  const box = video.getBoundingClientRect(), scale = Math.min(box.width / (video.videoWidth || 1), box.height / (video.videoHeight || 1)), width = video.videoWidth * scale, height = video.videoHeight * scale;
+  const x = (event.clientX - box.left - (box.width - width) / 2) / width, y = (event.clientY - box.top - (box.height - height) / 2) / height;
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), inside: x >= 0 && x <= 1 && y >= 0 && y <= 1 };
+}
+let order = 0, sentMove = 0, moveTimer = null, lastPoint = null; const buttons = new Set();
+function move(event) {
+  if (!session?.control) return; const point = place(event); if (!point.inside && !buttons.size) return; lastPoint = point;
+  const flush = () => { moveTimer = null; sentMove = performance.now(); if (mouse?.readyState === 'open') mouse.send(JSON.stringify([++order, +lastPoint.x.toFixed(5), +lastPoint.y.toFixed(5)])); };
+  if (moveTimer) return; const wait = 8 - (performance.now() - sentMove); if (wait <= 0) flush(); else moveTimer = setTimeout(flush, wait);
+}
+stage.addEventListener('pointermove', move);
+stage.addEventListener('pointerdown', event => { stage.focus(); if (!session?.control) return; const point = place(event); if (point.inside) stage.setPointerCapture(event.pointerId); });
+// mousedown y mouseup avisan de cada botón por separado, aunque haya otro presionado.
+stage.addEventListener('mousedown', event => { if (!session?.control || event.button > 2) return; const point = place(event); if (!point.inside) return; event.preventDefault(); syncModifiers(); buttons.add(event.button); send(['b', event.button, 1, point.x, point.y]); });
+addEventListener('mouseup', event => { if (!buttons.delete(event.button)) return; const point = place(event); send(['b', event.button, 0, point.x, point.y]); });
+stage.addEventListener('contextmenu', event => event.preventDefault());
+stage.addEventListener('wheel', event => { if (!session?.control) return; event.preventDefault(); syncModifiers(); const point = place(event), factor = event.deltaMode === 1 ? 40 : 1.2; send(['w', event.deltaX * factor, -event.deltaY * factor, point.x, point.y]); }, { passive: false });
+// Las letras viajan como texto: sale lo mismo aunque los teclados tengan otro idioma. Ctrl, Alt, Mayús y
+// Windows solo se envían cuando acompañan a otra tecla o a un clic (AltGr + tecla también es texto).
+const held = new Set(), sent = new Set(), MODIFIERS = { ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, AltLeft: 18, AltRight: 18, MetaLeft: 91, MetaRight: 91 }; let alone = null;
+function syncModifiers() { for (const vk of [...sent]) if (!held.has(vk)) { sent.delete(vk); send(['k', vk, 0]); } for (const vk of held) if (!sent.has(vk)) { sent.add(vk); send(['k', vk, 1]); } }
+const isText = event => event.key.length === 1 && ((!event.ctrlKey && !event.altKey && !event.metaKey) || event.getModifierState('AltGraph'));
+stage.addEventListener('keydown', event => {
+  if (!session?.control) return; event.preventDefault(); const vk = MODIFIERS[event.code];
+  if (vk) { if (!event.repeat) { held.add(vk); alone = vk; } return; }
+  alone = null; if (event.key === 'Dead' || event.isComposing || !event.keyCode || event.keyCode === 229) return;
+  if (isText(event)) return send(['u', event.key]);
+  syncModifiers(); send(['k', event.keyCode, 1]); down.add(event.keyCode);
+});
+const down = new Set();
+stage.addEventListener('keyup', event => {
+  if (!session?.control) return; event.preventDefault(); const vk = MODIFIERS[event.code];
+  if (vk) { held.delete(vk); if (sent.delete(vk)) send(['k', vk, 0]); else if (alone === vk && (vk === 18 || vk === 91)) { send(['k', vk, 1]); send(['k', vk, 0]); } alone = null; return; }
+  if (down.delete(event.keyCode)) send(['k', event.keyCode, 0]);
+});
+function release() { held.clear(); sent.clear(); down.clear(); buttons.clear(); if (session?.control) send(['r']); }
+stage.addEventListener('blur', release); addEventListener('blur', release);
+for (const button of document.querySelectorAll('[data-combo]')) button.onclick = () => { const keys = button.dataset.combo.split(',').map(Number); for (const vk of keys) send(['k', vk, 1]); for (const vk of keys.reverse()) send(['k', vk, 0]); stage.focus(); };
+
+// ---- Panel ----
+for (const tab of document.querySelectorAll('[role=tab]')) tab.onclick = () => { for (const other of document.querySelectorAll('[role=tab]')) { other.setAttribute('aria-selected', String(other === tab)); $('tab-' + other.dataset.tab).hidden = other !== tab; } };
+function resetPanel() {
+  $('who-host').textContent = 'Equipo remoto'; $('who-line').textContent = 'En línea'; $('who-mail').textContent = ''; $('meters').replaceChildren(); $('findings').replaceChildren(make('p', 'Midiendo el equipo…', 'muted')); $('ai').replaceChildren(make('p', 'Empieza cuando haya datos suficientes.', 'muted'));
+  for (const id of ['plan', 'apps', 'startup', 'diag-result', 'log']) $(id).replaceChildren(); $('facts').replaceChildren(make('p', 'Leyendo los datos del equipo…', 'muted')); $('ai-cost').textContent = ''; $('log-wrap').hidden = true; $('ai-plan').disabled = $('ai-again').disabled = true; $('stage-note').hidden = true; $('diag').disabled = false; $('quality').value = 'auto'; tokens = 0; findingsKey = '';
+}
+let tokens = 0, findingsKey = '';
+function act(action, button) {
+  if (action.danger && button.dataset.sure !== '1') { button.dataset.sure = '1'; button.textContent = '¿Seguro? Se pierde lo no guardado'; setTimeout(() => { button.dataset.sure = ''; button.textContent = action.short || action.title; }, 4000); return Promise.resolve(false); }
+  const ref = session.next++; button.disabled = true; const label = button.textContent; button.textContent = 'Aplicando…'; send({ t: 'act', ref, name: action.name, args: action.args });
+  return new Promise(resolve => session.refs.set(ref, result => {
+    button.textContent = result.ok ? 'Listo' : label; button.disabled = result.ok; button.title = result.message;
+    const line = make('li', `${action.title}: ${result.message}`, result.ok ? '' : 'bad'); $('log').prepend(line); $('log-wrap').hidden = false; resolve(result.ok);
+  }));
+}
+function actionButton(action) { const button = make('button', action.short || action.title); button.type = 'button'; button.title = action.hint || ''; button.disabled = !session.control; button.onclick = () => void act(action, button); return button; }
+function receive(message) {
+  if (!session) return;
+  if (message.t === 'mode') { session.control = message.control; paintMode(); if (!message.control) { held.clear(); sent.clear(); buttons.clear(); } findingsKey = ''; return; }
+  if (message.t === 'displays') { $('display').hidden = message.list.length < 2; $('display').replaceChildren(...message.list.map(item => new Option(`${item.name} (${item.width}×${item.height})`, item.id, false, item.id === message.current))); return; }
+  if (message.t === 'who') { session.who = message.who; return paintWho(); }
+  if (message.t === 'facts') { session.facts = message.facts; paintWho(); paintFacts(); return; }
+  if (message.t === 'sample') { session.samples++; session.apps = message.sample.apps; paintSample(message.sample, message.review); if (session.samples >= 3 && session.facts && !session.asked) { session.asked = true; askDigest(false); } return; }
+  if (message.t === 'digest') { session.digest = message.text; const done = session.onDigest; session.onDigest = null; done?.(); return; }
+  if (message.t === 'result') { session.refs.get(message.ref)?.(message); session.refs.delete(message.ref); return; }
+  if (message.t === 'diag') return paintDiagnosis(message.diagnosis);
+  if (message.t === 'capture-error') { $('wait').hidden = false; $('wait-text').textContent = 'Windows no entregó la imagen de la pantalla (puede estar bloqueada).'; }
+}
+function paintWho() {
+  const { who, facts } = session; if (!who) return; $('who-host').textContent = who.host; $('who-line').textContent = ['En línea', who.name, facts?.os].filter(Boolean).join(' · '); $('who-mail').textContent = who.emails.join(' · ');
+  void remote.ask('remember', { ...who, os: facts?.os || '' });
+}
+function paintSample(sample, review) {
+  const ram = (1 - sample.ramFree / sample.ramTotal) * 100, meter = (name, value, detail) => { const box = make('div', null, 'meter' + (value >= 90 ? ' error' : value >= 75 ? ' warn' : '')), line = make('div'), bar = make('progress'); line.append(make('b', name), make('span', Math.round(value) + ' %')); bar.max = 100; bar.value = value; bar.setAttribute('aria-label', name); box.append(line, bar, make('small', detail)); return box; };
+  $('meters').replaceChildren(meter('Procesador', sample.cpu, `${sample.count} procesos`), meter('Memoria RAM', ram, `${gb(sample.ramTotal - sample.ramFree)} de ${gb(sample.ramTotal)}`), meter('Gráficos', sample.gpu, `${gb(sample.vram)} de video en uso`), meter('Disco', sample.disk, sample.paging > 300 ? 'Falta memoria: pagina al disco' : 'Tiempo ocupado'));
+  $('stage-note').hidden = !(sample.activeAdmin && session.control); $('stage-note').textContent = 'La ventana activa funciona como administrador: Windows no deja controlarla a distancia. Pide al usuario que la use o la minimice.';
+  // Se vuelve a dibujar solo si cambió qué hay que mostrar, para no mover los botones bajo el mouse.
+  const key = JSON.stringify([session.control, review.findings.map(item => [item.level, item.title.replace(/\d+/g, ''), item.actions.map(action => action.title)])]);
+  if (key !== findingsKey) {
+    findingsKey = key;
+    $('findings').replaceChildren(...(review.findings.length ? review.findings.map(item => { const box = make('div', null, 'finding ' + item.level), acts = make('div', null, 'acts'); box.append(make('b', item.title), make('p', item.text)); acts.append(...item.actions.map(actionButton)); if (item.actions.length) box.append(acts); return box; }) : [make('p', 'No hay nada saturado ni fuera de lo normal.', 'muted')]));
+  } else [...$('findings').querySelectorAll('.finding')].forEach((box, index) => { box.children[0].textContent = review.findings[index].title; box.children[1].textContent = review.findings[index].text; });
+  paintApps();
+}
+function paintApps() {
+  if ($('tab-apps').hidden || $('apps').matches(':hover')) return; const key = $('sort').value;
+  $('apps').replaceChildren(...[...session.apps].sort((a, b) => b[key] - a[key]).slice(0, 25).map(app => {
+    const row = make('tr'), name = make('td', app.label + (app.n > 1 ? ` (${app.n})` : '')), last = make('td'); name.title = app.name;
+    row.append(name, make('td', app.ram >= 1024 ? gb(app.ram) : Math.round(app.ram) + ' MB'), make('td', Math.round(app.cpu) + ' %'), make('td', Math.round(app.gpu) + ' %'), last);
+    if (app.closable) { const button = make('button', 'Opciones'); button.disabled = !session.control; button.onclick = () => { const tr = make('tr'), cell = make('td'); cell.colSpan = 5; const acts = make('div', null, 'acts'), args = { programa: app.name }; acts.append(actionButton({ name: 'cerrar', args, title: 'Cerrar ' + app.label, short: 'Cerrar' }), actionButton({ name: 'priorizar', args, title: 'Dar prioridad a ' + app.label, short: 'Dar prioridad' }), actionButton({ name: 'forzar_cierre', args, title: 'Forzar el cierre de ' + app.label, short: 'Forzar cierre', danger: true })); cell.append(acts); tr.append(cell); if (row.nextSibling?.dataset?.options) row.nextSibling.remove(); else { tr.dataset.options = '1'; row.after(tr); } }; button.style.padding = '3px 5px'; last.append(button); }
+    return row;
+  }));
+}
+$('sort').onchange = paintApps; document.querySelector('[data-tab=apps]').addEventListener('click', () => session && paintApps());
+$('normal').onclick = event => void act({ name: 'prioridad_normal', args: {}, title: 'Volver las prioridades a normal' }, event.currentTarget).then(() => setTimeout(() => { $('normal').disabled = false; $('normal').textContent = 'Prioridades normales'; }, 1500));
+function paintFacts() {
+  const f = session.facts, list = value => (Array.isArray(value) ? value : value == null ? [] : [value]), rows = [];
+  const add = (name, value) => { if (value) rows.push(make('dt', name), make('dd', value)); };
+  add('Equipo', [f.maker, f.model].filter(Boolean).join(' ')); add('N.º de serie', f.serial); add('Windows', [f.os, f.build && 'compilación ' + f.build].filter(Boolean).join(' · ')); add('Dominio', f.domain); add('IP', list(f.ip).join(' · ')); add('Procesador', f.cpuName && `${f.cpuName} · ${f.cores} núcleos, ${f.threads} hilos`);
+  add('Memoria', f.ramInstalled && `${gb(f.ramInstalled)} · ${list(f.ramModules).length} de ${f.ramSlots || '?'} ranuras`); add('Gráficos', list(f.gpus).join(' · ')); add('Discos', list(f.disks).map(disk => `${disk.name} (${disk.media}, ${gb(disk.size)}, ${disk.health === 'Healthy' ? 'sano' : disk.health})`).join(' · ')); add('Espacio', list(f.volumes).map(volume => `${volume.letter}: ${gb(volume.free)} libres de ${gb(volume.size)}`).join(' · '));
+  add('Encendido', f.uptimeDays != null && `hace ${String(f.uptimeDays).replace('.', ',')} días`); add('Energía', { saver: 'Economizador', high: 'Alto rendimiento', balanced: 'Equilibrado' }[f.powerPlan]); add('Batería', f.battery != null && f.battery + ' %'); add('Usuario', session.who?.login);
+  $('facts').replaceChildren(...(rows.length ? rows : [make('p', 'Windows no entregó los datos del equipo.', 'muted')]));
+  $('startup').replaceChildren(...list(f.startup).map(item => { const row = make('div', null, 'item'); row.append(make('span', item.name + (item.enabled ? '' : ' (desactivado)'))); if (item.enabled && item.mine) row.append(actionButton({ name: 'desactivar_inicio', args: { nombre: item.name }, title: `Quitar «${item.name}» del inicio`, short: 'Quitar' })); return row; }));
+}
+$('diag').onclick = () => { $('diag').disabled = true; $('diag-result').replaceChildren(make('p', 'Revisando el equipo…', 'muted')); send({ t: 'diag' }); };
+function paintDiagnosis(result) {
+  $('diag').disabled = false; if (!result || result.error) return $('diag-result').replaceChildren(make('p', result?.error || 'El diagnóstico no entregó datos.', 'muted'));
+  const items = result.categories.flatMap(category => category.findings.filter(item => item.level === 'error' || item.level === 'warn').map(item => { const box = make('div', null, 'finding ' + item.level); box.append(make('b', category.title), make('p', item.text)); return box; }));
+  $('diag-result').replaceChildren(make('p', result.title, 'muted'), ...items);
+}
+
+// ---- IA: una consulta para explicar y otra, solo si se pide, para elegir soluciones ----
+function askDigest(force) { session.onDigest = () => void analyze(force); send({ t: 'digest' }); }
+const cost = result => { tokens += result.cached ? 0 : result.tokens || 0; $('ai-cost').textContent = `${tokens ? `Uso de IA en esta sesión: ${tokens} tokens` : 'Sin gasto de IA: análisis guardado de hace poco'} · ${result.model}`; };
+async function analyze(force) {
+  const current = session; $('ai').replaceChildren(make('p', 'Analizando…', 'muted')); $('ai-again').disabled = $('ai-plan').disabled = true;
+  try {
+    const result = await remote.ask('analyze', { digest: current.digest, force }); if (session !== current) return;
+    current.summary = result.summary; const parts = [make('p', result.summary)];
+    if (result.tips.length) { const list = make('ul'); list.append(...result.tips.map(tip => make('li', tip))); parts.push(list); }
+    $('ai').replaceChildren(...parts); cost(result);
+  } catch (error) { if (session !== current) return; $('ai').replaceChildren(make('p', cleanError(error), 'error')); }
+  $('ai-again').disabled = $('ai-plan').disabled = false;
+}
+$('ai-again').onclick = () => askDigest(true);
+$('ai-plan').onclick = () => { $('ai-plan').disabled = true; $('plan').replaceChildren(make('p', 'Buscando la mejor solución…', 'muted')); session.onDigest = () => void plan(); send({ t: 'digest' }); };
+async function plan() {
+  const current = session;
+  try {
+    const result = await remote.ask('plan', { digest: current.digest, summary: current.summary, state: { apps: current.apps, startup: current.facts?.startup } }); if (session !== current) return; cost(result);
+    const steps = result.steps.map(step => { const box = make('div', null, 'step'), acts = make('div', null, 'acts'), button = actionButton({ ...step, short: 'Aplicar' }); box.append(make('b', step.title), make('p', step.reason || step.hint)); acts.append(button); box.append(acts); return { box, button, step }; });
+    const all = make('button', 'Aplicar todo', 'main'); all.disabled = !current.control;
+    all.onclick = async () => { all.disabled = true; for (const { step, button } of steps) if (!button.disabled) await act(step, button); all.textContent = 'Terminado'; };
+    $('plan').replaceChildren(...(steps.length ? [...steps.map(item => item.box), ...(steps.length > 1 ? [all] : [])] : [make('p', 'Ninguna acción de LumaCast ataca esta causa. Sigue las recomendaciones de arriba.', 'muted')]));
+  } catch (error) { if (session === current) $('plan').replaceChildren(make('p', cleanError(error), 'error')); }
+  $('ai-plan').disabled = false;
+}
+void remote.ask('state').then(value => { state = value; paintStart(); if (state.tech && state.online) void remote.ask('status'); });

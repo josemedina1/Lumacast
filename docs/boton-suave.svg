@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="36" viewBox="0 0 132 36" role="img" aria-label="Descargar">
+  <title>Descargar</title>
+  <rect x=".75" y=".75" width="130.500" height="34.500" rx="17.250" fill="#2f8fe0" fill-opacity=".1" stroke="#2f8fe0" stroke-opacity=".6" stroke-width="1.500"/>
+  <g fill="none" stroke="#2f8fe0" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v10.500M17.500 16.300 22 20.800l4.500-4.500M16.500 25.500h11"/></g>
+  <text x="37" y="23" fill="#2f8fe0" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="14.500" font-weight="600">Descargar</text>
+</svg>

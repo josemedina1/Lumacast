@@ -1,7 +1,7 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.23.6",
-  "description": "Transmisión de pantalla en red local, sin control remoto",
+  "version": "0.24.1",
+  "description": "Transmisión de pantalla, soporte remoto y herramientas de TI para Windows",
   "author": "LumaCast",
   "private": true,
   "main": "src/main.js",
@@ -50,12 +50,16 @@
     "asarUnpack": [
       "src/native/windows-catalog.ps1",
       "src/native/widget-helper.ps1",
+      "src/native/os-updates-check.ps1",
       "src/native/location.ps1",
       "src/native/forticlient-setup.ps1",
       "src/native/forticlient-auto.ps1",
       "src/native/forticlient-ui.cs",
       "src/native/vpn-service-setup.ps1",
-      "src/native/updates-service-setup.ps1"
+      "src/native/updates-service-setup.ps1",
+      "src/native/dock-icons.ps1",
+      "src/native/remote-helper.ps1",
+      "src/native/sap-connect.ps1"
     ],
     "extraResources": [
       {

@@ -24,7 +24,7 @@ const root = path.resolve(__dirname, '..');
     await page.click('#nav-toggle');
     await page.waitForSelector('#theme-toggle:visible');
     assert.equal(await page.getAttribute('#nav-toggle', 'aria-expanded'), 'true');
-    assert.deepEqual(await page.$$eval('.nav-settings button', items => items.map(item => item.id)), ['theme-toggle', 'menu-weather', 'menu-update']);
+    assert.deepEqual(await page.$$eval('.nav-settings button', items => items.map(item => item.id)), ['theme-toggle', 'menu-weather', 'nav-dock', 'menu-update']);
     // Preferencias: tema y clima lado a lado; «Actualizaciones LumaCast» en la fila final.
     const pref = await page.evaluate(() => Object.fromEntries(['theme-toggle', 'menu-weather', 'menu-update'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, { x: r.left, y: r.top, bottom: r.bottom }]; })));
     assert.equal(Math.round(pref['theme-toggle'].y), Math.round(pref['menu-weather'].y));
@@ -41,7 +41,6 @@ const root = path.resolve(__dirname, '..');
     assert.equal(await page.$eval('#nav-lab', el => el.scrollHeight <= el.clientHeight + 1), true);
     await page.screenshot({ path: require('node:path').join(__dirname, '..', 'artifacts', 'menu-lateral.png') });
     assert.equal(await page.$$eval('#nav-lab .nav-lab-item', items => items.length), Number(await page.textContent('#nav-lab-count')));
-    assert.equal(await page.$('#nav-drawer [data-go="home-remote"]'), null, 'Conexión remota va dentro de En desarrollo');
     await page.click('#nav-lab-toggle'); assert.equal(await page.isVisible('#nav-lab'), false);
     assert.equal(await page.isVisible('#home'), true);
     // Con el tema oscuro por defecto, el botón ofrece «Tema claro» con el sol.
@@ -72,7 +71,7 @@ const root = path.resolve(__dirname, '..');
     await page.keyboard.press('Escape'); await page.waitForSelector('#nav-drawer', { state: 'hidden' });
     // La tuerca de Inicio configura cada módulo: Transmitir pantalla y VPN (ya sin tema ni actualizaciones).
     await page.click('#page-settings'); await page.waitForSelector('#settings-menu:visible');
-    assert.deepEqual(await page.$$eval('#settings-menu .menu-item', items => items.map(item => item.id)), ['menu-connection', 'menu-vpn']);
+    assert.deepEqual(await page.$$eval('#settings-menu .menu-item', items => items.map(item => item.id)), ['menu-connection', 'menu-vpn', 'menu-dock', 'menu-features']);
     await page.click('#menu-connection');
     await page.waitForSelector('#settings-form:visible');
     assert.equal(await page.isHidden('#settings-title'), true, 'Sin título «Conexión»');

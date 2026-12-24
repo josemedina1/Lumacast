@@ -448,3 +448,6 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .stage.floating:not(.docked) .bubbles::before{left:calc(var(--ox,160px) - 21px);top:calc(var(--oy,160px) - 21px);bottom:auto}
 .stage.floating:not(.docked) .weather-credit{left:var(--kx,70px);top:var(--ky,6px);right:auto;bottom:auto;translate:none}
 .stage:not(.docked) .flip .bubble-label,.stage.flip:not(.docked) .bubble-label{bottom:calc(100% + 5px);top:auto}
+/* Funciones ocultas en este equipo (Funciones visibles). */
+.feature-off{display:none!important}
+.weather-off .bar .cell.weather,.weather-off .bar .divider{display:none!important}

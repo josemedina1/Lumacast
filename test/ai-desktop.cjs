@@ -123,6 +123,20 @@ const root = path.join(__dirname, '..');
     await page.screenshot({ path: path.join(root, 'artifacts', 'asistente-ia.png') });
     await page.click('#ai-usage-open'); await page.waitForSelector('#ai-usage-pop:not([hidden])');
     assert.match(await page.textContent('#ai-usage-pop'), /Límite diario[\s\S]*Se restablece a las 00:00[\s\S]*Semanal/);
+    // Cada modelo muestra su propia cuota; los de Cloudflare, una compartida.
+    const quotaView = await page.evaluate(() => {
+      const select = document.getElementById('ai-model'), saved = select.value, seen = {};
+      aiUsageNow = structuredClone(aiUsageNow); const base = aiUsageNow.budget[''];
+      const part = percent => ({ ...structuredClone(base), percent, day: { ...base.day, percent } });
+      Object.assign(aiUsageNow.budget, { 'lumacast|gemini-2.5-flash': part(40), 'lumacast|@cf': part(12) });
+      for (const option of select.options) if (option.value.startsWith('lumacast|')) { select.value = option.value; aiUsageChip(aiUsageNow); seen[option.value.slice(9)] = [document.getElementById('ai-ring-text').textContent, document.getElementById('ai-pop-note').textContent]; }
+      select.value = saved; return seen;
+    });
+    assert.equal(quotaView['gemini-2.5-flash'][0], '40%'); assert.match(quotaView['gemini-2.5-flash'][1], /Cuota propia/);
+    for (const model of ['@cf/openai/gpt-oss-120b', '@cf/mistralai/mistral-small-3.1-24b-instruct']) { assert.equal(quotaView[model][0], '12%'); assert.match(quotaView[model][1], /compartida: GPT-OSS, Llama y Mistral/); }
+    await page.waitForTimeout(500);
+    const barBox = await page.evaluate(() => { const fill = document.getElementById('ai-pop-day-bar'), a = fill.getBoundingClientRect(), b = fill.parentElement.getBoundingClientRect(); return { left: a.left - b.left, share: a.width / b.width }; });
+    assert.ok(Math.abs(barBox.left) < 1 && Math.abs(barBox.share - 0.12) < 0.01, 'la barra crece desde la izquierda ' + JSON.stringify(barBox));
     await page.screenshot({ path: path.join(root, 'artifacts', 'aro-uso-ia.png') });
     await page.click('#ai-usage-all'); await page.waitForSelector('#ai-usage-dialog[open]');
     const usage = await page.textContent('#ai-usage-dialog');

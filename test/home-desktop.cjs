@@ -122,18 +122,13 @@ const root = path.resolve(__dirname, '..');
 
     // Herramientas: Transmitir pantalla primero y destacada.
     const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-capture', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-vpn', 'home-lab']);
+    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-capture', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-sap', 'home-vpn', 'home-lab']);
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
     // Tema, actualización y barra flotante ya no están en Inicio (Configuración arriba y minimizar).
     for (const id of ['home-theme', 'home-update', 'home-widget']) assert.equal(await page.$('#' + id), null, id);
 
-    // Conexión remota: módulo en desarrollo. La configuración de la transmisión, desde la tuerca.
-    await page.click('#home-remote');
-    await page.waitForSelector('#lab:not([hidden])');
-    assert.equal(await page.textContent('#lab-title'), 'Conexión remota');
-    await page.click('#lab-back');
-    await page.waitForSelector('#home:not([hidden])');
+    // Conexión remota se prueba en remote-desktop.cjs. La configuración de la transmisión, desde la tuerca.
     await page.click('#page-settings'); await page.click('#menu-connection');
     await page.waitForSelector('#settings:not([hidden])');
     await page.click('#settings-cancel');

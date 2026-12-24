@@ -1235,8 +1235,9 @@ main:has(>#lab:not([hidden])){max-width:1440px}
 .ai-pop-row{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
 .ai-pop-row b{font-weight:500;font-size:13px;color:#e8f1f9}
 .ai-pop-row span{justify-self:end;font-size:11.5px;color:#8fa5bc;text-align:right}
+.ai-pop-note{margin:0;font-size:11.5px;line-height:1.4;color:#8fa5bc}
 .ai-pop-bar{grid-column:1/-1;height:6px;border-radius:6px;background:#ffffff14;overflow:hidden}
-.ai-pop-bar span{display:block;height:100%;width:0;background:#3b82f6;border-radius:6px;transition:width .4s ease}
+.ai-pop-bar span{display:block;justify-self:start;height:100%;width:0;background:#3b82f6;border-radius:6px;transition:width .4s ease}
 .ai-pop-bar span[data-level=high]{background:#f2c24f}.ai-pop-bar span[data-level=full]{background:#ff6b7f}
 /* Configuraciones: pestañas y chats */
 .ai-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:4px 0 10px}
@@ -1268,7 +1269,7 @@ main:has(>#lab:not([hidden])){max-width:1440px}
 [data-tip]{position:relative}
 [data-tip]::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translate(-50%,4px);background:#0b1119;color:#e8f1f9;border:1px solid #2d3a4b;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:500;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s,transform .12s;z-index:40;box-shadow:0 6px 18px #0007}
 [data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate(-50%,0)}
-[data-tip][aria-expanded=true]::after{opacity:0}
+[data-tip][aria-expanded=true]::after{opacity:0;transition:none}
 .ai-ring[data-tip]::after{left:0;transform:translate(0,4px)}
 .ai-ring[data-tip]:hover::after,.ai-ring[data-tip]:focus-visible::after{transform:translate(0,0)}
 .ai-settings[data-tip]::after{left:auto;right:0;transform:translate(0,4px)}
@@ -1287,3 +1288,124 @@ main:has(>#lab:not([hidden])){max-width:1440px}
 .ai-task{align-self:stretch}
 .ai-task-code{margin:0;max-height:160px;overflow:auto;padding:7px 9px;border-radius:8px;background:#0b1118;color:#cfe6ff;font:11.5px/1.4 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-word}
 :root[data-theme=light] .ai-task-code{background:#eef3f8;color:#13304d}
+/* Dock del escritorio (Configuraciones) */
+.dock-dialog{width:min(620px,calc(100vw - 32px))}
+.dock-body{display:flex;flex-direction:column;gap:14px;padding:4px 22px 22px}
+.dock-toggle{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:12px;background:#152131;cursor:pointer}
+.dock-toggle input{width:18px;height:18px;margin-top:2px}
+.dock-toggle b{display:block;font-size:14px;font-weight:600;color:#e8f1f9}
+.dock-toggle small{display:block;margin-top:3px;font-size:12px;color:#93a9bf}
+.dock-options{display:flex;flex-direction:column;gap:10px;transition:opacity .2s}
+.dock-options.is-off{opacity:.55}
+.dock-label{font-size:12px;font-weight:600;color:#c5d5e5}
+.dock-count{font-weight:400;color:#8fa5bc}
+.dock-edge{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dock-edge .dock-label{margin-right:6px}
+.dock-edge button{padding:7px 13px;border-radius:8px;background:#1c2a3b;color:#d6e3ef;border:1px solid #33465c;font-size:12.5px}
+.dock-edge button[aria-pressed=true]{background:#85d3ef;color:#102c39;border-color:#85d3ef;font-weight:600}
+.dock-check{display:flex;gap:8px;align-items:center;font-size:12.5px;color:#c5d5e5;cursor:pointer}
+.dock-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dock-add{display:flex;gap:6px;flex-wrap:wrap}
+.dock-add button{padding:7px 12px}
+.dock-apps{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#121c29}
+.dock-app-list{list-style:none;margin:0;padding:0;max-height:190px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px}
+.dock-app{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:8px;background:#1a2738;color:#e1ebf4;text-align:left;font-size:12.5px}
+.dock-app:hover:not(:disabled){background:#24364b}
+.dock-app small{flex:none;font-size:11px;color:var(--accent)}
+.dock-app:disabled small{color:#8fa5bc}
+.dock-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.dock-row{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;background:#152131;border:1px solid #23344a}
+.dock-row img{width:32px;height:32px;flex:none;object-fit:contain}
+.dock-row .dock-noicon{border-radius:8px;background:#2a3c52}
+.dock-row-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.dock-row-text b{font-size:13px;font-weight:600;color:#e6eff8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-row-text small{font-size:11px;color:#7f95ac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-row.missing b{color:#e8c57d}
+.dock-row-tools{display:flex;gap:4px;flex:none}
+.dock-row-tools .icon-button{width:30px;height:30px;font-size:14px}
+.dock-empty{padding:12px;color:#8fa5bc;font-size:12.5px;list-style:none}
+:root[data-theme=light] .dock-toggle,:root[data-theme=light] .dock-row{background:#fff;border-color:#c9d6e2}
+:root[data-theme=light] .dock-toggle b,:root[data-theme=light] .dock-row-text b{color:#1d2d3d}
+:root[data-theme=light] .dock-toggle small,:root[data-theme=light] .dock-row-text small{color:#5b6f84}
+:root[data-theme=light] .dock-label,:root[data-theme=light] .dock-check{color:#2a3c4f}
+:root[data-theme=light] .dock-edge button{background:#e9eff5;color:#1d2d3d;border-color:#c9d6e2}
+:root[data-theme=light] .dock-edge button[aria-pressed=true]{background:#0b6ea8;color:#fff;border-color:#0b6ea8}
+:root[data-theme=light] .dock-apps{background:#eef3f8;border-color:#c9d6e2}
+:root[data-theme=light] .dock-app{background:#fff;color:#1d2d3d}
+:root[data-theme=light] .dock-app:hover:not(:disabled){background:#e1ebf4}
+
+/* SAP: carpetas del servidor, errores y cortes */
+.sap-page{display:flex;flex-direction:column;gap:12px}
+.sap-page[hidden],.sap-answer[hidden]{display:none}
+.tpm-problem .sap-fix{align-self:flex-start;margin-top:4px}
+.sap-list{list-style:none;margin:8px 0;padding:0}
+.sap-list li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.sap-list li:first-child{border-top:0}
+.sap-list li>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.sap-list small{font-size:12px;opacity:.75;line-height:1.4}
+.sap-list time{flex:none;font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}
+.sap-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#7d8a9a}
+.sap-dot[data-state=ok]{background:#3fcf7f}.sap-dot[data-state=error]{background:#ff6b6b}
+.sap-form{display:flex;gap:8px;align-items:stretch;margin:8px 0 12px}
+.sap-form input,.sap-form textarea{flex:1;min-width:0;resize:vertical}
+.sap-form textarea{font:inherit;font-size:13px;line-height:1.4;color:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#1a2638}
+:root[data-theme=light] .sap-form textarea{background:#fff}
+.sap-form button{flex:none;align-self:flex-start}
+.sap-answer b{font-size:14px}.sap-answer p{margin:4px 0;font-size:13px}.sap-answer ol{margin:4px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
+@media(max-width:560px){.sap-form{flex-direction:column}}
+
+/* ---- Funciones visibles: lo que TI oculta en este equipo ---- */
+.feature-off{display:none!important}
+.features-pending .home-tools,.features-pending .ai-box{visibility:hidden}
+.features-body{display:flex;flex-direction:column;gap:14px;padding:12px 20px 4px}
+.features-body[hidden]{display:none}
+#features-form{display:flex;flex-direction:column;gap:12px}
+.features-presets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.features-presets button{display:grid;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:transparent;color:inherit;text-align:left}
+.features-presets b{font-size:14px;font-weight:600}
+.features-presets small{font-size:11.5px;opacity:.75}
+.features-presets button:hover{border-color:var(--accent)}
+.features-presets button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.features-label{display:flex;justify-content:space-between;margin:0;font-size:12.5px;font-weight:600}
+.features-label span{font-weight:400;opacity:.75}
+.features-list{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
+.features-list label{display:flex;align-items:center;gap:9px;padding:6px 4px;border-radius:8px;font-size:13px;cursor:pointer}
+.features-list input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent)}
+.features-pin{display:flex;gap:8px;margin-top:6px}
+.features-pin input{flex:1;min-width:0;margin:0}
+.features-dialog .footnote{margin:0}
+.features-message{padding:6px 20px 16px;min-height:18px;color:#ff8f99}
+:root[data-theme=light] .features-message{color:#c62f3d}
+/* Solo transmitir: una columna al centro con el avatar y el botón. */
+.cast-only #home{grid-template-columns:minmax(0,560px);justify-content:center;align-content:center;grid-template-rows:auto auto}
+.cast-only .home-hero{align-items:center;text-align:center}
+.cast-only .home-tools>.eyebrow{display:none}
+.cast-only .tools{grid-template-columns:1fr}
+.cast-only .tool-primary{padding:22px 24px}
+.cast-only.on-home #page-help,.cast-only.waiting #page-help{display:none}
+.cast-only .home-hero .home-copy .intro{margin:0 auto}
+:root[data-theme=light] .features-list input{color-scheme:light}
+/* Inicio: si las herramientas no caben en el alto de la ventana, la columna se desplaza (antes se cortaban arriba y abajo). */
+.home-tools{justify-content:safe center;max-height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.home-tools>*{flex:none}
+/* Solo transmitir en Inicio: ventana pequeña. El ancho es fijo para medir el alto sin depender de la ventana (compact-window.js). */
+body.compact-window{grid-template-rows:38px 56px auto;align-content:start}
+.compact-window>footer,.compact-window .brand small,.compact-window .app-search,.compact-window #window-maximize{display:none}
+.compact-window>header{padding:0 24px!important}
+.compact-window .brand{font-size:20px}
+.compact-window .head-tools .icon-button{width:38px;height:38px;border-radius:12px}
+.compact-window .head-tools .icon-button svg{width:19px;height:19px}
+.compact-window>main{display:block;width:440px;height:auto;justify-self:center;padding:20px 24px 24px;overflow:visible}
+.compact-window #home{display:flex;flex-direction:column;gap:16px;height:auto}
+.compact-window #home .home-hero{gap:12px}
+.compact-window #home .home-hero .lava-orb{--orb:120px}
+.compact-window #home .home-hero .home-copy h1{font-size:24px;margin:0 0 4px}
+.compact-window #home .home-hero .home-copy .intro{display:block;font-size:14px}
+.compact-window .home-tools{max-height:none;overflow:visible}
+.compact-window .tool-primary{grid-template-columns:46px minmax(0,1fr);gap:4px 14px;padding:16px 18px}
+.compact-window .tool-primary .tool-icon{width:46px;height:46px;border-radius:13px}
+.compact-window .tool-primary .tool-icon svg{width:26px;height:26px}
+.compact-window .tool-primary h2{font-size:17px}
+.compact-window .tool-primary p{display:-webkit-box;-webkit-line-clamp:2;font-size:12.5px}
+.compact-window .tool-primary .action{display:none}
+.compact-window #status{margin-top:14px}

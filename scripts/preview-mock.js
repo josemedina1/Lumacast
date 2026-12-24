@@ -22,7 +22,7 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
   }
   function configuration() {
     const saved = load();
-    return { ...saved, needsSetup: false, isReceiver: saved.role === 'receiver', localAddresses: ['192.168.130.25'], suggestedRole: 'sender', version };
+    return { ...saved, needsSetup: false, isReceiver: saved.role === 'receiver', localAddresses: ['192.168.130.25'], suggestedRole: 'sender', version, features: featuresState() };
   }
   function thumbnail(label, background, accent) {
     const canvas = document.createElement('canvas'); canvas.width = 240; canvas.height = 135;
@@ -34,7 +34,26 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
     return canvas.toDataURL();
   }
 
-  window.tsg = {
+  // Funciones visibles (vista web): se recuerda en el navegador. ?funciones=transmitir abre en «Solo transmitir».
+  const features = __FEATURES__, FKEY = 'lumacast-preview-features-2';
+  let shown = null, pin = '', unlocked = false;
+  try { shown = JSON.parse(localStorage.getItem(FKEY)); } catch {}
+  if (params.get('funciones') === 'transmitir') shown = ['cast', 'avatar', 'widget'];
+  function featuresState() {
+    const tools = features.filter(item => !item.extra && (!shown || shown.includes(item.id))).map(item => item.id);
+    return { features, shown: shown || features.map(item => item.id), restricted: !!shown, castOnly: tools.length === 1 && tools[0] === 'cast', hasPin: !!pin, needsPin: !!pin && !unlocked };
+  }
+  const tsg = {
+    featuresState: async () => featuresState(),
+    featuresUnlock: async value => { if (value !== pin) throw new Error('PIN incorrecto.'); unlocked = true; return featuresState(); },
+    featuresLock: async () => { unlocked = false; },
+    featuresSave: async input => {
+      if (!input.shown.some(id => !features.find(item => item.id === id).extra)) throw new Error('Deja al menos una función a la vista.');
+      if (input.pin && !/^\d{4,8}$/.test(input.pin)) throw new Error('El PIN debe tener entre 4 y 8 números.');
+      shown = input.shown.length === features.length ? null : input.shown; unlocked = false;
+      if (input.pin !== undefined) pin = input.pin || '';
+      localStorage.setItem(FKEY, JSON.stringify(shown)); return featuresState();
+    },
     configuration: async () => configuration(),
     saveConfiguration: async input => {
       if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(input?.receiverHost || '')) throw new Error('Ingresa una dirección IPv4 válida para el receptor.');
@@ -83,6 +102,8 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
     openFortiClient: async () => true,
     fortiClient: async mode => ({ result: { ok: true, latest: '7.4.3.6002', upToDate: mode === 'update' }, ...mockVpn() }),
     fullscreen: async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); return !!document.fullscreenElement; },
+    // En la web no hay ventana que achicar: se dibuja su tamaño al centro.
+    windowCompact: async height => { const s = document.body.style; for (const [name, value] of Object.entries({ width: '440px', height: height + 'px', margin: '12vh auto 0', outline: '1px solid #33465b' })) height ? s.setProperty(name, value) : s.removeProperty(name); },
     windowAction: async action => { if (action === 'close') { alert('Vista web: en la app de escritorio esto cierra la ventana.'); return null; } return { expanded: false }; },
     onWindowState: () => {},
     onEvent: callback => listeners.push(callback),
@@ -97,6 +118,9 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
       return { version: '0.15.0', dryRun: true };
     }
   };
+  // Lo que solo existe en la app de escritorio avisa en vez de fallar.
+  const onlyInApp = () => Promise.reject(new Error('Vista web: esta función solo trabaja en la app de escritorio.'));
+  window.tsg = new Proxy(tsg, { get: (target, name) => target[name] ?? (typeof name === 'string' ? onlyInApp : undefined) });
 
   if (params.get('actualizacion') === '1') setTimeout(() => emit({ type: 'update-available', latest: '0.15.0' }), 800);
   // Aviso discreto: esta no es la app real.

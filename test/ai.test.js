@@ -59,6 +59,28 @@ test('errores: límite gratis agotado, clave rechazada y modelo sin herramientas
   assert.equal(usage.summary().today.errors, 3);
 });
 
+test('cuota por modelo: cada Gemini la suya y los modelos de Cloudflare una compartida', async () => {
+  let now = Date.parse('2026-12-22T15:00:00Z');
+  const file = path.join(temp(), 'u.json'), usage = new ai.UsageLog({ file, now: () => now });
+  const add = (model, times, extra) => { for (let i = 0; i < times; i++) usage.add({ provider: 'lumacast', model, action: 'chat', ok: true, ...extra }); };
+  add('gemini-flash-lite-latest', 50); add('@cf/openai/gpt-oss-120b', 20); add('@cf/meta/llama-3.3-70b-instruct-fp8-fast', 5);
+  add('—', 9, { action: 'lista de modelos' }); add('gemini-flash-lite-latest', 7, { tool: true });
+  const { budget } = usage.summary();
+  assert.equal(budget['lumacast|gemini-flash-lite-latest'].percent, 20);
+  assert.equal(budget['lumacast|@cf'].day.used, 25); assert.equal(budget[''].percent, 0);
+  assert.equal(budget['lumacast|—'], undefined, 'la lista de modelos no gasta cuota');
+  assert.equal(usage.budget('lumacast', 'gemini-flash-latest').percent, 0);
+  // El límite por minuto no agota el día; el aviso «por hoy» sí, hasta las 00:00 UTC y también al reabrir.
+  const ask = (model, message) => assert.rejects(ai.complete({ provider: 'lumacast', key: 'k', model, messages: [], usage, fetch: async () => reply({ error: { message } }, 429) }), /uso gratis/);
+  await ask('@cf/openai/gpt-oss-20b', 'Demasiadas solicitudes seguidas: espera un minuto.');
+  assert.equal(usage.budget('lumacast', '@cf/openai/gpt-oss-120b').reached, null);
+  await ask('@cf/openai/gpt-oss-20b', 'Se acabó el uso gratis de los modelos de LumaCast por hoy.');
+  const spent = new ai.UsageLog({ file, now: () => now }).budget('lumacast', '@cf/mistralai/mistral-small-3.1-24b-instruct');
+  assert.equal(spent.percent, 100); assert.equal(spent.reached, 'cupo'); assert.equal(spent.day.resetsAt, Date.parse('2026-12-23T00:00:00Z'));
+  assert.equal(usage.budget('lumacast', 'gemini-flash-lite-latest').reached, null);
+  now = Date.parse('2026-12-23T00:00:01Z'); assert.equal(usage.budget('lumacast', '@cf/openai/gpt-oss-20b').spent, false);
+});
+
 test('OpenRouter: PKCE S256', () => {
   const { verifier, challenge } = ai.pkce();
   assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
