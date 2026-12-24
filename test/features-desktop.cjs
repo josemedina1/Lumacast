@@ -65,6 +65,10 @@ async function receiver() {
   try {
     await page.waitForSelector('#receiver:visible'); await settle(page); await page.screenshot({ path: shot('solo-transmitir-receptor') });
     assert.deepEqual(await visible(page), ['page-settings'], 'Receptor sin herramientas');
+    // En espera, aunque tenga el foco, la animación descansa; al mover el mouse vuelve.
+    const moving = () => page.evaluate(() => LumaMotion.running); await page.evaluate(() => { LumaMotion.setFocused(true); }); assert.equal(await moving(), true); await page.waitForTimeout(12600); assert.equal(await moving(), false, 'Receptor en espera quieto'); await page.screenshot({ path: shot('receptor-quieto') });
+    await page.mouse.move(300, 300); await page.waitForTimeout(100); assert.equal(await moving(), true);
+    await page.evaluate(() => { document.body.classList.remove('waiting'); LumaMotion.wake(); }); await page.waitForTimeout(12600); assert.equal(await moving(), true, 'Fuera de la espera sigue con el foco'); await page.evaluate(() => document.body.classList.add('waiting'));
     await page.click('#page-settings'); await page.waitForSelector('#features-body:visible'); assert.equal(await page.getAttribute('#features-cast', 'aria-pressed'), 'true');
     await page.click('#features-close'); assert.equal(await page.isVisible('#receiver'), true); assert.deepEqual(page.errors, []);
   } finally { await app.close().catch(() => {}); await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); }
@@ -102,4 +106,4 @@ async function plain() {
     await page.click('#window-close'); await until(list => !main(list).visible, 'receptor oculto'); await new Promise(r => setTimeout(r, 700)); assert.ok(!bar(await state())?.visible);
   } finally { await app.close().catch(() => {}); await fs.rm(other, { recursive: true, force: true }).catch(() => {}); }
 }
-Promise.all([sender(), receiver(), plain()]).then(() => console.log('OK Funciones visibles: Solo transmitir (emisor, receptor y barra flotante), se recuerda, PIN, rol e IP desde el panel elección una por una y sin avatar ni barra flotante.')).catch(error => { console.error(error); process.exitCode = 1; });
+Promise.all([sender(), plain()]).then(receiver).then(() => console.log('OK Funciones visibles: Solo transmitir (emisor, receptor y barra flotante), se recuerda, PIN, rol e IP desde el panel elección una por una y sin avatar ni barra flotante.')).catch(error => { console.error(error); process.exitCode = 1; });

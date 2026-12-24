@@ -50,10 +50,13 @@
   }
   function scan() { adopt(document.getAnimations()); }
   // En uso: foco en la ventana o el mouse encima. Sin uso por IDLE_AFTER, se pausan.
+  // El receptor en espera ocupa toda la pantalla y siempre tiene el foco: ahí se pausan igual, porque
+  // ese equipo puede pasar el día esperando.
+  const waiting = () => !!document.body?.classList.contains('waiting');
   function wake() {
     clearTimeout(idleTimer);
     if (!awake) { awake = true; start(); }
-    idleTimer = setTimeout(() => { if (!focused) { awake = false; stop(); } }, IDLE_AFTER);
+    idleTimer = setTimeout(() => { if (!focused || waiting()) { awake = false; stop(); } }, IDLE_AFTER);
   }
   // La ventana principal avisa además desde Electron (el foco de Windows no siempre llega a la página).
   function setFocused(value) { focused = !!value; wake(); }

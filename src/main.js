@@ -1391,10 +1391,10 @@ app.whenReady().then(() => {
     ...(testUpdates ? { api: process.env.LUMACAST_UPDATE_API, manifest: process.env.LUMACAST_UPDATE_MANIFEST || null, downloadPrefix: process.env.LUMACAST_UPDATE_PREFIX } : {}),
     dryRun: testMode && process.env.LUMACAST_UPDATE_DRY_RUN === '1'
   });
-  // Detección automática: al iniciar, luego cada minuto y además al volver de suspensión, al
+  // Detección automática: al iniciar, luego cada 15 minutos y además al volver de suspensión, al
   // desbloquear la sesión, al abrir la ventana o al mostrar la barra flotante. Así el punto rojo
   // aparece en cuanto GitHub publica la versión. Solo avisa; nunca instala sin confirmar.
-  const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 60 * 1000;
+  const interval = testMode && Number(process.env.LUMACAST_UPDATE_INTERVAL) > 0 ? Number(process.env.LUMACAST_UPDATE_INTERVAL) : 15 * 60 * 1000;
   updateWatcher = new UpdateWatcher({
     interval, minGap: testMode ? 200 : 15 * 1000,
     check: () => updater.busy ? Promise.resolve(null) : updater.check(),

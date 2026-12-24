@@ -23,6 +23,10 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 - **El porcentaje cambia con el modelo elegido:** cada Gemini tiene su propia cuota; GPT-OSS, Llama y Mistral comparten una sola, porque así la entrega Cloudflare.
 - Si el servidor avisa que el cupo de hoy se acabó, el aro lo muestra al 100 % con la hora en que se repone.
 
+### Menos consumo
+- **Receptor en espera:** su animación descansa a los 12 segundos y vuelve al mover el mouse o al recibir una transmisión. El procesador baja de cerca de 1 % a casi 0 %.
+- **Actualizaciones de LumaCast:** se buscan cada 15 minutos (antes cada minuto), y también al iniciar, al volver de suspensión, al desbloquear Windows o al abrir la ventana.
+
 ### Funciones visibles (nueva)
 - **Elige qué muestra LumaCast en cada equipo:** Inicio → tuerca → **Funciones visibles**. **Solo transmitir** deja únicamente «Transmitir pantalla», por ejemplo en los PC de una sala de reuniones; también se puede elegir función por función.
 - Lo oculto desaparece de Inicio, del menú ☰, de la barra flotante y de los atajos. En «Solo transmitir» tampoco se ve el menú ☰.

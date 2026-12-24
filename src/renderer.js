@@ -83,6 +83,7 @@ function show(id) {
   if (currentPage === 'internet' && id !== 'internet') stopInternet();
   for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet', 'osupdates', 'fixall', 'tpm', 'sap', 'drivers', 'diag']) $(section).hidden = section !== id;
   currentPage = id; closeNav();
+  window.LumaMotion?.wake(); // la pantalla nueva parte animada
 }
 function setBusy(value) {
   busy = value;
