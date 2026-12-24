@@ -8,5 +8,7 @@
 .f-a1{fill:var(--a1)}.f-a2{fill:var(--a2)}.f-a3{fill:var(--a3)}.f-a4{fill:var(--a4)}.f-a5{fill:var(--a5)}
 .s-a1{stop-color:var(--a1)}.s-a2{stop-color:var(--a2)}.s-a3{stop-color:var(--a3)}.s-am{stop-color:var(--am)}.s-a4{stop-color:var(--a4)}.s-a5{stop-color:var(--a5)}
 .st-a1{stroke:var(--a1)}.st-a2{stroke:var(--a2)}.st-rim{stroke:var(--rim)}
+[data-color=copper]{--a1:#ffd49a;--a2:#f0893c;--a3:#cf4e1c;--am:#8f2f14;--a4:#7a2a14;--a5:#3b130c;--rim:#ffe6cc}
+.f-am{fill:var(--am)}.st-a3{stroke:var(--a3)}.st-a5{stroke:var(--a5)}
 /* Muestra solo el personaje elegido */
-[data-avatar]:not([data-avatar=penguin]) .is-penguin,[data-avatar]:not([data-avatar=robot]) .is-robot,[data-avatar]:not([data-avatar=onyx]) .is-onyx,[data-avatar]:not([data-avatar=nexo]) .is-nexo{display:none}
+[data-avatar]:not([data-avatar=penguin]) .is-penguin,[data-avatar]:not([data-avatar=robot]) .is-robot,[data-avatar]:not([data-avatar=onyx]) .is-onyx,[data-avatar]:not([data-avatar=nexo]) .is-nexo,[data-avatar]:not([data-avatar=panda]) .is-panda{display:none}

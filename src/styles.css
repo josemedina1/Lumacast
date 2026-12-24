@@ -1409,3 +1409,16 @@ body.compact-window{grid-template-rows:38px 56px auto;align-content:start}
 .compact-window .tool-primary p{display:-webkit-box;-webkit-line-clamp:2;font-size:12.5px}
 .compact-window .tool-primary .action{display:none}
 .compact-window #status{margin-top:14px}
+/* ---- Panda rojo: mueve la cola y las orejas, parpadea y mira al mouse.
+   Para gastar poco, el balanceo mueve la imagen entera (sin volver a dibujarla) y la cola se mueve a ratos. ---- */
+.avatar-panda{width:82%;height:82%;overflow:visible;will-change:transform;transform-origin:50% 60%;animation:m-float 6s ease-in-out infinite}
+.avatar-panda .k-tail{transform-origin:140px 160px;animation:k-tail 6s ease-in-out infinite}
+.avatar-panda .k-ear-l{transform-origin:62px 72px;animation:k-ear 5.4s ease-in-out infinite}
+.avatar-panda .k-ear-r{transform-origin:138px 72px;animation:k-ear 5.4s ease-in-out infinite reverse}
+.avatar-panda .k-look{translate:calc(var(--look-x,0) * 5px) calc(var(--look-y,0) * 4px);transition:translate .2s ease-out}
+.avatar-panda .k-eye{transform-box:fill-box;transform-origin:50% 50%;animation:n-blink 5.6s ease-in-out infinite}
+@keyframes k-tail{0%,64%,100%{transform:none}73%{transform:rotate(9deg)}82%{transform:rotate(-4deg)}91%{transform:rotate(7deg)}}
+@keyframes k-ear{0%,82%,92%,100%{transform:none}87%{transform:rotate(-7deg)}}
+.lava-orb.avatar-pop .avatar-panda{animation:m-float 6s ease-in-out infinite,avatar-pop .5s cubic-bezier(.34,1.56,.64,1)}
+@media(prefers-reduced-motion:reduce){.avatar-panda,.avatar-panda *{animation:none!important}}
+:root[data-theme=light] .home-tools{color-scheme:light}

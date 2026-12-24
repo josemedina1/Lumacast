@@ -1,6 +1,6 @@
 {
   "name": "tsg-pantalla",
-  "version": "0.24.1",
+  "version": "0.24.2",
   "description": "Transmisión de pantalla, soporte remoto y herramientas de TI para Windows",
   "author": "LumaCast",
   "private": true,

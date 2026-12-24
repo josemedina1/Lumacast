@@ -1,10 +1,10 @@
-// Avatar de LumaCast: personaje (Pingüino, Brote, Ónix o Nexo) y color de cada uno. Se guarda en
+// Avatar de LumaCast: personaje (Pingüino, Brote, Ónix, Nexo o Panda rojo) y color de cada uno. Se guarda en
 // localStorage y se sincroniza entre la ventana principal y la barra flotante.
 (function () {
   const KEY = 'lumacast-avatar';
   // Nexo: inteligencia artificial para empresas (esfera de luz con órbitas, circuitos y visor).
-  const CHARACTERS = { penguin: { name: 'Pingüino', color: 'lava' }, robot: { name: 'Brote', color: 'forest' }, onyx: { name: 'Ónix', color: 'ocean' }, nexo: { name: 'Nexo', color: 'sun' } };
-  const COLORS = { lava: 'Lava', ocean: 'Océano', forest: 'Bosque', grape: 'Uva', sun: 'Sol', graphite: 'Grafito' };
+  const CHARACTERS = { penguin: { name: 'Pingüino', color: 'lava' }, robot: { name: 'Brote', color: 'forest' }, onyx: { name: 'Ónix', color: 'ocean' }, nexo: { name: 'Nexo', color: 'sun' }, panda: { name: 'Panda rojo', color: 'copper' } };
+  const COLORS = { lava: 'Lava', ocean: 'Océano', forest: 'Bosque', grape: 'Uva', sun: 'Sol', graphite: 'Grafito', copper: 'Cobre' };
   const defaults = () => ({ character: 'penguin', colors: Object.fromEntries(Object.entries(CHARACTERS).map(([key, item]) => [key, item.color])) });
   function get() {
     const value = defaults();

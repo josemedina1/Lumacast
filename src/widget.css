@@ -451,3 +451,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* Funciones ocultas en este equipo (Funciones visibles). */
 .feature-off{display:none!important}
 .weather-off .bar .cell.weather,.weather-off .bar .divider{display:none!important}
+/* Panda rojo en la barra: mueve la cola (rápido al arrastrar) */
+.peng.panda .pk-tail{transform-origin:28px 32.5px;animation:pk-tail 3.6s ease-in-out infinite}
+.dragging .peng.panda .pk-tail{animation-duration:.5s}
+@keyframes pk-tail{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(10deg)}}
+@media(prefers-reduced-motion:reduce){.peng.panda *{animation:none!important}}

@@ -23,6 +23,10 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 - **El porcentaje cambia con el modelo elegido:** cada Gemini tiene su propia cuota; GPT-OSS, Llama y Mistral comparten una sola, porque así la entrega Cloudflare.
 - Si el servidor avisa que el cupo de hoy se acabó, el aro lo muestra al 100 % con la hora en que se repone.
 
+### Panda rojo (nuevo avatar)
+- En el lápiz del avatar, **Panda rojo**: mueve la cola y las orejas, parpadea y mira al mouse. También está en la barra flotante.
+- Color nuevo **Cobre**, disponible para todos los personajes.
+
 ### Menos consumo
 - **Receptor en espera:** su animación descansa a los 12 segundos y vuelve al mover el mouse o al recibir una transmisión. El procesador baja de cerca de 1 % a casi 0 %.
 - **Actualizaciones de LumaCast:** se buscan cada 15 minutos (antes cada minuto), y también al iniciar, al volver de suspensión, al desbloquear Windows o al abrir la ventana.
