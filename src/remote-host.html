@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>LumaCast · Solicitud de conexión remota</title>
+<link rel="stylesheet" href="remote-host.css">
+</head>
+<body>
+<section id="request">
+  <header><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6M12 16v4"/></svg></span><div><h1>Soporte quiere conectarse</h1><p>LumaCast · Conexión remota</p></div></header>
+  <div class="who"><div><b id="name"></b><span id="from"></span></div><div class="code"><span>Código</span><b id="code"></b></div></div>
+  <p class="note">Confirma con esa persona que ve el mismo código. Si no esperabas esta conexión, recházala.</p>
+  <p class="note">Si aceptas, verá tu pantalla, los programas abiertos, el estado de este equipo y el nombre y correo de tu cuenta Microsoft. Puedes terminar cuando quieras.</p>
+  <div class="actions"><button id="reject" type="button">Rechazar</button><button id="view" type="button">Solo ver</button><button id="control" class="main" type="button">Ver y controlar</button></div>
+</section>
+<section id="bar" hidden>
+  <i class="dot" aria-hidden="true"></i><div class="line"><b id="bar-text"></b><span id="bar-detail"></span></div>
+  <button id="pause" type="button">Pausar control</button><button id="end" class="end" type="button">Terminar</button>
+</section>
+<script src="remote-host.js"></script>
+</body>
+</html>

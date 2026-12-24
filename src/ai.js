@@ -59,23 +59,34 @@ const DAY = 86400000;
 const LIMITS = { lumacast: { day: 250, week: 1200 }, default: { day: 250, week: 1200 } };
 const dayStart = time => { const date = new Date(time); date.setHours(0, 0, 0, 0); return date.getTime(); };
 const weekStart = time => { const date = new Date(dayStart(time)); date.setDate(date.getDate() - ((date.getDay() + 6) % 7)); return date.getTime(); };
-function budgetOf(entries, limits, id, now) {
-  const cap = LIMITS[id] || LIMITS.default;
-  const count = since => entries.filter(item => item.provider === id && !item.tool && item.time >= since).length;
+// Cada modelo tiene su propia cuota, salvo los que comparten una sola: los modelos abiertos de
+// Cloudflare (GPT-OSS, Llama y Mistral), los gratis de OpenRouter y la IA local.
+const quotaKey = (provider, model) => (provider === 'lumacast' && /^@cf\//.test(model) ? 'lumacast|@cf' : ['openrouter', 'local'].includes(provider) ? provider : provider + '|' + model);
+const quotaShared = key => (key === 'lumacast|@cf' ? 'GPT-OSS, Llama y Mistral' : key.includes('|') ? null : PROVIDERS[key]?.name || null);
+// Cloudflare repone su cupo diario a las 00:00 UTC.
+const nextUtcDay = time => { const date = new Date(time); return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1); };
+function budgetOf(entries, limits, exhausted, key, now) {
+  const cap = LIMITS[key.split('|')[0]] || LIMITS.default;
+  // Leer la lista de modelos no gasta cuota.
+  const count = since => entries.filter(item => !item.tool && item.action !== 'lista de modelos' && item.time >= since && quotaKey(item.provider, item.model) === key).length;
   const nextDay = new Date(dayStart(now)); nextDay.setDate(nextDay.getDate() + 1);
   const day = { used: count(dayStart(now)), limit: cap.day, resetsAt: nextDay.getTime() };
   const week = { used: count(weekStart(now)), limit: cap.week, resetsAt: new Date(new Date(weekStart(now)).setDate(new Date(weekStart(now)).getDate() + 7)).getTime() };
   // Groq informa su propio límite diario de solicitudes: se usa ese si es de hoy.
-  const own = limits?.[id];
+  const own = limits?.[key];
   if (own?.requestsLimit && own.at >= dayStart(now) && own.requestsRemaining != null) { day.limit = own.requestsLimit; day.used = Math.max(day.used, own.requestsLimit - own.requestsRemaining); day.provider = true; }
   for (const part of [day, week]) part.percent = Math.min(100, Math.round(part.used / Math.max(1, part.limit) * 100));
-  return { day, week, percent: Math.max(day.percent, week.percent), reached: day.used >= day.limit || week.used >= week.limit };
+  // El servidor avisó que el cupo de hoy se acabó (puede gastarlo otro equipo): manda sobre la cuenta propia.
+  const spent = exhausted?.[key] > now;
+  if (spent) { day.percent = 100; day.resetsAt = exhausted[key]; }
+  const reached = spent ? 'cupo' : week.used >= week.limit ? 'semana' : day.used >= day.limit ? 'día' : null;
+  return { day, week, percent: Math.max(day.percent, week.percent), reached, spent };
 }
 class UsageLog {
   constructor({ file, now = () => Date.now() }) { Object.assign(this, { file, now }); this.state = this.load(); }
   load() {
-    try { const value = JSON.parse(fs.readFileSync(this.file, 'utf8')); return { entries: Array.isArray(value.entries) ? value.entries : [], limits: value.limits || {} }; }
-    catch { return { entries: [], limits: {} }; }
+    try { const value = JSON.parse(fs.readFileSync(this.file, 'utf8')); return { entries: Array.isArray(value.entries) ? value.entries : [], limits: value.limits || {}, exhausted: value.exhausted || {} }; }
+    catch { return { entries: [], limits: {}, exhausted: {} }; }
   }
   save() { try { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify(this.state)); } catch {} }
   add(entry) {
@@ -83,8 +94,12 @@ class UsageLog {
     this.state.entries = [...this.state.entries.filter(item => item.time >= since), { time: this.now(), ...entry }].slice(-3000);
     this.save();
   }
-  setLimits(provider, limits) { this.state.limits[provider] = { ...limits, at: this.now() }; this.save(); }
-  clear() { this.state = { entries: [], limits: {} }; this.save(); }
+  setLimits(provider, model, limits) { this.state.limits[quotaKey(provider, model)] = { ...limits, at: this.now() }; this.save(); }
+  setExhausted(provider, model) { this.state.exhausted[quotaKey(provider, model)] = nextUtcDay(this.now()); this.save(); }
+  budget(provider, model) { return budgetOf(this.state.entries, this.state.limits, this.state.exhausted, quotaKey(provider, model), this.now()); }
+  // Lo último que informó un proveedor, de cualquiera de sus modelos.
+  lastLimits(id) { return Object.entries(this.state.limits).filter(([key]) => key.split('|')[0] === id).map(([, value]) => value).sort((a, b) => b.at - a.at)[0] || null; }
+  clear() { this.state = { entries: [], limits: {}, exhausted: {} }; this.save(); }
   summary() {
     const start = new Date(this.now()); start.setHours(0, 0, 0, 0);
     const today = this.state.entries.filter(item => item.time >= start.getTime());
@@ -92,11 +107,13 @@ class UsageLog {
     // Las herramientas de LumaCast no son llamadas al proveedor: no cuentan como solicitudes.
     const totals = list => list.reduce((sum, item) => ({ requests: sum.requests + (item.tool ? 0 : 1), input: sum.input + (item.input || 0), output: sum.output + (item.output || 0), errors: sum.errors + (item.ok ? 0 : 1) }), { requests: 0, input: 0, output: 0, errors: 0 });
     const providers = {};
-    for (const id of Object.keys(PROVIDERS)) providers[id] = { today: totals(today.filter(item => item.provider === id)), week: totals(week.filter(item => item.provider === id)), limits: this.state.limits[id] || null };
+    for (const id of Object.keys(PROVIDERS)) providers[id] = { today: totals(today.filter(item => item.provider === id)), week: totals(week.filter(item => item.provider === id)), limits: this.lastLimits(id) };
     const actions = {};
     for (const item of today) { const key = item.action || 'chat'; actions[key] = actions[key] || { requests: 0, input: 0, output: 0, tool: !!item.tool }; actions[key].requests++; actions[key].input += item.input || 0; actions[key].output += item.output || 0; }
-    const budget = {};
-    for (const id of Object.keys(PROVIDERS)) budget[id] = budgetOf(this.state.entries, this.state.limits, id, this.now());
+    // Por cuota (quotaKey); '' es la de un modelo que aún no se usa.
+    const budget = {}, monday = weekStart(this.now());
+    const keys = this.state.entries.filter(item => item.time >= monday && !item.tool && item.action !== 'lista de modelos').map(item => quotaKey(item.provider, item.model));
+    for (const key of new Set(['', ...keys, ...Object.keys(this.state.limits), ...Object.keys(this.state.exhausted)])) budget[key] = budgetOf(this.state.entries, this.state.limits, this.state.exhausted, key, this.now());
     return { today: totals(today), week: totals(week), providers, actions, budget, recent: this.state.entries.slice(-40).reverse() };
   }
 }
@@ -233,10 +250,11 @@ function agentSetup(id) {
   return { id, name: agent.name, tools, prompt };
 }
 // Errores que justifican pasar a otro modelo conectado (límite, servicio caído, sin respuesta, clave rechazada).
+const modelLabel = (id, name) => FREE_NAMES[name]?.[0] || (id === 'lumacast' && /^gemini/.test(name) ? 'Gemini' : providerOf(id).name);
 const canFallback = error => !error.toolsUnsupported && (error.status === undefined || [401, 402, 403, 408, 429].includes(error.status) || error.status >= 500);
 
 // Llamada a /chat/completions con medición de uso.
-async function complete({ provider, key, model, messages, tools, fetch, usage, action = 'chat', timeoutMs = 60000 }) {
+async function complete({ provider, key, model, messages, tools, fetch, usage, action = 'chat', timeoutMs = 60000, maxTokens = 900, onUsage }) {
   const info = providerOf(provider), started = Date.now();
   if (info.server) timeoutMs = Math.max(timeoutMs, 90000);
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -246,7 +264,7 @@ async function complete({ provider, key, model, messages, tools, fetch, usage, a
     if (key && info.server) headers['X-LumaCast-Install'] = key;
     else if (key) headers.Authorization = 'Bearer ' + key;
     if (provider === 'openrouter') Object.assign(headers, { 'HTTP-Referer': 'https://github.com/josemedina1/Lumacast', 'X-Title': 'LumaCast' });
-    const body = { model, messages, temperature: 0.3, max_tokens: 900 };
+    const body = { model, messages, temperature: 0.3, max_tokens: maxTokens };
     if (tools?.length) body.tools = tools;
     response = await fetch(info.base + (info.chatPath || 'chat/completions'), { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
     data = await response.json().catch(() => null);
@@ -255,12 +273,14 @@ async function complete({ provider, key, model, messages, tools, fetch, usage, a
     throw new Error(error.name === 'AbortError' ? `${info.name} no respondió a tiempo.` : info.local ? 'La IA local no está funcionando. Ábrela de nuevo desde «Cuentas».' : `No se pudo conectar con ${info.name}.`);
   } finally { clearTimeout(timer); }
   const limits = readLimits(response.headers);
-  if (limits) usage?.setLimits(provider, limits);
+  if (limits) usage?.setLimits(provider, model, limits);
   const tokens = data?.usage || {};
+  onUsage?.((tokens.prompt_tokens || 0) + (tokens.completion_tokens || 0));
   usage?.add({ provider, model, action, ok: response.ok, ms: Date.now() - started, input: tokens.prompt_tokens || 0, output: tokens.completion_tokens || 0, status: response.status });
   if (!response.ok) {
     const message = String(data?.error?.message || data?.[0]?.error?.message || '').slice(0, 200);
     if (response.status === 402 && /FREE_LIMIT/.test(JSON.stringify(data))) { const wait = (message.match(/Retry after (\d+)s/) || [])[1]; throw Object.assign(new Error(`Pollinations permite 1 respuesta cada 45 segundos por red${wait ? '; espera ' + wait + ' segundos' : ''}.`), { status: 402 }); }
+    if (response.status === 429 && info.server && /por hoy/i.test(message)) usage?.setExhausted(provider, model);
     if (response.status === 429) throw Object.assign(new Error(`Se acabó el uso gratis de ${info.name} por ahora (límite del plan gratis). Prueba otro modelo o más tarde.`), { status: 429 });
     if (response.status === 401 || response.status === 403) throw Object.assign(new Error(`${info.name} rechazó la clave. Conéctalo de nuevo.`), { status: response.status });
     throw Object.assign(new Error(`${info.name}: ${message || 'error ' + response.status}`), { status: response.status, toolsUnsupported: /tool|function/i.test(message) });
@@ -287,8 +307,7 @@ async function runAgent({ provider, key, model, history, fetch, usage, runTool, 
       // Límite o falla del proveedor: sigue con el siguiente modelo conectado.
       if (canFallback(error) && queue.length) {
         const next = queue.shift();
-        const label = (id, name) => FREE_NAMES[name]?.[0] || (id === 'lumacast' && /^gemini/.test(name) ? 'Gemini' : providerOf(id).name);
-        switched.push({ from: label(provider, model), to: label(next.provider, next.model), model: next.model, reason: error.message });
+        switched.push({ from: modelLabel(provider, model), to: modelLabel(next.provider, next.model), model: next.model, reason: error.message });
         ({ provider, key, model } = next); tools = useTools && next.tools !== false ? current.tools : null; round--; continue;
       }
       throw error;
@@ -350,4 +369,4 @@ function openRouterLogin({ openExternal, fetch, http = require('node:http'), tim
   });
 }
 
-module.exports = { FREE_NAMES, AGENTS, pickAgent, agentSetup, canFallback, PROGRAMS, PROVIDERS, AiKeys, UsageLog, readLimits, filterModels, sortModels, complete, runAgent, openRouterLogin, pkce, TOOLS, TOOL_PAGES, REPAIR_IDS, QUICK_REPAIRS, SERVICES, TOOL_LEVEL, SYSTEM_PROMPT, LIMITS };
+module.exports = { quotaKey, quotaShared, modelLabel, FREE_NAMES, AGENTS, pickAgent, agentSetup, canFallback, PROGRAMS, PROVIDERS, AiKeys, UsageLog, readLimits, filterModels, sortModels, complete, runAgent, openRouterLogin, pkce, TOOLS, TOOL_PAGES, REPAIR_IDS, QUICK_REPAIRS, SERVICES, TOOL_LEVEL, SYSTEM_PROMPT, LIMITS };

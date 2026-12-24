@@ -1,0 +1,16 @@
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:#edf3f9;font:14px/1.45 "Segoe UI",sans-serif;user-select:none}
+[hidden]{display:none!important}
+button{font:600 13px "Segoe UI",sans-serif;color:#dbe8f4;background:#26384b;border:1px solid #3b4c60;border-radius:9px;padding:9px 14px;cursor:pointer}
+button:hover{background:#30465d}button:focus-visible{outline:2px solid #8bcfff;outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+#request{height:100%;padding:20px 22px;background:#15202d;border:1px solid #3b4c60;border-radius:16px;display:flex;flex-direction:column;gap:12px;-webkit-app-region:drag}
+#request button{-webkit-app-region:no-drag}
+header{display:flex;align-items:center;gap:12px}.mark{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#0a5fa6}.mark svg{width:24px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1{margin:0;font-size:18px}header p{margin:0;font-size:12px;color:#94a9bd}
+.who{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#0f1823;border:1px solid #2d3d50;border-radius:12px;padding:12px 14px}.who div{min-width:0}.who b{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who span{font-size:12px;color:#94a9bd}
+.code{text-align:right;flex:none}.code b{font:700 24px Consolas,monospace;letter-spacing:4px;color:#8bcfff;margin-right:-4px}
+.note{margin:0;font-size:12.5px;color:#b9cadb}
+.actions{margin-top:auto;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}.main{background:#0b78c4;border-color:#2aa7f0;color:#fff}.main:hover{background:#0f88dc}
+#bar{height:100%;display:flex;align-items:center;gap:10px;padding:0 10px 0 16px;background:#15202df2;border:1px solid #ff8f99;border-radius:29px;-webkit-app-region:drag}
+#bar button{-webkit-app-region:no-drag;padding:7px 12px;border-radius:16px;font-size:12px;white-space:nowrap}.end{background:#b3283c;border-color:#e0566a;color:#fff}.end:hover{background:#c93248}
+.dot{width:10px;height:10px;border-radius:50%;background:#ff5a6c;flex:none;animation:pulse 1.8s ease-in-out infinite}.line{flex:1;min-width:0}.line b,.line span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.line b{font-size:13px}.line span{font-size:11px;color:#94a9bd}
+@keyframes pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.dot{animation:none}}

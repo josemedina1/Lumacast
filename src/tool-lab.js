@@ -14,21 +14,6 @@
   };
   const tools = [
     {
-      id: 'remote', icon: 'remote', name: 'Conexión remota', tagline: 'Ve y controla otro equipo, como AnyDesk o RustDesk.', level: 'Alta',
-      action: 'Conectar a un equipo',
-      preview: { title: 'Este equipo', rows: [['Tu ID', '— — —'], ['Contraseña temporal', '••••••'], ['Estado', 'Sin servicio']] },
-      features: [
-        ['ID y contraseña temporal', 'Cada equipo tiene un ID; la otra persona lo ingresa para conectarse.'],
-        ['Control remoto', 'Ver la pantalla del otro equipo y usar su mouse y teclado.'],
-        ['Aceptar o rechazar', 'El usuario siempre ve quién se conecta y puede cortar la sesión.'],
-        ['Transferir archivos', 'Enviar y recibir archivos durante la sesión.'],
-        ['Soporte TI', 'Lista de equipos de la empresa para dar soporte más rápido.']
-      ],
-      decisions: ['Servidor propio de la empresa (como RustDesk) o servicio externo.', 'Quién puede conectarse a qué equipos.', 'Puertos abiertos en el firewall para el servidor.'],
-      settings: ['Servidor de conexión de la empresa', 'Pedir aceptación al conectarse', 'Equipos de Soporte TI permitidos'],
-      help: 'Para dar o recibir soporte: ve y controla otro equipo con su ID y una contraseña temporal, como AnyDesk o RustDesk.'
-    },
-    {
       id: 'folders', icon: 'folders', name: 'Carpetas de red', tagline: 'Conecta y reconecta las carpetas de la empresa en un clic.', level: 'Fácil', critical: true,
       action: 'Reconectar todas',
       preview: { title: 'Carpetas configuradas', rows: [['Carpeta 1', 'Sin configurar'], ['Carpeta 2', 'Sin configurar']] },

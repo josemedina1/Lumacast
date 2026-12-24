@@ -57,9 +57,13 @@ function Hide-Forti($h) { if ($h -ne [IntPtr]::Zero -and [FortiUi]::IsWindowVisi
 # cierra (FortiClient sigue en la bandeja y la VPN la mantiene su servicio).
 function Finish-Forti {
   $h = Get-Forti
-  if ($h -eq [IntPtr]::Zero) { return }
-  if ($script:wasOpen) { [void][LumaCast.Win]::ShowWindow($h, 4) }
-  else { [void][LumaCast.Win]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+  if ($h -eq [IntPtr]::Zero) { [FortiUi]::Unveil(); return }
+  if ($script:wasOpen) { [FortiUi]::Unveil(); [void][LumaCast.Win]::ShowWindow($h, 4); return }
+  # El velo se quita con la ventana ya cerrada u oculta, para que no se vea al salir.
+  [void][LumaCast.Win]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+  for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Milliseconds 100; if (-not [FortiUi]::IsWindow($h)) { break } }
+  Hide-Forti $h
+  [FortiUi]::Unveil()
 }
 function Fail($text, $code = 'ui') {
   # Si FortiClient quedó esperando credenciales, se cancela para no dejar el intento abierto.
@@ -73,12 +77,15 @@ function Open-Forti {
   Get-ErrorWindows | Stop-Process -Force -ErrorAction SilentlyContinue
   $h = Get-Forti
   $script:wasOpen = ($h -ne [IntPtr]::Zero) -and [FortiUi]::IsWindowVisible($h)
+  # Antes de abrir FortiClient: sus ventanas nacen transparentes y sin botón en la barra de tareas.
+  [FortiUi]::Veil()
+  [FortiUi]::CoverNow($h)
   if ($h -eq [IntPtr]::Zero) { Start-Process -FilePath $Exe -WorkingDirectory (Split-Path -Parent $Exe) | Out-Null }
   for ($i = 0; $i -lt 300; $i++) {
     $h = Get-Forti
     if ($h -ne [IntPtr]::Zero) {
-      Hide-Forti $h
-      if ([FortiUi]::Has($h, $BUTTON, '.')) { return $h }
+      # Mientras carga está transparente; se oculta del todo recién cuando está lista.
+      if ([FortiUi]::Has($h, $BUTTON, '.')) { Hide-Forti $h; return $h }
     }
     if (Get-ErrorWindows) {
       Get-ErrorWindows | Stop-Process -Force -ErrorAction SilentlyContinue

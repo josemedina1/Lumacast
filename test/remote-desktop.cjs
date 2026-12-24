@@ -1,0 +1,137 @@
+// Conexión remota de extremo a extremo con dos LumaCast en este PC y una central local: ID automática,
+// activar TI, llamar, aceptar, imagen real por WebRTC, mouse y teclado (simulados: no tocan este PC),
+// panel con análisis, IA de prueba, soluciones, pausar control, solo ver, rechazar y terminar.
+const assert = require('node:assert/strict');
+const fsp = require('node:fs/promises');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron: electron } = require('playwright-core');
+const startHub = require('./remote-hub.cjs');
+const root = path.resolve(__dirname, '..');
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function waitFor(check, label, timeout = 15000) { const end = Date.now() + timeout; while (Date.now() < end) { const value = await check(); if (value) return value; await sleep(80); } throw new Error('Tiempo agotado: ' + label); }
+
+(async () => {
+  const hub = await startHub({ CODIGO_TI: 'codigo-de-prueba' }), asked = [], temps = [], apps = [];
+  // IA de prueba: guarda lo que recibe y responde como el modelo.
+  const mock = http.createServer((request, response) => {
+    let body = ''; request.on('data', chunk => { body += chunk; }).on('end', () => {
+      if (request.method === 'GET') { response.end('{"data":[]}'); return; }
+      const input = JSON.parse(body); asked.push(input); const plan = /Eliges acciones/.test(input.messages[0].content);
+      const content = plan ? '{"pasos":[{"accion":"reparar","args":{"id":"cleanup"},"motivo":"Libera espacio"},{"accion":"ejecutar","args":{"comando":"malo"}},{"accion":"energia","args":{"plan":"equilibrado"},"motivo":"Menos límite"}]}' : '{"resumen":"La memoria no alcanza para lo que está abierto.","causas":["RAM"],"recomendaciones":["Ampliar a 16 GB"]}';
+      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }], usage: { prompt_tokens: 400, completion_tokens: 80 } }));
+    });
+  });
+  await new Promise(resolve => mock.listen(0, '127.0.0.1', resolve));
+  async function launch(name) {
+    const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'lumacast-remoto-' + name + '-')); temps.push(temp);
+    await fsp.writeFile(path.join(temp, 'settings.json'), JSON.stringify({ role: 'sender', receiverHost: '127.0.0.1', quality: 'balanced', autoStartReceiver: false }));
+    const app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp], env: { ...process.env, LUMACAST_REMOTE_SERVER: hub.url, LUMACAST_AI_MOCK: `http://127.0.0.1:${mock.address().port}/` } }); apps.push(app);
+    const page = await app.firstWindow(); page.setDefaultTimeout(15000); await page.waitForSelector('#choose-send:enabled');
+    return { app, page };
+  }
+  const hostWindow = async (host, action) => { const opened = host.app.waitForEvent('window', { predicate: page => page.url().endsWith('/remote-host.html') }); await action(); const page = await opened; await page.waitForSelector('#control:enabled'); return page; };
+  const dry = host => host.app.evaluate(() => global.lumaTestRemote.dryLines.splice(0));
+  try {
+    const [tech, host] = await Promise.all([launch('ti'), launch('usuario')]);
+    const hostId = await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.link.id), 'ID del usuario'); assert.match(hostId, /^\d{9}$/);
+    const opened = tech.app.waitForEvent('window', { predicate: page => page.url().endsWith('/remote-view.html') });
+    await tech.page.click('#home-remote'); const view = await opened; view.setDefaultTimeout(15000);
+    const problems = []; view.on('pageerror', error => problems.push(error.message)); view.on('console', message => { if (message.type() === 'error') problems.push(message.text()); });
+    await waitFor(async () => /^\d{3} \d{3} \d{3}$/.test(await view.textContent('#my-id')), 'ID propia');
+    // Sin el código de TI no se puede conectar a nadie.
+    assert.equal(await view.isVisible('#connect'), false);
+    await view.fill('#tech-code', 'malo'); await view.click('#activate button'); await waitFor(async () => /no es correcto/.test(await view.textContent('#start-error')), 'código malo');
+    await view.fill('#tech-code', 'codigo-de-prueba'); await view.click('#activate button'); await view.waitForSelector('#connect:visible');
+    await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-inicio.png') });
+
+    // Llamar y rechazar.
+    await view.fill('#other-id', hostId.replace(/(\d{3})(?=\d)/g, '$1 '));
+    let ask = await hostWindow(host, () => view.click('#connect button'));
+    await ask.screenshot({ path: path.join(root, 'artifacts', 'remoto-solicitud.png') });
+    assert.equal(await ask.textContent('#code'), await waitFor(async () => { const code = await view.textContent('#call-code'); return /\d{4}/.test(code) && code; }, 'código'), 'mismo código en los dos lados');
+    assert.equal(await host.app.evaluate(() => !!global.lumaTestRemote.host.helper), false, 'nada corre antes de aceptar');
+    await ask.click('#reject').catch(() => {}); await waitFor(async () => /rechazó/.test(await view.textContent('#start-error')), 'rechazo');
+
+    // Llamar y aceptar con control: llega la imagen real.
+    ask = await hostWindow(host, () => view.click('#connect button')); const began = Date.now(); await ask.click('#control');
+    await view.waitForFunction(() => document.getElementById('video').videoWidth > 300, null, { timeout: 20000 });
+    console.log('Imagen en', Date.now() - began, 'ms');
+    await waitFor(async () => /^DESKTOP|\w/.test(await view.textContent('#who-host')) && (await view.textContent('#who-host')) === os.hostname(), 'nombre del equipo');
+    await view.waitForSelector('.meter');
+    assert.equal(await ask.isVisible('#bar'), true, 'el usuario siempre ve la barra'); await sleep(600);
+    await ask.screenshot({ path: path.join(root, 'artifacts', 'remoto-barra.png') });
+
+    // Mouse y teclado: coordenadas de la pantalla real, letras como texto y Ctrl+C como teclas.
+    await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host.helper.ready), 'ayudante'); await dry(host);
+    const screenSize = await host.app.evaluate(({ screen }) => { const d = screen.getPrimaryDisplay(); return screen.dipToScreenRect(null, d.bounds); });
+    const spot = await view.evaluate(() => { const v = document.getElementById('video'), b = v.getBoundingClientRect(), s = Math.min(b.width / v.videoWidth, b.height / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s; return { x: b.left + (b.width - w) / 2 + w * 0.25, y: b.top + (b.height - h) / 2 + h * 0.5 }; });
+    await view.mouse.move(spot.x, spot.y); await view.mouse.down(); await view.mouse.up(); await view.evaluate(() => document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown', { key: 'ñ', code: 'Semicolon', keyCode: 192, bubbles: true, cancelable: true }))); await view.keyboard.type('A1'); await view.keyboard.press('Control+C'); await view.keyboard.press('Enter'); await view.mouse.wheel(0, 100);
+    let lines = []; await waitFor(async () => { lines.push(...await dry(host)); return lines.some(line => line.startsWith('w ')); }, 'órdenes');
+    const click = lines.findIndex(line => line === 'b 0 1'), at = lines[click - 1].split(' ').map(Number);
+    assert.ok(Math.abs(at[1] - (screenSize.x + screenSize.width * 0.25)) <= 4 && Math.abs(at[2] - (screenSize.y + screenSize.height * 0.5)) <= 4, 'clic en su lugar: ' + at);
+    assert.deepEqual(lines.filter(line => /^[uk] /.test(line)), ['u 241', 'u 65', 'u 49', 'k 17 1', 'k 67 1', 'k 67 0', 'k 17 0', 'k 13 1', 'k 13 0']);
+
+    // Fluidez y retraso real de pantalla a pantalla: el equipo del usuario dibuja la hora en blanco y
+    // negro (24 bits) y se lee en la imagen que ve el técnico. Los dos relojes son el mismo PC.
+    await host.app.evaluate(({ BrowserWindow, screen }) => {
+      const area = screen.getPrimaryDisplay().bounds, w = global.lumaTestMotion = new BrowserWindow({ x: area.x + 40, y: area.y + 120, width: 720, height: 200, frame: false, alwaysOnTop: true, focusable: false, show: false, webPreferences: { backgroundThrottling: false } });
+      w.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0"><canvas id=c width=720 height=200></canvas><script>const x=c.getContext("2d");(function f(){const n=Date.now()%16777216;for(let i=0;i<24;i++){x.fillStyle=(n>>i)&1?"#fff":"#000";x.fillRect(i*30,0,30,200)}requestAnimationFrame(f)})()</script>'));
+      w.setAlwaysOnTop(true, 'screen-saver'); w.showInactive();
+    });
+    const box = await host.app.evaluate(({ screen }) => { const d = screen.getPrimaryDisplay(), b = global.lumaTestMotion.getBounds(); return { x: (b.x - d.bounds.x) / d.bounds.width, y: (b.y - d.bounds.y + 100) / d.bounds.height, w: 720 / d.bounds.width }; });
+    const measure = () => view.evaluate(box => new Promise(resolve => {
+      const v = document.getElementById('video'), canvas = new OffscreenCanvas(720, 1), x = canvas.getContext('2d', { willReadFrequently: true }), delays = [], start = performance.now();
+      const frame = () => {
+        const now = Date.now() % 16777216; x.drawImage(v, box.x * v.videoWidth, box.y * v.videoHeight, box.w * v.videoWidth, 1, 0, 0, 720, 1);
+        const data = x.getImageData(0, 0, 720, 1).data; let n = 0; for (let i = 0; i < 24; i++) if (data[(i * 30 + 15) * 4] > 128) n |= 1 << i;
+        if (now - n >= 0 && now - n < 5000) delays.push(now - n);
+        if (performance.now() - start < 4000) v.requestVideoFrameCallback(frame); else { delays.sort((a, b) => a - b); resolve({ cuadros: Math.round(delays.length / 4), mediana: delays[delays.length >> 1], p95: delays[Math.floor(delays.length * 0.95)], ...session.stats }); }
+      }; v.requestVideoFrameCallback(frame);
+    }), box);
+    await sleep(2500); const flow = {};
+    for (const quality of ['auto', 'fluid']) { await view.selectOption('#quality', quality); await sleep(1500); flow[quality] = await measure(); console.log('Retraso real', quality, JSON.stringify(flow[quality])); }
+    await view.selectOption('#quality', 'auto'); await host.app.evaluate(() => global.lumaTestMotion.destroy());
+    assert.ok(flow.auto.mediana < 250 && flow.auto.cuadros >= 15, 'fluida: ' + JSON.stringify(flow.auto));
+
+    // Panel: datos del equipo, análisis con una sola consulta y sin datos personales.
+    await waitFor(async () => /memoria no alcanza/.test(await view.textContent('#ai')), 'análisis IA', 60000); assert.equal(asked.length, 1, 'una consulta');
+    const who = await view.evaluate(() => session.who), sentText = JSON.stringify(asked[0]); assert.equal(asked[0].model, 'gemini-flash-lite-latest');
+    for (const secret of [who.host, who.email, who.name].filter(value => value && value.length > 3)) assert.ok(!sentText.includes(secret), 'la IA no recibe datos personales');
+    await view.click('#ai-plan'); await view.waitForSelector('.step'); assert.equal(asked.length, 2); assert.equal(asked[1].model, '@cf/openai/gpt-oss-20b', 'otro modelo para la solución');
+    assert.deepEqual(await view.$$eval('.step b', items => items.map(item => item.textContent)), ['Liberar espacio en el disco', 'Usar el plan de energía «Equilibrado»'], 'descarta lo que no está en la lista');
+    await view.click('#plan .main'); await waitFor(async () => (await view.$$('#log li')).length === 2, 'soluciones'); assert.match(await view.textContent('#ai-cost'), /960 tokens/);
+    await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-panel.png') });
+    await view.click('[data-tab=apps]'); await view.waitForSelector('#apps tr'); await view.click('[data-tab=pc]'); assert.ok((await view.$$('#facts dt')).length >= 8);
+    await view.click('#diag'); await waitFor(async () => /Simulado/.test(await view.textContent('#diag-result')), 'diagnóstico'); await view.click('[data-tab=summary]');
+
+    // El usuario pausa el control: ya no pasa nada de lo que haga el técnico.
+    await ask.click('#pause'); await waitFor(async () => (await view.textContent('#mode-chip')) === 'Control en pausa', 'pausa'); await dry(host);
+    await view.evaluate(() => { control.send(JSON.stringify(['k', 13, 1])); control.send(JSON.stringify(['b', 0, 1, 0.5, 0.5])); control.send(JSON.stringify({ t: 'act', ref: 999, name: 'reparar', args: { id: 'cleanup' } })); mouse.send(JSON.stringify([1e9, 0.5, 0.5])); });
+    await sleep(400); assert.deepEqual((await dry(host)).filter(line => line !== 'r'), [], 'en pausa no hay control');
+    // Un aviso que llega con la sesión ya cerrada se ignora: antes detenía LumaCast con un cuadro de error.
+    await host.app.evaluate(() => { global.lumaTestErrors = []; process.on('uncaughtException', error => global.lumaTestErrors.push(error.message)); });
+    await host.app.evaluate(({ ipcMain }) => { const sender = {}; ipcMain.emit('remote-host-tell', { sender, senderFrame: { url: 'file:///x/remote-host.html' } }, 'ready'); ipcMain.emit('remote-view-tell', { sender, senderFrame: null }, 'signal', {}); });
+    // El usuario termina.
+    await ask.evaluate(() => { for (let i = 0; i < 300; i++) remote.tell('data', '["m",0.5,0.5]'); });
+    await ask.click('#end').catch(() => {}); await waitFor(async () => (await view.isVisible('#start')) && /terminó/.test(await view.textContent('#start-error')), 'fin');
+    assert.equal(await host.app.evaluate(() => global.lumaTestRemote.host), null);
+    await waitFor(async () => (await view.textContent('#recents')).includes(os.hostname()), 'equipo reciente');
+
+    // Solo ver: imagen sí, control no; y termina el técnico.
+    ask = await hostWindow(host, () => view.click('#connect button')); await ask.click('#view');
+    await view.waitForFunction(() => document.getElementById('video').videoWidth > 300 && session.apps.length, null, { timeout: 20000 }); assert.equal(await view.textContent('#mode-chip'), 'Solo ver');
+    await view.evaluate(() => control.send(JSON.stringify(['k', 13, 1]))); await sleep(300); assert.deepEqual(await dry(host), []);
+    await view.click('#hang'); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host === null), 'fin en el usuario');
+    assert.deepEqual(await host.app.evaluate(() => global.lumaTestErrors), [], 'sin errores al cerrar');
+    // Por la central no pasa contenido: solo presentación de los equipos.
+    assert.ok(!hub.log.some(text => text.includes(os.hostname()) || /ramTotal|photoshop/i.test(text)), 'la central no ve datos del equipo');
+    assert.deepEqual(problems, []);
+    console.log('Conexión remota: OK');
+  } catch (error) { for (const app of apps) for (const page of app.windows()) if (page.url().includes('remote-')) await page.screenshot({ path: path.join(root, 'artifacts', 'remoto-error-' + path.basename(page.url(), '.html') + '.png') }).catch(() => {}); throw error; } finally {
+    for (const app of apps) await app.evaluate(({ app: electronApp }) => electronApp.exit(0)).catch(() => {});
+    mock.close(); hub.close(); await sleep(500); for (const temp of temps) await fsp.rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {});
+  }
+  process.exit(0);
+})().catch(error => { console.error(error); process.exit(1); });

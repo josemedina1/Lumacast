@@ -21,12 +21,13 @@ const exe = path.join(root, 'vendor', 'updates-service', 'LumaCastUpdatesService
     await page.waitForSelector('#choose-send:enabled');
     // Desde Inicio y desde el menú ☰.
     await page.click('#home-osupdates'); await page.waitForSelector('#osupdates:visible');
-    await page.waitForFunction(() => document.getElementById('osu-headline').textContent === 'Busca las actualizaciones de Windows');
+    await page.waitForFunction(() => /^(Busca las actualizaciones de Windows|Reinicio pendiente)$/.test(document.getElementById('osu-headline').textContent));
     assert.equal(await page.isVisible('#osu-setup'), false, 'Servicio listo: sin aviso de activar');
     assert.match(await page.textContent('#osu-windows'), /Windows/);
     assert.notEqual(await page.textContent('#osu-next'), '—');
     await page.click('#osu-search');
-    await page.waitForFunction(() => /disponible|al día/.test(document.getElementById('osu-headline').textContent), null, { timeout: 180000 });
+    // Con un reinicio pendiente en el equipo, el título dice eso en vez del resultado.
+    await page.waitForFunction(() => /disponible|al día|Reinicio pendiente/.test(document.getElementById('osu-headline').textContent) && document.getElementById('osu-last-check').textContent !== 'Nunca', null, { timeout: 180000 });
     const shown = await page.$$eval('.osu-item', items => items.length);
     const headline = await page.textContent('#osu-headline');
     assert.notEqual(await page.textContent('#osu-last-check'), 'Nunca');

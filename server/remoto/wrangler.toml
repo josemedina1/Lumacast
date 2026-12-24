@@ -1,0 +1,13 @@
+# Conexión remota de LumaCast. Publicar: ver server/remoto/README.md
+name = "lumacast-remoto"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "CENTRAL"
+class_name = "Central"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Central"]

@@ -5,9 +5,47 @@
 </p>
 <p align="center"><sub>Descarga siempre la última versión. Ábrela y sigue los pasos; después LumaCast se actualiza solo. · <a href="https://github.com/josemedina1/Lumacast/releases">Todas las versiones</a></sub></p>
 
-Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono ni control remoto.
+Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono. Incluye conexión remota para TI y herramientas de reparación de Windows.
 
 ## Cambios de esta entrega
+
+### Conexión remota para TI (nueva)
+- **Cada equipo tiene su ID** de 9 números, asignada sola. Está en Inicio → **Conexión remota**.
+- **El usuario siempre decide:** ve quién se quiere conectar y un código de 4 números para confirmarlo, y elige **Ver y controlar**, **Solo ver** o **Rechazar**. Durante la conexión tiene una barra visible con **Pausar control** y **Terminar**.
+- **Solo TI puede conectarse a otros:** cada técnico activa su LumaCast una vez con el código de TI.
+- **Imagen directa entre los dos equipos**, cifrada, con mouse y teclado. Se puede cambiar de pantalla y de calidad (automática, más fluido o más nítido).
+- **Panel de TI:** nombre del equipo, nombre y correo de la cuenta Microsoft, procesador, RAM, gráficos y disco en vivo, qué programa usa cada cosa, datos del equipo, programas de inicio y diagnóstico completo.
+- **Análisis al conectarse:** LumaCast detecta los problemas comunes sin usar IA; un modelo liviano explica la causa y otro propone la solución. Cada uno recibe un resumen corto, sin nombres ni correos.
+- **Soluciones con un clic:** cerrar programas, dar prioridad al programa de trabajo, quitar programas del inicio, liberar espacio, reparar impresoras, sonido u hora, y reiniciar servicios. Todo queda en el registro del equipo.
+- Por seguridad de Windows, las ventanas de administrador y los permisos (UAC) los debe atender el usuario.
+
+### Asistente de IA: consumo por modelo
+- **El porcentaje cambia con el modelo elegido:** cada Gemini tiene su propia cuota; GPT-OSS, Llama y Mistral comparten una sola, porque así la entrega Cloudflare.
+- Si el servidor avisa que el cupo de hoy se acabó, el aro lo muestra al 100 % con la hora en que se repone.
+
+### Funciones visibles (nueva)
+- **Elige qué muestra LumaCast en cada equipo:** Inicio → tuerca → **Funciones visibles**. **Solo transmitir** deja únicamente «Transmitir pantalla», por ejemplo en los PC de una sala de reuniones; también se puede elegir función por función.
+- Lo oculto desaparece de Inicio, del menú ☰, de la barra flotante y de los atajos. En «Solo transmitir» tampoco se ve el menú ☰.
+- En «Solo transmitir», la ventana de Inicio es pequeña: solo el botón. Crece al elegir qué compartir y al transmitir, y vuelve a achicarse al terminar.
+- **Avatar** y **Barra flotante** también se pueden ocultar. Sin barra flotante, al minimizar o cerrar, el emisor queda en la barra de tareas de Windows y el receptor en el icono junto al reloj.
+- **Para volver al panel:** la tuerca ⚙ de siempre, arriba a la derecha, Ctrl + Shift + F, o clic derecho en el icono junto al reloj → **Funciones visibles**. Con un **PIN** opcional, solo TI puede cambiarlo.
+
+### Aviso de actualizaciones del S.O
+- **La barra flotante avisa cuando hay actualizaciones de Windows por instalar:** el avatar dice «Tienes actualizaciones pendientes» en un globo de texto. Un clic en el globo abre Actualizaciones S.O.
+- Revisa una vez al día y solo consulta: no descarga, no instala ni quita pausas. Mientras sigan pendientes, el aviso se repite cada 4 horas; nunca durante una transmisión.
+
+### VPN
+- **FortiClient ya no aparece en pantalla al conectar:** su ventana se abre transparente y sin botón en la barra de tareas. Si el usuario lo abre por su cuenta, se ve normal.
+- Servicio LumaCast VPN 1.0.2 (OpenConnect): al desconectar ya no se cierra solo ni demora 10 segundos.
+
+### SAP: carpetas del servidor y errores (nueva)
+- **Revisa por qué se desconecta la carpeta del servidor** (`b1_shr` y las que agregues): red, VPN, nombre del servidor, clave, permisos o políticas de Windows. Explica la causa y ofrece el arreglo.
+- **Guardar la clave:** se escribe en el cuadro de Windows, se prueba una vez y la guarda Windows con el mismo nombre que usa SAP. LumaCast nunca la ve.
+- **Vigilar:** usa la carpeta cada 4 minutos para que Windows no la suelte, la reconecta si se corta y anota hora y causa. Si la clave es rechazada no insiste, para no bloquear la cuenta.
+- **Libros Legales:** avisa si el complemento quedó sin su conexión guardada y cómo dejarla fija.
+- **Errores de SAP 10:** lee los registros del cliente y muestra causa y solución. También puedes pegar un mensaje; si no es conocido, lo explica la IA sin recibir servidores, rutas ni correos.
+
+## Cambios de 0.23.7
 
 ### Descarga directa
 - El README tiene un botón **Descargar** que baja siempre la última versión de LumaCast desde GitHub.
