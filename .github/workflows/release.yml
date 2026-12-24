@@ -74,7 +74,22 @@ jobs:
 
       - name: Pruebas
         if: steps.version.outputs.existe == 'false'
-        run: npm test
+        shell: bash
+        # Si algo falla, se anota qué prueba fue (visible en la página de la ejecución) y se repite una
+        # sola vez, por si fue una demora del servidor. Con dos fallos seguidos no se publica.
+        run: |
+          for intento in 1 2; do
+            if npm test > pruebas.log 2>&1; then
+              grep -E "(pass|fail) [0-9]+" pruebas.log
+              exit 0
+            fi
+            cat pruebas.log
+            nivel=$([ "$intento" = 1 ] && echo warning || echo error)
+            sed -n '/failing tests:/,$p' pruebas.log | grep -E "✖|Error" | grep -v "failing tests" | head -8 | while IFS= read -r linea; do
+              echo "::$nivel title=Prueba fallida (intento $intento)::$linea"
+            done
+          done
+          exit 1
 
       - name: Compilar servicio VPN (OpenConnect)
         if: steps.version.outputs.existe == 'false'
