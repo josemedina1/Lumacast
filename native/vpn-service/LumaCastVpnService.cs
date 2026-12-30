@@ -27,14 +27,14 @@ using System.Web.Script.Serialization;
 
 [assembly: System.Reflection.AssemblyTitle("LumaCast VPN")]
 [assembly: System.Reflection.AssemblyProduct("LumaCast")]
-[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.2.0")]
 
 namespace LumaCast
 {
   public class VpnService : ServiceBase
   {
-    public const string Version = "1.0.1";
+    public const string Version = "1.0.2";
     public const string ServiceName_ = "LumaCastVPN";
     const string Adapter = "LumaCastVPN";
 
@@ -109,6 +109,8 @@ namespace LumaCast
 
     void Start()
     {
+      // OpenConnect debe poder recibir Ctrl+C aunque quien inició este proceso lo ignorara.
+      IgnoreCtrlC(IntPtr.Zero, false);
       running = true;
       for (int i = 0; i < 4; i++) { var t = new Thread(PipeLoop); t.IsBackground = true; t.Start(); }
     }
@@ -378,7 +380,13 @@ namespace LumaCast
 
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool AttachConsole(uint pid);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool FreeConsole();
-    [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
+    [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(CtrlHandler handler, bool add);
+    [DllImport("kernel32.dll", EntryPoint = "SetConsoleCtrlHandler")] static extern bool IgnoreCtrlC(IntPtr none, bool ignore);
+    delegate bool CtrlHandler(uint type);
+    // El servicio atiende (y descarta) el Ctrl+C que envía a OpenConnect. Queda puesto siempre: el
+    // aviso puede llegar tarde y, sin esto, cerraría al propio servicio. No se usa la opción de
+    // «ignorar Ctrl+C» de Windows porque la heredaría OpenConnect.
+    static readonly CtrlHandler SwallowCtrlC = type => type == 0;
     [DllImport("kernel32.dll")] static extern bool GenerateConsoleCtrlEvent(uint ctrlEvent, uint group);
 
     // Desconexión ordenada: Ctrl+C a OpenConnect (cierra sesión en el firewall y quita rutas);
@@ -407,11 +415,11 @@ namespace LumaCast
           FreeConsole();
           if (AttachConsole((uint)p.Id))
           {
-            SetConsoleCtrlHandler(IntPtr.Zero, true);
+            SetConsoleCtrlHandler(SwallowCtrlC, false);
+            SetConsoleCtrlHandler(SwallowCtrlC, true);
             GenerateConsoleCtrlEvent(0, 0);
             gone = WaitGone(p, 10000);
             FreeConsole();
-            SetConsoleCtrlHandler(IntPtr.Zero, false);
           }
           else AddLog("Ctrl+C: no se pudo usar la consola de OpenConnect (" + Marshal.GetLastWin32Error() + ").");
         }

@@ -63,7 +63,7 @@ const ALL_BUBBLES = [...MENU_SETS.tools, ...MENU_SETS.settings];
 let menuSet = 'tools', lastRing = null;
 function placeBubbles(ring = lastRing) {
   if (ring) lastRing = ring;
-  const ids = MENU_SETS[menuSet] || MENU_SETS.tools;
+  const ids = (MENU_SETS[menuSet] || MENU_SETS.tools).filter(id => !(state.hiddenTools || []).includes(id));
   const points = (lastRing || []).filter(p => ids.includes(p.id));
   for (const id of ALL_BUBBLES) {
     $(id).classList.toggle('off-set', !ids.includes(id));
@@ -109,6 +109,10 @@ function renderTools() {
   $('tool-update').setAttribute('aria-label', state.update ? `Actualizar a la versión ${state.update}` : 'Buscar actualizaciones');
   $('bar-dot').hidden = !state.update;
   $('bar-dot').title = state.update ? `Actualización disponible: LumaCast ${state.update}` : '';
+  for (const id of ALL_BUBBLES) $(id).classList.toggle('feature-off', (state.hiddenTools || []).includes(id));
+  $('weather-credit').classList.toggle('feature-off', !!state.weatherOff);
+  stage.classList.toggle('weather-off', !!state.weatherOff);
+  if (state.weatherOff && stage.dataset.view !== 'network') cycle('network');
   renderTheme();
 }
 // Menú fijado arriba: las herramientas quedan en fila, siempre a la vista.
@@ -180,6 +184,7 @@ const SHOW_WEATHER = 6000, SHOW_NETWORK = 24000;
 let cycleTimer = null;
 function cycle(view = 'weather') {
   clearTimeout(cycleTimer);
+  if (state.weatherOff) { stage.dataset.view = 'network'; return; }
   stage.dataset.view = view;
   cycleTimer = setTimeout(() => cycle(view === 'weather' ? 'network' : 'weather'), view === 'weather' ? SHOW_WEATHER : SHOW_NETWORK);
 }
@@ -189,6 +194,7 @@ let lastActivity = 0;
 function activity() { const now = Date.now(); if (now - lastActivity > 5000) { lastActivity = now; void api.activity().catch(() => {}); } }
 for (const name of ['pointerenter', 'pointerdown', 'wheel', 'keydown']) document.addEventListener(name, activity, { passive: true });
 function apply(data = {}) {
+  if (data.mood) window.LumaMood?.show(logo, data.mood);
   // Vuelve sola a la esquina: el menú se cierra al instante y el avatar vuela en su círculo.
   if (data.homing) {
     open = false; stage.classList.remove('open', 'bloom', 'flip', 'swapping', 'docked'); docked = false; dockEnd.hidden = true;
@@ -222,7 +228,7 @@ function apply(data = {}) {
   if (data.look) lookAt(data.look);
   // Porcentaje de la VPN (cada 150 ms mientras conecta): solo el número y el arco de la burbuja.
   if ('vpnProgress' in data) renderVpnProgress(data.vpnProgress);
-  if ('role' in data || 'sending' in data || 'update' in data || 'vpn' in data || 'vpnBusy' in data) { state = { ...state, ...data }; renderTools(); }
+  if ('hiddenTools' in data || 'role' in data || 'sending' in data || 'update' in data || 'vpn' in data || 'vpnBusy' in data) { state = { ...state, ...data }; renderTools(); }
   if (data.network) renderNetwork(data.network);
   if (data.weather) renderWeather(data.weather);
 }

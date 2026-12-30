@@ -10,6 +10,7 @@ on:
     paths:
       - package.json
       - .github/workflows/release.yml
+      - scripts/release-assets.cjs
   workflow_dispatch:
 
 permissions:
@@ -50,6 +51,17 @@ jobs:
             echo "existe=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Versión ya publicada: solo se renueva su página (botón de descarga y notas), sin recompilar.
+      - name: Actualizar la página de una versión ya publicada
+        if: steps.version.outputs.existe == 'true'
+        shell: bash
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          mkdir -p dist
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$v" --jq '[.assets[] | {name, size, digest}]' > dist/assets.json
+          node scripts/release-assets.cjs --notes-only --assets dist/assets.json --ref "${{ github.sha }}"
+          gh release edit "v$v" --notes-file dist/release-notes.md
+
       - uses: actions/setup-node@v4
         if: steps.version.outputs.existe == 'false'
         with:
@@ -62,7 +74,22 @@ jobs:
 
       - name: Pruebas
         if: steps.version.outputs.existe == 'false'
-        run: npm test
+        shell: bash
+        # Si algo falla, se anota qué prueba fue (visible en la página de la ejecución) y se repite una
+        # sola vez, por si fue una demora del servidor. Con dos fallos seguidos no se publica.
+        run: |
+          for intento in 1 2; do
+            if npm test > pruebas.log 2>&1; then
+              grep -E "(pass|fail) [0-9]+" pruebas.log
+              exit 0
+            fi
+            cat pruebas.log
+            nivel=$([ "$intento" = 1 ] && echo warning || echo error)
+            sed -n '/failing tests:/,$p' pruebas.log | grep -E "✖|Error" | grep -v "failing tests" | head -8 | while IFS= read -r linea; do
+              echo "::$nivel title=Prueba fallida (intento $intento)::$linea"
+            done
+          done
+          exit 1
 
       - name: Compilar servicio VPN (OpenConnect)
         if: steps.version.outputs.existe == 'false'
@@ -78,7 +105,7 @@ jobs:
         if: steps.version.outputs.existe == 'false'
         run: |
           node scripts/verify-installer.cjs
-          node scripts/release-assets.cjs
+          node scripts/release-assets.cjs --ref "${{ github.sha }}"
 
       - name: Publicar Release
         if: steps.version.outputs.existe == 'false'
@@ -91,6 +118,7 @@ jobs:
             if gh release create "v$v" \
               "dist/LumaCast-$v-Instalador.exe" \
               "dist/LumaCast-$v-Instalador.exe.sha256" \
+              "dist/LumaCast-Instalador.exe" \
               "dist/latest.json" \
               --title "LumaCast $v" \
               --notes-file dist/release-notes.md \

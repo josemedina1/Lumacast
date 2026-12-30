@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44" role="img" aria-label="Datos de actualización">
+  <title>Datos de actualización</title>
+  <defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#6d3fd1"/></linearGradient></defs>
+  <rect width="44" height="44" rx="12" fill="url(#f)"/>
+  <rect x=".5" y=".5" width="43" height="43" rx="11.5" fill="none" stroke="#fff" stroke-opacity=".22"/>
+  <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M31.5 19.5A10 10 0 0 0 13.6 16.500M12.500 24.500A10 10 0 0 0 30.400 27.500M13 11.500v5.500h5.500M31 32.500V27h-5.500"/></g>
+</svg>

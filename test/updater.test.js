@@ -108,10 +108,10 @@ function fakeTimers() {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('UpdateWatcher consulta al iniciar y cada minuto por defecto', async () => {
+test('UpdateWatcher consulta al iniciar y cada 15 minutos por defecto', async () => {
   const timers = fakeTimers(); let calls = 0; const results = [];
   const watcher = new UpdateWatcher({ check: async () => { calls++; return { available: true, latest: '9.9.9' }; }, onResult: r => results.push(r.latest), timers }).start(4000);
-  assert.equal(timers.list.find(t => t.kind === 'interval').ms, 60 * 1000);
+  assert.equal(timers.list.find(t => t.kind === 'interval').ms, 15 * 60 * 1000);
   assert.equal(timers.list.find(t => t.kind === 'timeout').ms, 4000);
   timers.list.find(t => t.kind === 'timeout').fn(); await tick();
   timers.list.find(t => t.kind === 'interval').fn(); await tick();

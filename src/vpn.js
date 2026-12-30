@@ -139,7 +139,7 @@ function adapterState(interfaces, alias) {
 // ---- Opción 3: OpenConnect a través del servicio de Windows «LumaCast VPN» (native/vpn-service) ----
 // El servicio corre como sistema (crear el túnel necesita permisos de administrador) y solo acepta
 // conectar al firewall que configuró Soporte TI, con la huella de su certificado.
-const SERVICE_VERSION = '1.0.1'; // igual que VpnService.Version en native/vpn-service
+const SERVICE_VERSION = '1.0.2'; // igual que VpnService.Version en native/vpn-service
 const PIPE = '\\\\.\\pipe\\LumaCastVPN';
 // Cliente del servicio: una línea JSON por mensaje. Se mantiene conectado y vuelve a intentar si el
 // servicio no está (por ejemplo, mientras se instala o se reinicia).

@@ -32,6 +32,66 @@ public static class FortiUi {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder b, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   delegate bool EnumProc(IntPtr h, IntPtr l);
+  // ---- Velo: que el usuario no vea FortiClient ----
+  // Windows avisa cuando FortiClient crea o muestra una ventana. Se deja transparente y sin botón en
+  // la barra de tareas al crearla, antes de que se dibuje; esperar a encontrarla la mostraba un momento.
+  // Unveil devuelve cada ventana a su estado normal (el usuario puede abrir FortiClient después).
+  delegate void EventProc(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time);
+  [StructLayout(LayoutKind.Sequential)] struct Msg { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; }
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, EventProc f, uint pid, uint thread, uint flags);
+  [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+  [DllImport("user32.dll")] static extern int GetMessage(out Msg m, IntPtr h, uint min, uint max);
+  [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint m, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
+  [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  const int EXSTYLE = -20, LAYERED = 0x80000, TOOLWINDOW = 0x80, CLICKTHROUGH = 0x20, APPWINDOW = 0x40000;
+  static readonly object gate = new object();
+  static readonly System.Collections.Generic.Dictionary<IntPtr, int> veiled = new System.Collections.Generic.Dictionary<IntPtr, int>();
+  static readonly System.Collections.Generic.HashSet<IntPtr> covered = new System.Collections.Generic.HashSet<IntPtr>();
+  static readonly System.Collections.Generic.Dictionary<uint, bool> forti = new System.Collections.Generic.Dictionary<uint, bool>();
+  static readonly EventProc OnEvent = Seen; // referencia fija: Windows la llama mientras dure el velo
+  static System.Threading.Thread watcher; static uint watcherId; static bool active;
+  static bool IsForti(IntPtr h) {
+    uint pid; GetWindowThreadProcessId(h, out pid); bool yes;
+    if (!forti.TryGetValue(pid, out yes)) { try { yes = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName == "FortiClient"; } catch { yes = false; } forti[pid] = yes; }
+    return yes; }
+  // Nada aquí puede esperar a FortiClient (al arrancar está ocupado y atrasaría los avisos): cada
+  // ventana se cubre en su propio hilo y ocultar es una orden sin respuesta.
+  static void Seen(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time) {
+    if (obj != 0 || child != 0 || h == IntPtr.Zero) return;
+    var c = new StringBuilder(64); GetClassName(h, c, 64);
+    if (c.ToString() != "Chrome_WidgetWin_1" || GetAncestor(h, 2) != h) return;
+    // Ya transparente: puede quedar «mostrada» mientras carga (oculta, FortiClient carga muy lento).
+    // Si se mostró antes de alcanzar a cubrirla, se oculta de inmediato.
+    lock (gate) { if (!active || !IsForti(h)) return; if (ev == 0x8002 && !covered.Contains(h)) ShowWindowAsync(h, 0); }
+    CoverNow(h); }
+  // Cubre una ventana (también una que ya existía: FortiClient en la bandeja puede volver a mostrarla).
+  public static void CoverNow(IntPtr h) {
+    if (h == IntPtr.Zero) return;
+    lock (gate) { if (!active || veiled.ContainsKey(h)) return; veiled[h] = GetWindowLong(h, EXSTYLE); }
+    var worker = new System.Threading.Thread(() => {
+      SetWindowLong(h, EXSTYLE, (GetWindowLong(h, EXSTYLE) | LAYERED | TOOLWINDOW | CLICKTHROUGH) & ~APPWINDOW);
+      lock (gate) { if (active && SetLayeredWindowAttributes(h, 0, 0, 2)) covered.Add(h); } });
+    worker.IsBackground = true; worker.Start(); }
+  public static void Veil() {
+    lock (gate) { if (active) return; active = true; }
+    var ready = new System.Threading.ManualResetEvent(false);
+    watcher = new System.Threading.Thread(() => {
+      watcherId = GetCurrentThreadId();
+      var made = SetWinEventHook(0x8000, 0x8000, IntPtr.Zero, OnEvent, 0, 0, 0); var shown = SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, OnEvent, 0, 0, 0);
+      Msg m; ready.Set(); while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { }
+      UnhookWinEvent(made); UnhookWinEvent(shown); });
+    watcher.IsBackground = true; watcher.Priority = System.Threading.ThreadPriority.Highest; watcher.Start(); ready.WaitOne(2000); }
+  public static void Unveil() {
+    lock (gate) { if (!active) return; active = false;
+      foreach (var w in veiled) if (IsWindow(w.Key)) { SetLayeredWindowAttributes(w.Key, 0, 255, 2); SetWindowLong(w.Key, EXSTYLE, w.Value); }
+      veiled.Clear(); covered.Clear(); }
+    PostThreadMessage(watcherId, 0x0012, IntPtr.Zero, IntPtr.Zero); }
   // Ventanas principales de un proceso (también las ocultas): "hwnd|clase|título|visible".
   public static string[] Windows(int pid) {
     var list = new System.Collections.Generic.List<string>();

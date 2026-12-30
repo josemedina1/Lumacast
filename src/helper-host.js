@@ -22,10 +22,11 @@ class HelperHost {
     Object.assign(this, { spawnProcess, idleMs });
     this.child = null; this.ready = false; this.buffer = ''; this.failed = 0;
     this.network = null; // { target, onSample }
+    this.fullscreen = new Set(); this.fullLast = null; // funciones que reciben { mode, rect }
     this.waiting = []; this.backdropUsers = 0; this.idleTimer = null; this.restartTimer = null;
   }
   get available() { return !!this.child; }
-  get busy() { return !!this.network || this.backdropUsers > 0 || this.waiting.length > 0; }
+  get busy() { return !!this.network || this.fullscreen.size > 0 || this.backdropUsers > 0 || this.waiting.length > 0; }
   start() {
     if (this.child || process.platform !== 'win32' || this.failed > 3) return;
     const child = this.spawnProcess(powershell(), scriptArgs(nativeScript('widget-helper.ps1')), { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -39,7 +40,7 @@ class HelperHost {
       for (const done of this.waiting.splice(0)) done(null);
       // Si alguien lo sigue usando (la red), se abre de nuevo.
       clearTimeout(this.restartTimer);
-      if (this.network) this.restartTimer = setTimeout(() => { if (this.network) this.start(); }, 5000);
+      if (this.network || this.fullscreen.size) this.restartTimer = setTimeout(() => { if (this.network || this.fullscreen.size) this.start(); }, 5000);
     };
     child.on('exit', gone); child.on('error', gone); child.stdin.on('error', () => {});
   }
@@ -48,10 +49,13 @@ class HelperHost {
     let end;
     while ((end = this.buffer.indexOf('\n')) >= 0) {
       const line = this.buffer.slice(0, end).trim(); this.buffer = this.buffer.slice(end + 1);
-      if (line === 'R') { this.ready = true; this.failed = 0; if (this.network) this.write('net on ' + this.network.target); continue; }
+      if (line === 'R') { this.ready = true; this.failed = 0; if (this.network) this.write('net on ' + this.network.target); if (this.fullscreen.size) this.write('fs on ' + process.pid); continue; }
       if (line.startsWith('N ')) {
         let sample; try { sample = JSON.parse(line.slice(2)); } catch { continue; }
         this.network?.onSample(sample);
+      } else if (line.startsWith('F ')) {
+        const [mode, x, y, width, height] = line.slice(2).split(' ').map(Number);
+        if (Number.isInteger(mode)) { this.fullLast = { mode, rect: width > 0 && height > 0 ? { x, y, width, height } : null }; for (const listener of this.fullscreen) listener(this.fullLast); }
       } else if (line === 'B' || line.startsWith('B ')) {
         const [mean, spread] = line.slice(2).split(' ').map(Number);
         this.waiting.shift()?.(Number.isFinite(mean) && Number.isFinite(spread) ? { mean, spread } : null);
@@ -76,6 +80,17 @@ class HelperHost {
     this.network = null; clearTimeout(this.restartTimer);
     this.write('net off'); this.keepAlive();
   }
+  // ---- Programas a pantalla completa (juegos, videos, presentaciones) ----
+  watchFullscreen(onChange) {
+    const first = !this.fullscreen.size; this.fullscreen.add(onChange); clearTimeout(this.idleTimer);
+    this.start();
+    if (!first) { if (this.fullLast) onChange(this.fullLast); }
+    else if (this.ready) this.write('fs on ' + process.pid);
+  }
+  unwatchFullscreen(onChange) {
+    if (!this.fullscreen.delete(onChange) || this.fullscreen.size) return;
+    this.fullLast = null; this.write('fs off'); this.keepAlive();
+  }
   // ---- Fondo de la barra ----
   useBackdrop() { this.backdropUsers = 1; clearTimeout(this.idleTimer); this.start(); }
   releaseBackdrop() { this.backdropUsers = 0; for (const done of this.waiting.splice(0)) done(null); this.keepAlive(); }
@@ -98,4 +113,11 @@ class HelperHost {
 }
 
 const shared = new HelperHost();
-module.exports = { HelperHost, shared, lowPriority, validTarget, powershell, nativeScript, scriptArgs };
+// ¿El programa a pantalla completa ocupa la pantalla donde están estos límites? El modo exclusivo cuenta
+// en cualquiera: ponerle una ventana encima lo minimiza.
+function coversDisplay({ mode, rect }, bounds, screen) {
+  if (mode !== 1 || !rect) return mode > 0;
+  const area = typeof screen.screenToDipRect === 'function' ? screen.screenToDipRect(null, rect) : rect;
+  return screen.getDisplayMatching(area).id === screen.getDisplayMatching(bounds).id;
+}
+module.exports = { coversDisplay, HelperHost, shared, lowPriority, validTarget, powershell, nativeScript, scriptArgs };

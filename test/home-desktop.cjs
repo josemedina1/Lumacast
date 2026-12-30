@@ -66,8 +66,8 @@ const root = path.resolve(__dirname, '..');
     await page.waitForSelector('#avatar-editor:not([hidden])');
     assert.equal(await page.getAttribute('#avatar-edit', 'aria-expanded'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.character), 'penguin', 'Foco en el personaje elegido');
-    assert.equal(await page.locator('#avatar-editor [data-character]').count(), 4, 'Pingüino, Brote, Ónix y Nexo');
-    assert.equal(await page.locator('#avatar-editor [data-color-choice]').count(), 6, 'Seis colores');
+    assert.equal(await page.locator('#avatar-editor [data-character]').count(), 5, 'Pingüino, Brote, Ónix, Nexo y Panda rojo');
+    assert.equal(await page.locator('#avatar-editor [data-color-choice]').count(), 7, 'Siete colores');
     const lavaStop = await bodyStop('#m-body .s-am');
     await page.click('[data-color-choice=ocean]');
     assert.deepEqual(await orbData(), { avatar: 'penguin', color: 'ocean' });
@@ -101,6 +101,13 @@ const root = path.resolve(__dirname, '..');
     assert.ok(parseFloat(await page.evaluate(() => document.querySelector('#home .lava-orb').style.getPropertyValue('--look-x'))) > 0.5, 'Mira hacia el mouse');
     await page.waitForTimeout(400);
     await page.locator('#home .lava-orb').screenshot({ path: path.join(root, 'artifacts', 'avatar-nexo.png') });
+    // Panda rojo: cobrizo por defecto, con cola anillada y ojos que siguen al mouse.
+    await page.locator('#avatar-editor').screenshot({ path: path.join(root, 'artifacts', 'avatar-editor-panda.png') });
+    await page.click('[data-character=panda]');
+    assert.deepEqual(await orbData(), { avatar: 'panda', color: 'copper' }, 'Panda cobrizo por defecto'); assert.equal(await page.textContent('#avatar-color-name'), 'Cobre');
+    assert.equal(await visible('.avatar-panda'), true); assert.equal(await visible('.avatar-nexo'), false);
+    assert.ok(await page.evaluate(() => document.getAnimations().filter(a => ['running', 'paused'].includes(a.playState) && a.effect?.target?.closest?.('.avatar-panda')).length) >= 5, 'Panda animado');
+    await page.waitForTimeout(600); await page.locator('#home .lava-orb').screenshot({ path: path.join(root, 'artifacts', 'avatar-panda.png') });
     await page.click('[data-character=onyx]');
     await page.keyboard.press('ArrowLeft');
     await page.click('[data-color-choice=sun]');
@@ -122,18 +129,13 @@ const root = path.resolve(__dirname, '..');
 
     // Herramientas: Transmitir pantalla primero y destacada.
     const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-internet', 'home-capture', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-vpn', 'home-lab']);
+    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-voice', 'home-internet', 'home-capture', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-sap', 'home-vpn', 'home-lab']);
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
     // Tema, actualización y barra flotante ya no están en Inicio (Configuración arriba y minimizar).
     for (const id of ['home-theme', 'home-update', 'home-widget']) assert.equal(await page.$('#' + id), null, id);
 
-    // Conexión remota: módulo en desarrollo. La configuración de la transmisión, desde la tuerca.
-    await page.click('#home-remote');
-    await page.waitForSelector('#lab:not([hidden])');
-    assert.equal(await page.textContent('#lab-title'), 'Conexión remota');
-    await page.click('#lab-back');
-    await page.waitForSelector('#home:not([hidden])');
+    // Conexión remota se prueba en remote-desktop.cjs. La configuración de la transmisión, desde la tuerca.
     await page.click('#page-settings'); await page.click('#menu-connection');
     await page.waitForSelector('#settings:not([hidden])');
     await page.click('#settings-cancel');

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>LumaCast · Dock</title>
+  <link rel="stylesheet" href="dock.css">
+</head>
+<body>
+  <nav id="dock" class="dock" aria-label="Dock de LumaCast">
+    <div id="items" class="items" role="list"></div>
+    <span class="sep" aria-hidden="true"></span>
+    <button id="add" class="cell add" type="button" title="Agregar al dock" aria-label="Agregar al dock"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
+  </nav>
+  <script src="dock.js"></script>
+</body>
+</html>

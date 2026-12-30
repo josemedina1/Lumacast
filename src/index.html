@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'self'">
   <title>LumaCast</title>
   <script src="theme.js"></script>
   <script src="avatar.js"></script>
   <script src="motion.js"></script>
+  <script src="mood.js"></script>
   <link rel="stylesheet" href="avatar.css">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="features-pending">
   <div class="window-bar">
     <span class="window-title"><span id="title-avatar" class="title-avatar" aria-hidden="true"></span>LumaCast</span>
     <div class="window-buttons">
@@ -23,6 +24,10 @@
   <div id="settings-menu" class="settings-menu" role="menu" aria-label="Configuración" hidden>
     <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Transmitir pantalla</span><small>Rol, IP del receptor y calidad</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-vpn"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6Z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg></span><span>VPN</span><small>Servidor y cuenta de la VPN</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-vpn-install"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></svg></span><span>Instalación de la VPN</span></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-profile"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></span><span>Perfil de TI</span></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-dock"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><rect x="6" y="17.5" width="12" height="3" rx="1.5"/><path d="M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></span><span>Dock del escritorio</span><small>Accesos directos en un borde de la pantalla</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-features"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg></span><span>Funciones visibles</span><small>Elige qué se muestra en este equipo</small></button>
   </div>
   <header><div class="brand"><button id="nav-toggle" class="icon-button nav-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-drawer" aria-label="Abrir el menú de herramientas" title="Menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div>Luma<strong>Cast</strong><small>Ideas que conectan.</small></div></div><label class="app-search" title="Buscador (próximamente)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="app-search" type="search" placeholder="Buscar en LumaCast…" aria-label="Buscar en LumaCast (próximamente)" autocomplete="off"></label><div class="head-tools"><button id="page-help" class="icon-button" type="button" aria-haspopup="dialog" aria-label="Ayuda de esta sección" title="Ayuda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.4-2.6 3.9"/><path d="M12 17.2h.01"/></svg></button><button id="page-settings" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" class="icon-button page-settings" type="button" aria-haspopup="dialog" aria-label="Configuración de esta sección" title="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div></header>
   <div id="nav-backdrop" class="nav-backdrop" hidden></div>
@@ -31,12 +36,15 @@
       <p class="eyebrow">HERRAMIENTAS</p>
       <button type="button" class="nav-item" data-go="home"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span class="nav-text"><span>Inicio</span><small>Todas las herramientas</small></span></button>
       <button type="button" class="nav-item" data-go="choose-send"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/><path d="M10 8.5l4 1.8-4 1.8z" fill="currentColor"/></svg><span class="nav-text"><span>Transmitir pantalla</span><small>Comparte una pantalla o ventana</small></span></button>
+      <button type="button" class="nav-item" data-go="home-remote"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 12z"/><path d="M7 17h4M9 13.5V17"/><rect x="13" y="10" width="8" height="10" rx="1.5"/><path d="M16.2 17.5h1.6"/><path d="M16.5 3.5l2 2-2 2"/><path d="M18.5 5.5h-3"/></svg><span class="nav-text"><span>Conexión remota</span><small>Soporte de TI a otro equipo</small></span></button>
       <button type="button" class="nav-item" data-go="home-internet"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 9a13.5 13.5 0 0 1 18.4 0"/><path d="M6 12.4a9 9 0 0 1 12 0"/><path d="M9.2 15.8a4.4 4.4 0 0 1 5.6 0"/><circle cx="12" cy="19" r="1.1" fill="currentColor"/></svg><span class="nav-text"><span>Internet y conexiones</span><small>Velocidad y estabilidad</small></span></button>
       <button type="button" class="nav-item" data-go="home-capture"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8.5 15.5l3-3 2 2 2.5-3"/></svg><span class="nav-text"><span>Captura de pantalla</span><small>AltGr + S</small></span></button>
       <button type="button" class="nav-item" data-go="home-osupdates"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v6M14.5 16.5 17 19l2.5-2.5"/></svg><span class="nav-text"><span>Actualizaciones S.O</span><small>Actualizaciones de Windows</small></span></button>
       <button type="button" class="nav-item" data-go="home-fixall"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3.5-3.5"/><path d="M14.7 6.3 13 4.6a4 4 0 0 0-5.3 5.3L3 14.6 6.4 18l4.7-4.7"/></svg><span class="nav-text"><span>Arregla todo</span><small>Repara Windows</small></span></button>
       <button type="button" class="nav-item" data-go="home-diag"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg><span class="nav-text"><span>Diagnóstico del PC</span><small>Revisa todo el equipo</small></span></button>
       <button type="button" class="nav-item" data-go="home-drivers"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3"/><path d="M9.5 12h5"/></svg><span class="nav-text"><span>Controladores</span><small>Drivers y tarjeta de video</small></span></button>
+      <button type="button" class="nav-item" data-go="home-voice"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg><span class="nav-text"><span>Transcripción</span><small>Reuniones de voz a texto</small></span></button>
+      <button type="button" class="nav-item" data-go="home-sap"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13.5l2.6 2.5L16 11"/></svg><span class="nav-text"><span>SAP</span><small>Carpetas y errores</small></span></button>
       <button type="button" class="nav-item" data-go="home-tpm"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span class="nav-text"><span>TPM</span><small>Diagnóstico y solución</small></span></button>
       <button type="button" class="nav-item" data-go="home-vpn"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg><span class="nav-text"><span>VPN</span><small>Red de la empresa</small></span></button>
       <button type="button" id="nav-lab-toggle" class="nav-item nav-drop" aria-expanded="false" aria-controls="nav-lab"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.2L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.2V3"/><path d="M7.5 15h9"/></svg><span class="nav-text"><span>En desarrollo <b id="nav-lab-count" class="nav-count"></b></span><small>Herramientas que vienen</small></span><svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -48,6 +56,7 @@
         <button type="button" class="nav-tile theme-toggle" id="theme-toggle"><span class="theme-switch" aria-hidden="true"><span class="switch-icon switch-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></svg></span><span class="switch-icon switch-moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 3.2a8.6 8.6 0 1 0 5.2 12.6A7.2 7.2 0 0 1 15.6 3.2Z"/><path d="M18.4 4.2l.55 1.4 1.45.1-1.12.93.36 1.42-1.24-.8-1.24.8.36-1.42-1.12-.93 1.45-.1Z"/></svg></span><span class="switch-knob"></span></span><span class="theme-text"><span id="theme-toggle-label">Tema claro</span><small id="theme-toggle-hint">Cambiar a modo claro</small></span></button>
         <button type="button" class="nav-tile" id="menu-weather"><span class="nav-tile-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18Z"/><path d="M9 21.2l.6-1.2M13 21.2l.6-1.2"/></svg></span><span class="nav-tile-text"><span>Clima</span><small>Tu comuna, ahora</small></span></button>
       </div>
+      <button type="button" class="menu-item nav-setting" id="nav-dock"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><rect x="6" y="17.5" width="12" height="3" rx="1.5"/><path d="M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></span><span class="nav-text"><span>Dock del escritorio</span><small>Tus apps en un borde de la pantalla</small></span></button>
       <button type="button" class="menu-item nav-setting" id="menu-update"><span class="menu-icon update-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/><path d="M12 8.5v5l3 1.8"/></svg></span><span id="menu-update-label">Actualizaciones LumaCast</span><small id="menu-update-hint">Desde GitHub</small></button>
     </div>
   </nav>
@@ -182,6 +191,32 @@
               <g class="n-voice st-a1" stroke="#fff27a" stroke-width="3" stroke-linecap="round" filter="url(#n-glow)"><path class="v v1" d="M86 137V141"/><path class="v v2" d="M93 134V144"/><path class="v v3" d="M100 131V147"/><path class="v v4" d="M107 134V144"/><path class="v v5" d="M114 137V141"/></g>
             </g>
           </svg>
+          <svg class="avatar-panda is-panda" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="k-fur" cx="40%" cy="26%" r="82%"><stop class="s-a2" offset="0" stop-color="#f0893c"/><stop class="s-a3" offset=".5" stop-color="#cf4e1c"/><stop class="s-am" offset="1" stop-color="#8f2f14"/></radialGradient>
+              <linearGradient id="k-white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf2"/><stop offset="1" stop-color="#f3dcc2"/></linearGradient>
+              <radialGradient id="k-gloss" cx="36%" cy="16%" r="42%"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+              <clipPath id="k-clip"><path d="M100 54C142 54 170 80 170 113C170 147 139 166 100 166C61 166 30 147 30 113C30 80 58 54 100 54Z"/></clipPath>
+            </defs>
+            <g>
+              <g class="k-tail" fill="none" stroke-linecap="round"><path class="st-a3" d="M138 160C172 172 190 148 182 118C179 106 182 98 188 92" stroke="#cf4e1c" stroke-width="25"/><path class="st-a5" d="M138 160C172 172 190 148 182 118C179 106 182 98 188 92" stroke="#3b130c" stroke-width="25" stroke-linecap="butt" stroke-dasharray="10 14" stroke-dashoffset="-8"/></g>
+              <g class="k-ear k-ear-l"><path d="M36 86C22 54 26 28 40 26C58 25 80 42 88 60Z" fill="url(#k-white)"/><path class="f-a5" d="M46 78C36 58 37 42 44 40C56 41 70 52 76 63Z" fill="#3b130c"/></g>
+              <g class="k-ear k-ear-r"><path d="M164 86C178 54 174 28 160 26C142 25 120 42 112 60Z" fill="url(#k-white)"/><path class="f-a5" d="M154 78C164 58 163 42 156 40C144 41 130 52 124 63Z" fill="#3b130c"/></g>
+              <path d="M100 54C142 54 170 80 170 113C170 147 139 166 100 166C61 166 30 147 30 113C30 80 58 54 100 54Z" fill="url(#k-fur)"/>
+              <g clip-path="url(#k-clip)">
+                <path d="M26 112C40 100 58 112 60 134C62 152 52 164 34 160Z M174 112C160 100 142 112 140 134C138 152 148 164 166 160Z" fill="url(#k-white)"/>
+                <path class="f-am" d="M66 108C56 122 55 146 66 164L84 166C74 150 76 130 86 116Z M134 108C144 122 145 146 134 164L116 166C126 150 124 130 114 116Z" fill="#8f2f14"/>
+                <path d="M100 112C120 112 132 124 131 140C130 156 118 166 100 166C82 166 70 156 69 140C68 124 80 112 100 112Z" fill="url(#k-white)"/>
+              </g>
+              <path d="M58 88C62 76 78 72 87 80C90 86 84 90 76 89C69 88 63 90 58 88Z M142 88C138 76 122 72 113 80C110 86 116 90 124 89C131 88 137 90 142 88Z" fill="url(#k-white)"/>
+              <path d="M100 54C142 54 170 80 170 113C170 147 139 166 100 166C61 166 30 147 30 113C30 80 58 54 100 54Z" fill="url(#k-gloss)"/>
+              <g class="k-look"><g class="k-eye"><circle cx="75" cy="107" r="11.5" fill="#1c0d0a"/><circle cx="79" cy="102.5" r="4" fill="#fff"/><circle cx="71" cy="111" r="1.9" fill="#fff" opacity=".7"/></g><g class="k-eye"><circle cx="125" cy="107" r="11.5" fill="#1c0d0a"/><circle cx="129" cy="102.5" r="4" fill="#fff"/><circle cx="121" cy="111" r="1.9" fill="#fff" opacity=".7"/></g></g>
+              <path d="M89 124C92 119 108 119 111 124C112 129 104 135 100 135C96 135 88 129 89 124Z" fill="#1c0d0a"/><path d="M94 123.5Q98 121.5 102 122.5" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>
+              <path d="M100 135V140M100 140Q92 150 84 143M100 140Q108 150 116 143" fill="none" stroke="#1c0d0a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <g class="k-paws f-a5" fill="#3b130c"><ellipse cx="68" cy="169" rx="17" ry="12"/><ellipse cx="132" cy="169" rx="17" ry="12"/></g>
+              <path class="st-a2" d="M61 166V172M68 165V173M75 166V172M125 166V172M132 165V173M139 166V172" fill="none" stroke="#f0893c" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+            </g>
+          </svg>
           <button type="button" id="avatar-edit" class="avatar-edit" aria-haspopup="dialog" aria-expanded="false" aria-controls="avatar-editor" aria-label="Cambiar avatar" title="Cambiar avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </div>
         <div id="avatar-editor" class="avatar-editor" role="dialog" aria-label="Editor de avatar" hidden>
@@ -192,6 +227,7 @@
             <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="robot"><span class="avatar-thumb" data-color="forest"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 11Q19.6 8 20.2 5.5" fill="none" stroke="#6fd85a" stroke-width="1.4" stroke-linecap="round"/><path d="M20 7Q16.5 3 13.5 5Q15.5 8.5 20 7Z M20.2 6Q23 2 27 3.5Q25 7 20.2 6Z" fill="#9cf06a"/><circle class="f-a3" cx="20" cy="22" r="12.5"/><rect x="10.5" y="16" width="19" height="14" rx="7" fill="#05070a"/><rect x="14.5" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/><rect x="22.1" y="19" width="3.4" height="6.4" rx="1.7" fill="#a6fff4"/></svg></span><span>Brote</span></button>
             <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="onyx"><span class="avatar-thumb" data-color="ocean"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9.5 23Q4 27 3.5 33Q8 32 11 28Z M30.5 23Q36 27 36.5 33Q32 32 29 28Z" fill="#1c1f26"/><circle cx="20" cy="22.5" r="12.5" fill="#15171c"/><circle cx="15" cy="27" r="4.6" fill="#050608"/><circle cx="25.5" cy="28.5" r="5" fill="#050608"/><circle class="f-a2" cx="24" cy="31" r="1.4" fill="#33c6ff" opacity=".6"/><circle cx="20" cy="22.5" r="12.3" fill="none" class="st-a2" stroke="#33c6ff" stroke-opacity=".4" stroke-width=".6"/><path d="M10 20.5Q10 15 20 15Q30 15 30 20.5Q30 24.5 25.6 24Q20 23.5 14.4 24Q10 24.5 10 20.5Z" fill="#030405"/><path class="st-a1" d="M13.6 20.6Q15.8 19.4 18 20.6M22 20.6Q24.2 19.4 26.4 20.6" fill="none" stroke="#9ff3ff" stroke-width="1.6" stroke-linecap="round"/><path d="M17.8 24.3Q20 23.4 22.2 24.3Q21 26.8 20 26.9Q19 26.8 17.8 24.3Z" fill="#b9c0ca"/><rect x="30.2" y="18" width="3.4" height="6.4" rx="1.7" fill="#0d0f13" stroke="#3a3f4a" stroke-width=".5"/></svg></span><span>Ónix</span></button>
             <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="nexo"><span class="avatar-thumb" data-color="sun"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="13" fill="#0a0806"/><g class="st-a2" fill="none" stroke="#ffc21a" stroke-width=".8" stroke-opacity=".8"><ellipse cx="20" cy="20" rx="17" ry="5"/><ellipse cx="20" cy="20" rx="16" ry="5.5" transform="rotate(58 20 20)"/><ellipse cx="20" cy="20" rx="16" ry="5.5" transform="rotate(-58 20 20)"/></g><circle class="st-a1" cx="20" cy="20" r="12.8" fill="none" stroke="#fff27a" stroke-width=".8"/><rect x="11" y="15.5" width="18" height="9" rx="4.5" fill="#030304"/><g class="f-a1"><rect x="14.3" y="17.4" width="3.6" height="5" rx="1.8"/><rect x="22.1" y="17.4" width="3.6" height="5" rx="1.8"/></g></svg></span><span>Nexo</span></button>
+            <button type="button" class="avatar-choice" role="radio" aria-checked="false" data-character="panda"><span class="avatar-thumb" data-color="copper"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="tk-clip"><path d="M20 11.5C28 11.5 33.5 16.5 33.5 23C33.5 30 27.5 34 20 34C12.5 34 6.5 30 6.5 23C6.5 16.5 12 11.5 20 11.5Z"/></clipPath></defs><g class="pk-tail" fill="none" stroke-linecap="round"><path class="st-a3" d="M28 32.5C35 35 38 30 36.8 24.5" stroke="#cf4e1c" stroke-width="5"/><path class="st-a5" d="M28 32.5C35 35 38 30 36.8 24.5" stroke="#3b130c" stroke-width="5" stroke-linecap="butt" stroke-dasharray="2 3" stroke-dashoffset="-3"/></g><path d="M7.5 18C5 11.5 5.6 6 8.4 5.6C12 5.4 16.4 9 18 12.6Z M32.5 18C35 11.5 34.4 6 31.6 5.6C28 5.4 23.6 9 22 12.6Z" fill="#fff3e2"/><path class="f-a5" d="M9.4 16.2C7.6 12.2 7.8 8.8 9.2 8.4C11.6 8.6 14.4 11 15.6 13.2Z M30.6 16.2C32.4 12.2 32.2 8.8 30.8 8.4C28.4 8.6 25.6 11 24.4 13.2Z" fill="#3b130c"/><path class="f-a3" fill="#cf4e1c" d="M20 11.5C28 11.5 33.5 16.5 33.5 23C33.5 30 27.5 34 20 34C12.5 34 6.5 30 6.5 23C6.5 16.5 12 11.5 20 11.5Z"/><g clip-path="url(#tk-clip)"><path d="M5.5 23C9 20.5 12 23.5 12.2 27.5C12.4 31 10.5 33 7 32.5Z M34.5 23C31 20.5 28 23.5 27.8 27.5C27.6 31 29.5 33 33 32.5Z" fill="#fff3e2"/><path class="f-am" d="M13.2 22C11.4 25.5 11.4 30 13.4 34H17C15 30.5 15.4 27 17 24Z M26.8 22C28.6 25.5 28.6 30 26.6 34H23C25 30.5 24.6 27 23 24Z" fill="#8f2f14"/><ellipse cx="20" cy="29" rx="6" ry="5.4" fill="#fff3e2"/></g><path d="M11.8 18.4C12.6 15.8 16 15.2 17.4 16.8C17.8 18.2 16 18.6 14.8 18.4C13.6 18.2 12.6 18.8 11.8 18.4Z M28.2 18.4C27.4 15.8 24 15.2 22.6 16.8C22.2 18.2 24 18.6 25.2 18.4C26.4 18.2 27.4 18.8 28.2 18.4Z" fill="#fff3e2"/><circle cx="14.8" cy="22" r="2.4" fill="#1c0d0a"/><circle cx="25.2" cy="22" r="2.4" fill="#1c0d0a"/><circle cx="15.7" cy="21.1" r=".85" fill="#fff"/><circle cx="26.1" cy="21.1" r=".85" fill="#fff"/><path d="M17.8 25.6C18.4 24.6 21.6 24.6 22.2 25.6C22.2 26.8 20.8 27.8 20 27.8C19.2 27.8 17.8 26.8 17.8 25.6Z" fill="#1c0d0a"/><path d="M20 27.8V28.8Q18.4 30.6 17 29.4M20 28.8Q21.6 30.6 23 29.4" fill="none" stroke="#1c0d0a" stroke-width=".8" stroke-linecap="round"/></svg></span><span>Panda rojo</span></button>
           </div>
           <p class="avatar-sub">Color · <span id="avatar-color-name">Lava</span></p>
           <div class="avatar-colors" role="radiogroup" aria-label="Color del personaje">
@@ -201,6 +237,7 @@
             <button type="button" class="swatch" role="radio" aria-checked="false" data-color="grape" data-color-choice="grape" aria-label="Uva" title="Uva"></button>
             <button type="button" class="swatch" role="radio" aria-checked="false" data-color="sun" data-color-choice="sun" aria-label="Sol" title="Sol"></button>
             <button type="button" class="swatch" role="radio" aria-checked="false" data-color="graphite" data-color-choice="graphite" aria-label="Grafito" title="Grafito"></button>
+            <button type="button" class="swatch" role="radio" aria-checked="false" data-color="copper" data-color-choice="copper" aria-label="Cobre" title="Cobre"></button>
           </div>
           <button type="button" id="avatar-done" class="avatar-done">Listo</button>
         </div>
@@ -214,6 +251,7 @@
           <div class="ai-bar">
             <button id="ai-usage-open" class="ai-ring" type="button" aria-label="Consumo IA" data-tip="Consumo IA" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ai-ring-track" cx="18" cy="18" r="14"/><circle id="ai-ring-fill" class="ai-ring-fill" cx="18" cy="18" r="14" pathLength="100"/></svg><span id="ai-ring-text">0%</span></button>
             <select id="ai-model" aria-label="Modelo de IA"><option value="">Sin modelo</option></select>
+            <button id="ai-profile-chip" class="ai-chip ai-profile-chip" type="button" title="Perfil de TI" hidden></button>
             <button id="ai-clear" class="ai-chip" type="button" title="Empezar un chat nuevo">Nuevo chat</button>
             <button id="ai-connect-open" class="ai-chip ai-settings" type="button" aria-label="Configuraciones" data-tip="Configuraciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
           </div>
@@ -221,6 +259,7 @@
             <div class="ai-pop-head"><span>Tus límites de uso · <b id="ai-pop-provider">IA</b></span><button id="ai-usage-all" type="button">Ver todo →</button></div>
             <div class="ai-pop-row"><b>Límite diario</b><span id="ai-pop-day-text"></span><div class="ai-pop-bar"><span id="ai-pop-day-bar"></span></div></div>
             <div class="ai-pop-row"><b>Semanal</b><span id="ai-pop-week-text"></span><div class="ai-pop-bar"><span id="ai-pop-week-bar"></span></div></div>
+            <p id="ai-pop-note" class="ai-pop-note"></p>
           </div>
         </section>
       </div>
@@ -228,7 +267,8 @@
       <p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
       <div class="tools" role="group" aria-label="Herramientas de LumaCast">
         <button id="choose-send" class="tool tool-primary" disabled><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg></span><span class="tool-text"><h2>Transmitir pantalla</h2><p>Comparte una pantalla o una ventana con el receptor configurado.</p></span><span class="action">Transmitir ahora →</span></button>
-        <button id="home-remote" class="tool tool-soon" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 12z"/><path d="M7 17h4M9 13.5V17"/><rect x="13" y="10" width="8" height="10" rx="1.5"/><path d="M16.2 17.5h1.6"/><path d="M16.5 3.5l2 2-2 2"/><path d="M18.5 5.5h-3"/></svg></span><span class="tool-text"><h2>Conexión remota <span class="lab-count lab-count-soon">Pronto</span></h2><p>Controla otro equipo, como AnyDesk o RustDesk</p></span></button>
+        <button id="home-remote" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 12z"/><path d="M7 17h4M9 13.5V17"/><rect x="13" y="10" width="8" height="10" rx="1.5"/><path d="M16.2 17.5h1.6"/><path d="M16.5 3.5l2 2-2 2"/><path d="M18.5 5.5h-3"/></svg></span><span class="tool-text"><h2>Conexión remota</h2><p>Conéctate a otro LumaCast con su ID</p></span></button>
+        <button id="home-voice" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span><span class="tool-text"><h2>Transcripción</h2><p>Reuniones de voz a texto, sin internet</p></span></button>
         <button id="home-internet" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.2 15.8a5.5 5.5 0 0 1 7.6 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/></svg></span><span class="tool-text"><h2>Internet y conexiones</h2><p>Test de velocidad y estabilidad de tu red y la VPN</p></span></button>
         <button id="home-capture" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8.5 15.5l3-3 2 2 2.5-3"/></svg></span><span class="tool-text"><h2>Captura de pantalla</h2><p>AltGr + S: zona, círculo, libre o pantalla completa</p></span></button>
         <button id="home-osupdates" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v6M14.5 16.5 17 19l2.5-2.5"/></svg></span><span class="tool-text"><h2>Actualizaciones S.O</h2><p>Mantén Windows al día, sin abrir Windows Update</p></span></button>
@@ -236,6 +276,7 @@
         <button id="home-diag" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></span><span class="tool-text"><h2>Diagnóstico del PC</h2><p>Revisa hardware, red, sonido y software</p></span></button>
         <button id="home-drivers" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3"/><path d="M9.5 12h5"/></svg></span><span class="tool-text"><h2>Controladores</h2><p>Busca y actualiza drivers oficiales</p></span></button>
         <button id="home-tpm" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></span><span class="tool-text"><h2>TPM</h2><p>Revisa y arregla errores del TPM</p></span></button>
+        <button id="home-sap" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13.5l2.6 2.5L16 11"/></svg></span><span class="tool-text"><h2>SAP</h2><p>Carpetas del servidor y errores de SAP</p></span></button>
         <button id="home-vpn" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v5.6c0 4.6-3.1 8.6-7.5 9.8-4.4-1.2-7.5-5.2-7.5-9.8V5.8z"/><rect x="9" y="11" width="6" height="5" rx="1.2"/><path d="M10.3 11V9.6a1.7 1.7 0 0 1 3.4 0V11"/></svg></span><span class="tool-text"><h2>VPN</h2><p>Conéctate a la red de la empresa</p></span></button>
         <button id="home-lab" class="tool tool-lab" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.4 15h9.2"/></svg></span><span class="tool-text"><h2>En desarrollo <span id="home-lab-count" class="lab-count">6</span></h2><p>Herramientas nuevas que vienen</p></span></button>
       </div>
@@ -412,6 +453,58 @@
       </article>
       <p class="inet-note osu-foot">LumaCast nunca borra (limpia) el TPM: eso puede bloquear BitLocker y las cuentas. Revisa el TPM todos los días y, si Windows lo deja sin preparar, lo prepara de nuevo solo. Lo que depende de la BIOS o del fabricante se explica paso a paso.</p>
     </section>
+    <section id="remote" class="remote-page" hidden>
+      <div class="page-head"><p class="eyebrow page-trail"><button id="remote-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · CONEXIÓN REMOTA</p></div>
+      <iframe id="remote-frame" title="Conexión remota"></iframe>
+    </section>
+    <section id="voice" class="osu-page voice-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="voice-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · TRANSCRIPCIÓN</p><h1>Transcripción de reuniones</h1></div></div>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="voice-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span>
+          <div class="osu-summary-text"><p id="voice-time" class="osu-windows"></p><h2 id="voice-headline" class="osu-headline">Listo para transcribir</h2><p id="voice-message" class="inet-note" role="status"></p></div>
+          <div class="osu-actions"><button id="voice-file-button" class="secondary" type="button">Transcribir un archivo</button><button id="voice-start" class="primary" type="button">Empezar</button><button id="voice-pause" class="secondary" type="button" hidden>Pausar</button><button id="voice-stop" class="primary" type="button" hidden>Detener</button></div>
+        </div>
+        <input id="voice-file" type="file" accept="audio/*,video/*" aria-label="Archivo de audio o video" hidden>
+        <div id="voice-options" class="voice-options">
+          <label class="voice-field">Idioma<select id="voice-lang"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="it">Italiano</option></select></label>
+          <label class="voice-field">Micrófono<select id="voice-device"><option value="">Micrófono de Windows</option></select></label>
+          <label class="check"><input id="voice-mic" type="checkbox" checked> Mi voz y la sala</label>
+          <label class="check"><input id="voice-pc" type="checkbox"> Audio del PC (Teams, Meet, Zoom)</label>
+          <p class="inet-note">Todo se procesa en este equipo y el audio no se guarda. Avisa a los participantes antes de empezar.</p>
+        </div>
+      </article>
+      <article id="voice-result" class="inet-card voice-result" hidden>
+        <div class="voice-bar"><input id="voice-title" type="text" maxlength="120" aria-label="Nombre de la transcripción"><button id="voice-summary" class="secondary" type="button" title="Envía el texto a la IA de LumaCast">Resumir con IA</button><button id="voice-copy" class="secondary" type="button">Copiar</button><button id="voice-save" class="secondary" type="button">Guardar .txt</button></div>
+        <div id="voice-ai" class="voice-ai" hidden></div>
+        <div id="voice-text" class="voice-text" tabindex="0" role="region" aria-label="Texto de la reunión"><p id="voice-empty" class="inet-note"></p><div id="voice-lines"></div><div id="voice-partial"></div></div>
+      </article>
+      <article id="voice-saved-card" class="inet-card" hidden><h2 class="inet-title">Guardadas en este equipo</h2><ul id="voice-saved" class="sap-list"></ul></article>
+    </section>
+    <section id="sap" class="osu-page tpm-page sap-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="sap-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · SAP</p><h1>SAP Business One</h1></div></div>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="sap-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13.5l2.6 2.5L16 11"/></svg></span>
+          <div class="osu-summary-text"><p id="sap-server" class="osu-windows">Carpetas del servidor</p><h2 id="sap-headline" class="osu-headline">Revisando…</h2><p id="sap-message" class="inet-note" role="status"></p></div>
+          <div class="osu-actions"><button id="sap-scan" class="primary" type="button">Revisar</button></div>
+        </div>
+      </article>
+      <ul id="sap-problems" class="tpm-problems" aria-label="Problemas encontrados"></ul>
+      <article class="inet-card">
+        <h2 class="inet-title">Carpetas del servidor</h2>
+        <ul id="sap-folders" class="sap-list"></ul>
+        <form id="sap-add" class="sap-form"><input id="sap-path" type="text" maxlength="240" spellcheck="false" autocomplete="off" aria-label="Ruta de otra carpeta" placeholder="Otra carpeta: \\servidor\carpeta"><button class="secondary" type="submit">Agregar</button></form>
+        <label class="check"><input id="sap-watch" type="checkbox"> Vigilar cada 4 minutos y reconectar sola</label>
+      </article>
+      <article class="inet-card">
+        <h2 class="inet-title">¿Qué dice SAP?</h2>
+        <form id="sap-explain" class="sap-form"><textarea id="sap-text" rows="2" maxlength="900" aria-label="Mensaje de error de SAP" placeholder="Pega o escribe el mensaje de error"></textarea><button class="secondary" type="submit">Buscar solución</button></form>
+        <div id="sap-answer" class="sap-answer" role="status" hidden></div>
+      </article>
+      <article class="inet-card"><h2 class="inet-title">Errores que registró SAP</h2><ul id="sap-errors" class="sap-list"></ul></article>
+      <article class="inet-card"><h2 class="inet-title">Cortes de la carpeta</h2><ul id="sap-history" class="sap-list"></ul></article>
+    </section>
     <section id="internet" class="internet-page" hidden>
       <div class="page-head"><div><p class="eyebrow page-trail"><button id="internet-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · INTERNET Y CONEXIONES</p><h1>Internet y conexiones</h1></div></div>
       <div class="inet-grid">
@@ -562,6 +655,51 @@
     </section>
     <div id="status" role="status" aria-live="polite">Preparando la aplicación…</div>
   </main>
+  <dialog id="features-dialog" class="connection-dialog weather-dialog features-dialog" aria-labelledby="features-title">
+    <div class="dialog-head"><div><p class="eyebrow">CONFIGURACIÓN DE TI</p><h2 id="features-title">Funciones visibles</h2></div><button id="features-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <form id="features-unlock" class="features-body" autocomplete="off" hidden>
+      <label class="field">Escribe el PIN para continuar<input id="features-unlock-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+      <div class="form-actions"><button class="primary" type="submit">Continuar</button></div>
+    </form>
+    <div id="features-body" class="features-body">
+      <div class="features-presets" role="group" aria-label="Ajustes rápidos">
+        <button id="features-all" type="button" aria-pressed="false"><b>Todo</b><small>Todas las herramientas</small></button>
+        <button id="features-cast" type="button" aria-pressed="false"><b>Solo transmitir</b><small>Para salas de reuniones</small></button>
+      </div>
+      <form id="features-form" autocomplete="off">
+        <p class="features-label">O elige una por una <span id="features-count"></span></p>
+        <div id="features-list" class="features-list"></div>
+        <label class="field">PIN para volver a entrar aquí (opcional, 4 a 8 números)<span class="features-pin"><input id="features-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"><button id="features-pin-remove" class="secondary" type="button" hidden>Quitar PIN</button></span></label>
+        <p class="footnote">Para volver a este panel: la tuerca ⚙, Ctrl + Shift + F, o clic derecho en el icono de LumaCast junto al reloj → Funciones visibles.</p>
+        <div class="form-actions"><button id="features-connection" class="secondary" type="button">Rol e IP del receptor</button><button class="primary" type="submit">Guardar</button></div>
+      </form>
+    </div>
+    <p id="features-message" class="footnote features-message" role="alert"></p>
+  </dialog>
+  <dialog id="dock-dialog" class="connection-dialog weather-dialog dock-dialog" aria-labelledby="dock-dialog-title">
+    <div class="dialog-head"><div><p class="eyebrow">ESCRITORIO</p><h2 id="dock-dialog-title">Dock del escritorio</h2></div><button id="dock-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="dock-body">
+      <label class="dock-toggle"><input id="dock-enabled" type="checkbox"><span><b>Mostrar el dock en el escritorio</b><small>Una barra con tus apps, archivos y carpetas, siempre a mano.</small></span></label>
+      <div id="dock-options" class="dock-options">
+        <div class="dock-edge" role="group" aria-label="Posición del dock">
+          <span class="dock-label">Posición</span>
+          <button type="button" data-edge="bottom" aria-pressed="false">Abajo</button>
+          <button type="button" data-edge="top" aria-pressed="false">Arriba</button>
+          <button type="button" data-edge="left" aria-pressed="false">Izquierda</button>
+          <button type="button" data-edge="right" aria-pressed="false">Derecha</button>
+        </div>
+        <label class="dock-check"><input id="dock-autohide" type="checkbox"> Ocultar automáticamente (aparece al llevar el mouse a ese borde)</label>
+      </div>
+      <div class="dock-list-head"><span class="dock-label">Accesos directos <span id="dock-count" class="dock-count"></span></span><div class="dock-add"><button id="dock-add-app" class="primary" type="button">Agregar app</button><button id="dock-add-file" class="secondary" type="button">Programa o archivo…</button><button id="dock-add-folder" class="secondary" type="button">Carpeta…</button></div></div>
+      <section id="dock-apps" class="dock-apps" hidden>
+        <input id="dock-app-search" type="search" placeholder="Busca una app instalada (Word, Chrome, Teams…)" aria-label="Buscar una app instalada" autocomplete="off" spellcheck="false">
+        <ul id="dock-app-list" class="dock-app-list" aria-label="Apps instaladas"></ul>
+      </section>
+      <ul id="dock-list" class="dock-list" aria-label="Accesos del dock"></ul>
+      <p id="dock-message" class="footnote" role="status"></p>
+      <p class="footnote">En el dock: clic para abrir, clic derecho para más opciones y arrastra un ícono para cambiarlo de lugar.</p>
+    </div>
+  </dialog>
   <dialog id="weather-dialog" class="connection-dialog weather-dialog" aria-labelledby="weather-dialog-title">
     <div class="dialog-head"><div><p class="eyebrow">CLIMA</p><h2 id="weather-dialog-title">Clima ahora</h2></div><button id="weather-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div class="weather-body">
@@ -643,14 +781,44 @@
     <div class="dialog-head"><div><p id="page-help-eyebrow" class="eyebrow">AYUDA</p><h2 id="page-help-title">LumaCast</h2></div><button id="page-help-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div id="page-help-body" class="help-body"></div>
   </dialog>
+  <dialog id="vpn-install-dialog" class="connection-dialog ai-dialog" aria-labelledby="vpn-install-title">
+    <div class="dialog-head"><div><p class="eyebrow">CONFIGURACIÓN</p><h2 id="vpn-install-title">Instalación de la VPN</h2></div><button id="vpn-install-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <p class="inet-note">Elige qué partes de la VPN tener en este equipo. Windows pide permiso de administrador.</p>
+    <div class="ai-provider"><div class="ai-provider-head"><b>FortiClient VPN</b><span id="vpn-install-forti-chip" class="osu-chip" data-tone="none">Revisando…</span></div><small>El programa oficial de Fortinet que usa LumaCast para conectar. Se descarga de su sitio oficial.</small><div class="profile-row"><button id="vpn-install-forti" class="primary" type="button" disabled>Instalar</button></div></div>
+    <div class="ai-provider"><div class="ai-provider-head"><b>Servicio LumaCast VPN</b><span id="vpn-install-service-chip" class="osu-chip" data-tone="none">Revisando…</span></div><small>Opcional: una forma alternativa de conectar, incluida en LumaCast.</small><div class="profile-row"><button id="vpn-install-service" class="primary" type="button" disabled>Instalar</button></div></div>
+    <p id="vpn-install-message" class="inet-note" role="status"></p>
+  </dialog>
   <dialog id="ai-dialog" class="connection-dialog ai-dialog" aria-labelledby="ai-dialog-title">
     <div class="dialog-head"><div><p class="eyebrow">ASISTENTE DE IA</p><h2 id="ai-dialog-title">Configuraciones de la IA</h2></div><button id="ai-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
-    <div class="ai-tabs" role="tablist"><button id="ai-tab-chats" type="button" role="tab" aria-selected="true">Chats</button><button id="ai-tab-accounts" type="button" role="tab" aria-selected="false">Modelos</button><button id="ai-tab-log" type="button" role="tab" aria-selected="false">Registro</button></div>
+    <div class="ai-tabs" role="tablist"><button id="ai-tab-chats" type="button" role="tab" aria-selected="true">Chats</button><button id="ai-tab-accounts" type="button" role="tab" aria-selected="false">Modelos</button><button id="ai-tab-profile" type="button" role="tab" aria-selected="false">Perfil</button><button id="ai-tab-log" type="button" role="tab" aria-selected="false">Registro</button></div>
     <div id="ai-log-panel" class="ai-actions-log" role="tabpanel" hidden></div>
     <div id="ai-chats-panel" class="ai-chats" role="tabpanel"></div>
     <div id="ai-accounts-panel" role="tabpanel" hidden>
       <p class="inet-note">Todos los modelos están listos para usar, sin cuenta ni clave: elígelos en el selector del chat (Gemini, GPT-OSS, Llama y Mistral). Si uno llega a su límite, LumaCast cambia solo a otro. Opcional: la IA local, que funciona sin internet. No escribas contraseñas ni datos de clientes en el chat.</p>
       <div id="ai-providers" class="ai-providers"></div>
+    </div>
+    <div id="ai-profile-panel" class="ai-profile" role="tabpanel" hidden>
+      <div class="features-presets" role="group" aria-label="Perfil de TI">
+        <button id="profile-personal" type="button" aria-pressed="true"><b>TI personal</b><small>Modelos gratis de LumaCast, sin cuenta</small></button>
+        <button id="profile-empresa" type="button" aria-pressed="false"><b>TI empresa</b><small>Claude e InsideOps de la empresa</small></button>
+      </div>
+      <p class="inet-note">Cada perfil guarda sus propios chats. En TI empresa nada pasa a los modelos gratis.</p>
+      <div id="profile-company" hidden>
+        <form id="profile-claude" class="ai-provider" autocomplete="off">
+          <div class="ai-provider-head"><b>Claude</b><span id="profile-claude-chip" class="osu-chip" data-tone="none">Sin conectar</span></div>
+          <small>Usa la clave de API de la empresa. Se paga por uso y es distinta de la suscripción de claude.ai.</small>
+          <div class="profile-row"><input id="profile-claude-key" type="password" maxlength="250" placeholder="Clave de API (sk-ant-…)" aria-label="Clave de API de Claude"><button class="primary" type="submit">Conectar</button></div>
+          <div class="profile-row"><button id="profile-claude-get" class="secondary" type="button">Obtener una clave</button><button id="profile-claude-remove" class="secondary" type="button" hidden>Quitar</button></div>
+        </form>
+        <form id="profile-insideops" class="ai-provider" autocomplete="off">
+          <div class="ai-provider-head"><b>InsideOps</b><span id="profile-insideops-chip" class="osu-chip" data-tone="none">Sin conectar</span></div>
+          <small>Consulta tus tareas y tickets desde el chat. Lo que cree o cambie algo te pide confirmar con un botón.</small>
+          <input id="profile-insideops-url" type="url" maxlength="500" placeholder="Dirección MCP (https://…)" aria-label="Dirección MCP de InsideOps">
+          <div class="profile-row"><input id="profile-insideops-token" type="password" maxlength="4096" placeholder="Tu token de InsideOps" aria-label="Token de InsideOps"><button class="primary" type="submit">Conectar</button></div>
+          <div class="profile-row"><button id="profile-insideops-remove" class="secondary" type="button" hidden>Quitar</button></div>
+        </form>
+        <p class="inet-note">La clave y el token quedan cifrados en este equipo para tu usuario de Windows.</p>
+      </div>
     </div>
     <p id="ai-dialog-message" class="inet-note" role="status"></p>
   </dialog>
@@ -672,6 +840,10 @@
   <script src="live-audio.js"></script>
   <script src="avatar-editor.js"></script>
   <script src="tool-lab.js"></script>
+  <script src="features-view.js"></script>
   <script src="renderer.js"></script>
+  <script src="sap-view.js"></script>
+  <script src="voice-view.js"></script>
+  <script src="remote-page.js"></script>
 </body>
 </html>

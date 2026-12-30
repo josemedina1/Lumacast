@@ -74,13 +74,17 @@ function status(message, error = false) {
   $('status').classList.toggle('error', error);
 }
 function show(id) {
+  // Una función oculta en este equipo no se abre por ningún camino (IA, avisos, barra flotante).
+  if (window.LumaFeatures && !LumaFeatures.allowsPage(id)) id = configuration?.isReceiver ? 'receiver' : 'home';
   document.body.classList.toggle('waiting', id === 'receiver');
   document.body.classList.toggle('presenting', id === 'view');
   document.body.classList.toggle('on-home', id === 'home');
+  document.body.classList.toggle('on-remote', id === 'remote');
   if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
   if (currentPage === 'internet' && id !== 'internet') stopInternet();
-  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet', 'osupdates', 'fixall', 'tpm', 'drivers', 'diag']) $(section).hidden = section !== id;
+  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet', 'osupdates', 'fixall', 'tpm', 'sap', 'voice', 'remote', 'drivers', 'diag']) $(section).hidden = section !== id;
   currentPage = id; closeNav();
+  window.LumaMotion?.wake(); // la pantalla nueva parte animada
 }
 function setBusy(value) {
   busy = value;
@@ -467,6 +471,8 @@ api.onEvent(message => {
   if (message.type === 'window-focus') window.LumaMotion?.setFocused(message.focused);
   if (message.type === 'os-updates') { renderOsUpdates(message.state); if (currentPage === 'fixall' || currentPage === 'tpm') renderRepairs(); }
   if (message.type === 'repairs') renderRepairs(message.state);
+  if (message.type === 'voice') window.LumaVoice?.update(message.update);
+  if (message.type === 'sap') window.LumaSap?.render(message.state);
   if (message.type === 'drivers') { const hadDevices = !!drvView?.devices; drvView = message.state; renderDrivers(); if (!hadDevices && drvView.devices && currentPage === 'drivers') void drvCheckGpu(); }
   if (message.type === 'diag') { diagView = message.state; renderDiag(); }
   if (message.type === 'ai-note') aiAdd(['action', 'error'].includes(message.role) ? message.role : 'note', message.text);
@@ -476,18 +482,22 @@ api.onEvent(message => {
     if (message.done) { $('ai-dialog-message').textContent = 'La IA local quedó lista con ' + message.done + '.'; void aiInit(true).then(() => $('ai-dialog').open && renderAiProviders()); }
     else if ($('ai-dialog').open) renderAiProviders();
   }
-  if (message.type === 'ai-open' && AI_PAGES[message.page]) void AI_PAGES[message.page](message);
+  if (message.type === 'features-open') void LumaFeatures.open();
+  if (message.type === 'ai-open' && AI_PAGES[message.page] && LumaFeatures.allowsPage(message.page)) void AI_PAGES[message.page](message);
   if (message.type === 'diag-memory') { $('diag-tool-message').textContent = message.message; }
   if (message.type === 'os-updates-error') { $('osu-message').textContent = message.message; }
   if (message.type === 'internet-stability') renderStability(message.series);
   if (message.type === 'ai-phase' && message.phase === 'task' && aiWaiting) aiWaiting.textContent = WAIT_TASK;
   if (message.type === 'internet-network') renderInternetConnection(message.network);
+  if (message.type === 'dock-changed') { dockView = message.state; if ($('dock-dialog').open) renderDock(); }
+  if (message.type === 'dock-settings') void openDock(message.section === 'apps');
   if (message.type === 'vpn-progress') { vpnLoad.remote = message.value; vpnLoad.remoteAt = Date.now(); }
   if (message.type === 'vpn-state-error') { status('VPN: ' + message.message); renderVpn(null, message.message, true); }
 });
 // Herramientas de la barra flotante (burbujas).
 function widgetCommand(command, message = {}) {
   closeMenu();
+  if (!LumaFeatures.allowsCommand(command)) return;
   if (command === 'transmit') { if (!stream?.active && !$('choose-send').disabled) $('choose-send').click(); }
   else if (command === 'stop') { if (stream?.active || role === 'sender') $('stop').click(); }
   else if (command === 'switch') { if (stream?.active) $('change-source').click(); }
@@ -498,6 +508,8 @@ function widgetCommand(command, message = {}) {
   else if (command === 'weather') void openWeather();
   // Burbuja «Internet» (clic izquierdo en el avatar): test de velocidad y estabilidad.
   else if (command === 'internet') openInternet();
+  else if (command === 'sap') window.LumaSap?.open();
+  else if (command === 'voice') window.LumaVoice?.open();
   // Burbuja VPN: sin usuario guardado se abre el panel y se piden los datos; con error de usuario, igual.
   else if (command === 'vpn-connect') void openVpn().then(() => { if (!vpnAction && !vpnInfo?.connection?.connected && !vpnInfo?.busy) void vpnConnect('auto'); });
   else if (command === 'vpn-login') void openVpn().then(() => { vpnPendingMethod = 'auto'; openVpnLogin(message.message || ''); });
@@ -505,6 +517,7 @@ function widgetCommand(command, message = {}) {
   else if (command === 'theme') renderTheme(LumaTheme.get());
 }
 api.onEvent(message => {
+  if (message.type === 'features-open') return;
   if (message.type === 'update-progress' || message.type === 'update-available' || message.type === 'update-none' || message.type === 'widget-command' || message.type.startsWith('internet-') || message.type.startsWith('os-updates') || message.type === 'repairs' || message.type === 'drivers' || message.type === 'diag' || message.type === 'diag-memory' || message.type === 'ai-note' || message.type === 'ai-open' || message.type === 'ai-local' || message.type === 'window-visibility' || message.type === 'window-focus' || message.type === 'vpn-state' || message.type === 'vpn-state-error' || message.type === 'vpn-progress') return;
   if(message.type==='source-warning'){status(message.message,true);return;}
   if (message.type === 'audio') { if(role==='receiver' && $('video-wait').hidden)audioReceiver?.receive(message.data); return; }
@@ -673,6 +686,7 @@ window.addEventListener('beforeunload', () => { clearTimeout(receiverRetryTimer)
 async function initialize() {
   try {
     configuration = await api.configuration();
+    LumaFeatures.apply(configuration.features);
     setUpdateBadge(latestUpdate); renderTheme(LumaTheme.get());
     // La versión no se muestra en el título ni en el pie (está en «Buscar actualización»).
     document.querySelector('.window-title').title = `LumaCast ${configuration.version}`;
@@ -685,7 +699,7 @@ async function initialize() {
       setBusy(false);
       status('Listo. Pulsa Transmitir pantalla y elige qué compartir.');
     }
-  } catch (error) { status(error.message, true); }
+  } catch (error) { LumaFeatures.apply(); status(error.message, true); }
 }
 let selectedContent = null;
 let sharedContent = null;
@@ -729,7 +743,7 @@ function openSettings() {
 }
 // ---- Botón Configuración: menú con Tema claro / Tema oscuro / Conexión ----
 const settingsMenu = $('settings-menu');
-function menuItems() { return [...settingsMenu.querySelectorAll('.menu-item')]; }
+function menuItems() { return [...settingsMenu.querySelectorAll('.menu-item:not(.feature-off)')]; }
 // Muestra el tema al que se cambiará: con el oscuro (predeterminado) ofrece «Tema claro».
 function renderTheme(theme) {
   const next = theme === 'light' ? 'dark' : 'light';
@@ -764,7 +778,7 @@ function closeMenu(returnFocus = false) {
 }
 // La tuerca abre el menú de configuración en Inicio y en la configuración de Transmitir pantalla; en las demás secciones,
 // la configuración propia de esa sección. Un segundo clic en la tuerca lo cierra.
-const gearOpensMenu = () => currentPage === 'home' || currentPage === 'settings';
+const gearOpensMenu = () => !LumaFeatures.locked && (currentPage === 'home' || currentPage === 'settings');
 $('page-settings').addEventListener('keydown', event => { if (event.key === 'ArrowDown' && gearOpensMenu()) { event.preventDefault(); openMenu(true); } });
 // El menú queda abierto para ver deslizarse el interruptor y la nueva etiqueta.
 $('theme-toggle').onclick = toggleTheme;
@@ -774,9 +788,107 @@ $('menu-weather').onclick = () => { closeNav(); void openWeather(); };
 // Tuerca en Inicio: configuración de cada módulo.
 $('menu-connection').onclick = () => { closeMenu(); openSettings(); };
 $('menu-vpn').onclick = () => { closeMenu(); $('vpn-settings').click(); };
+$('menu-vpn-install').onclick = () => { closeMenu(); void openVpnInstall(); };
+$('menu-profile').onclick = () => { closeMenu(); void openAiDialog('profile'); };
+// ---- Instalación de la VPN: instalar o quitar cada parte cuando el usuario quiera ----
+let vpnInstallBusy = false;
+function renderVpnInstall(message = '') {
+  const forti = vpnInfo?.forti, service = vpnInfo?.service;
+  const paint = (id, part, version) => {
+    const chip = $('vpn-install-' + id + '-chip'), button = $('vpn-install-' + id);
+    chip.textContent = !vpnInfo ? 'Revisando…' : part?.installed ? 'Instalado' + (version ? ' · ' + version : '') : 'No instalado'; chip.dataset.tone = part?.installed ? 'ok' : 'none';
+    button.textContent = part?.installed ? 'Quitar' : 'Instalar'; button.className = part?.installed ? 'secondary' : 'primary'; button.dataset.mode = part?.installed ? 'remove' : 'install'; delete button.dataset.sure;
+    button.disabled = vpnInstallBusy || !vpnInfo;
+  };
+  paint('forti', forti, forti?.version); paint('service', service, service?.version);
+  $('vpn-install-message').textContent = message;
+}
+async function openVpnInstall() {
+  renderVpnInstall(); $('vpn-install-dialog').showModal();
+  try { renderVpn(await api.vpnStatus()); renderVpnInstall(); } catch (error) { renderVpnInstall(cleanError(error)); }
+}
+async function vpnInstallAction(id) {
+  const button = $('vpn-install-' + id), remove = button.dataset.mode === 'remove';
+  // Quitar se confirma con un segundo clic.
+  if (remove && !button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Confirmar: quitar'; $('vpn-install-message').textContent = id === 'forti' ? 'Se quitará FortiClient y también las conexiones creadas en él.' : 'Se quitará el servicio alternativo. FortiClient no cambia.'; return; }
+  vpnInstallBusy = true; renderVpnInstall((remove ? 'Quitando' : 'Instalando') + '… acepta el permiso de Windows' + (id === 'forti' && !remove ? ' (puede tardar unos minutos).' : '.'));
+  let message = '';
+  try { renderVpn(id === 'forti' ? await api.fortiClient(remove ? 'uninstall' : 'install') : remove ? await api.removeVpnService() : await api.installVpnService()); message = 'Listo: ' + (remove ? 'se quitó.' : 'quedó instalado.'); }
+  catch (error) { message = cleanError(error); }
+  finally { vpnInstallBusy = false; renderVpnInstall(message); }
+}
+for (const id of ['forti', 'service']) $('vpn-install-' + id).onclick = () => void vpnInstallAction(id);
+$('vpn-install-close').onclick = () => $('vpn-install-dialog').close();
+$('menu-dock').onclick = () => { closeMenu(); void openDock(); };
+$('menu-features').onclick = () => { closeMenu(); void LumaFeatures.open(); };
+window.addEventListener('features-connection', () => openSettings());
+// Si se ocultó la sección abierta, vuelve al inicio (sin cortar una transmisión).
+window.addEventListener('features-saved', () => { if (!busy && !stream?.active && !configuration?.isReceiver && currentPage !== 'view' && !LumaFeatures.allowsPage(currentPage)) show('home'); });
+$('nav-dock').onclick = () => { closeNav(); void openDock(); };
+// ---- Dock del escritorio (solo aparece si se activa aquí) ----
+let dockView = null, dockApps = null;
+const DOCK_EDGES = { bottom: 'abajo', top: 'arriba', left: 'a la izquierda', right: 'a la derecha' };
+async function openDock(apps = false) {
+  try { dockView = await api.dockState(); } catch (error) { dockView = { enabled: false, edge: 'bottom', autoHide: false, items: [] }; $('dock-message').textContent = cleanError(error); }
+  renderDock();
+  if (!$('dock-dialog').open) $('dock-dialog').showModal();
+  if (apps) void showDockApps(); else $('dock-dialog-close').focus();
+}
+function renderDock() {
+  const view = dockView || { items: [] };
+  $('dock-enabled').checked = !!view.enabled;
+  $('dock-options').classList.toggle('is-off', !view.enabled);
+  for (const button of document.querySelectorAll('[data-edge]')) button.setAttribute('aria-pressed', String(button.dataset.edge === view.edge));
+  $('dock-autohide').checked = !!view.autoHide;
+  $('dock-count').textContent = view.items.length ? '(' + view.items.length + ')' : '';
+  const list = $('dock-list'); list.replaceChildren();
+  if (!view.items.length) { const empty = document.createElement('li'); empty.className = 'dock-empty'; empty.textContent = 'Todavía no hay accesos: agrega una app, un programa, un archivo o una carpeta.'; list.append(empty); }
+  view.items.forEach((item, index) => {
+    const row = document.createElement('li'); row.className = 'dock-row' + (item.missing ? ' missing' : ''); row.dataset.id = item.id;
+    const icon = document.createElement('img'); icon.alt = ''; if (item.icon) icon.src = item.icon; else icon.className = 'dock-noicon';
+    const text = document.createElement('span'); text.className = 'dock-row-text';
+    const name = document.createElement('b'); name.textContent = item.name;
+    const where = document.createElement('small'); where.textContent = item.missing ? 'No se encuentra: ' + item.path : item.path;
+    text.append(name, where);
+    const tools = document.createElement('span'); tools.className = 'dock-row-tools';
+    const button = (label, title, disabled, action) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title + ': ' + item.name); b.disabled = disabled; b.onclick = action; tools.append(b); };
+    button('↑', 'Subir', index === 0, () => dockDo(api.dockMove(item.id, index - 1)));
+    button('↓', 'Bajar', index === view.items.length - 1, () => dockDo(api.dockMove(item.id, index + 1)));
+    button('✕', 'Quitar', false, () => dockDo(api.dockRemove(item.id)));
+    row.append(icon, text, tools); list.append(row);
+  });
+}
+async function dockDo(promise, done = '') {
+  try { const result = await promise; if (result && Array.isArray(result.items)) dockView = result; else dockView = await api.dockState(); $('dock-message').textContent = done; renderDock(); return result; }
+  catch (error) { $('dock-message').textContent = cleanError(error); }
+}
+$('dock-enabled').onchange = () => dockDo(api.dockUpdate({ enabled: $('dock-enabled').checked }), $('dock-enabled').checked ? 'El dock quedó ' + DOCK_EDGES[dockView?.edge || 'bottom'] + ' en tu escritorio.' : 'El dock se ocultó.');
+for (const button of document.querySelectorAll('[data-edge]')) button.onclick = () => dockDo(api.dockUpdate({ edge: button.dataset.edge }), 'El dock ahora está ' + DOCK_EDGES[button.dataset.edge] + '.');
+$('dock-autohide').onchange = () => dockDo(api.dockUpdate({ autoHide: $('dock-autohide').checked }));
+$('dock-add-file').onclick = async () => { const result = await dockDo(api.dockPick('file')); if (result?.added) $('dock-message').textContent = result.added === 1 ? 'Se agregó 1 acceso.' : 'Se agregaron ' + result.added + ' accesos.'; };
+$('dock-add-folder').onclick = async () => { const result = await dockDo(api.dockPick('folder')); if (result?.added) $('dock-message').textContent = 'Carpeta agregada.'; };
+$('dock-add-app').onclick = () => { if ($('dock-apps').hidden) void showDockApps(); else $('dock-apps').hidden = true; };
+$('dock-dialog-close').onclick = () => $('dock-dialog').close();
+async function showDockApps() {
+  $('dock-apps').hidden = false; $('dock-app-search').value = ''; $('dock-app-search').focus();
+  if (!dockApps) { $('dock-app-list').replaceChildren(Object.assign(document.createElement('li'), { className: 'dock-empty', textContent: 'Buscando apps instaladas…' })); try { dockApps = await api.dockApps(); } catch { dockApps = []; } }
+  renderDockApps();
+}
+function renderDockApps() {
+  const query = $('dock-app-search').value.trim().toLowerCase(), list = $('dock-app-list'); list.replaceChildren();
+  const inDock = new Set((dockView?.items || []).map(item => (item.path || '').toLowerCase()));
+  const matches = (dockApps || []).filter(app => !query || app.name.toLowerCase().includes(query)).slice(0, 80);
+  if (!matches.length) list.append(Object.assign(document.createElement('li'), { className: 'dock-empty', textContent: query ? 'No encontré apps con ese nombre: usa «Programa o archivo…».' : 'No encontré apps en el menú Inicio.' }));
+  for (const app of matches) {
+    const added = inDock.has(app.path.toLowerCase());
+    const row = document.createElement('li'); const b = document.createElement('button'); b.type = 'button'; b.className = 'dock-app'; b.disabled = added;
+    b.textContent = app.name; const tag = document.createElement('small'); tag.textContent = added ? 'En el dock' : 'Agregar'; b.append(tag);
+    b.onclick = async () => { const result = await dockDo(api.dockAddApps([app.path])); if (result?.added) { $('dock-message').textContent = '«' + app.name + '» quedó en el dock.'; renderDockApps(); } };
+    row.append(b); list.append(row);
+  }
+}
+$('dock-app-search').oninput = renderDockApps;
 // Accesos directos del menú principal.
-// Conexión remota (tipo AnyDesk / RustDesk): por ahora solo el módulo, en desarrollo.
-$('home-remote').onclick = () => openLab('remote', true);
 settingsMenu.addEventListener('keydown', event => {
   const items = menuItems(); const index = items.indexOf(document.activeElement);
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
@@ -1294,7 +1406,7 @@ const navDrawer = $('nav-drawer');
 function openNav() {
   navDrawer.hidden = false; $('nav-backdrop').hidden = false;
   $('nav-toggle').setAttribute('aria-expanded', 'true');
-  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : (item.dataset.go === 'home-vpn' && currentPage === 'vpn') || (item.dataset.go === 'home-internet' && currentPage === 'internet') || (item.dataset.go === 'home-osupdates' && currentPage === 'osupdates') || (item.dataset.go === 'home-fixall' && currentPage === 'fixall') || (item.dataset.go === 'home-tpm' && currentPage === 'tpm') || (item.dataset.go === 'home-drivers' && currentPage === 'drivers') || (item.dataset.go === 'home-diag' && currentPage === 'diag'));
+  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : (item.dataset.go === 'home-vpn' && currentPage === 'vpn') || (item.dataset.go === 'home-internet' && currentPage === 'internet') || (item.dataset.go === 'home-osupdates' && currentPage === 'osupdates') || (item.dataset.go === 'home-fixall' && currentPage === 'fixall') || (item.dataset.go === 'home-tpm' && currentPage === 'tpm') || (item.dataset.go === 'home-sap' && currentPage === 'sap') || (item.dataset.go === 'home-voice' && currentPage === 'voice') || (item.dataset.go === 'home-remote' && currentPage === 'remote') || (item.dataset.go === 'home-drivers' && currentPage === 'drivers') || (item.dataset.go === 'home-diag' && currentPage === 'diag'));
   for (const item of navDrawer.querySelectorAll('[data-lab]')) item.classList.toggle('is-current', currentPage === 'lab' && labTool === item.dataset.lab);
   if (currentPage === 'lab') setNavLab(true);
   $('nav-lab-toggle').classList.toggle('is-current', currentPage === 'lab' && !labTool);
@@ -1356,6 +1468,8 @@ $('nav-lab-toggle').onclick = () => {
 };
 // Tuerca: configuración de la sección actual (VPN → conexión VPN; selector → conexión; resto → conexión).
 $('page-settings').onclick = event => {
+  // Equipo limitado por TI: la tuerca abre directo Funciones visibles.
+  if (LumaFeatures.locked) { closeMenu(); void LumaFeatures.open(); return; }
   if (gearOpensMenu()) { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); }
   else if (currentPage === 'vpn') $('vpn-settings').click();
   else if (currentPage === 'lab') labSettings();
@@ -1364,6 +1478,8 @@ $('page-settings').onclick = event => {
   else if (currentPage === 'osupdates') $('osu-search').focus();
   else if (currentPage === 'fixall') $('fix-all').focus();
   else if (currentPage === 'tpm') $('tpm-scan').focus();
+  else if (currentPage === 'sap') $('sap-scan').focus();
+  else if (currentPage === 'voice') $($('voice-options').hidden ? 'voice-title' : 'voice-lang').focus();
   else if (currentPage === 'drivers') $('drv-filter').focus();
   else if (currentPage === 'diag') $('diag-quick').focus();
   else if (!busy) openSettings();
@@ -1417,6 +1533,21 @@ $('page-help').onclick = () => {
     body.append(helpParagraph('El TPM es el chip de seguridad del equipo: lo usan Windows Hello (PIN y huella), BitLocker, Office, Teams y el inicio de sesión de la empresa.'),
       helpParagraph('LumaCast revisa su estado, el dispositivo, la tarea de mantenimiento de Windows y los errores recientes, y explica cada problema. Lo que se puede arreglar desde Windows se arregla con «Arreglar ahora»; lo que depende de la BIOS o del fabricante se explica paso a paso.'),
       helpParagraph('Para que no vuelva a pasar, LumaCast revisa el TPM todos los días y lo prepara de nuevo si Windows lo deja sin preparar. Nunca borra (limpia) el TPM, porque eso puede bloquear BitLocker y las cuentas.'));
+  } else if (currentPage === 'remote') {
+    $('page-help-eyebrow').textContent = 'AYUDA · CONEXIÓN REMOTA'; $('page-help-title').textContent = 'Conexión remota';
+    body.append(helpParagraph('Quien necesita ayuda entrega la ID de su equipo. Quien ayuda la pega en «Pega la ID que te dieron» y presiona Conectar. Nadie entra sin que la otra persona acepte.'),
+      helpParagraph('La imagen va directo entre los dos equipos y cifrada. Si una red lo bloquea, LumaCast usa sola un paso de respaldo por internet; si se corta, vuelve sola.'),
+      helpParagraph('Puedes ir a otras herramientas sin cortar la sesión. Al cerrar LumaCast con la X, la sesión termina.'));
+  } else if (currentPage === 'voice') {
+    $('page-help-eyebrow').textContent = 'AYUDA · TRANSCRIPCIÓN'; $('page-help-title').textContent = 'Transcripción de reuniones';
+    body.append(helpParagraph('«Mi voz y la sala» usa el micrófono; sirve para reuniones presenciales. «Audio del PC» escucha lo que suena en este equipo: úsalo con Teams, Meet o Zoom para tener también a los demás. Con los dos, el texto separa «Yo» de «Reunión».'),
+      helpParagraph('El reconocimiento de voz (TinyASR) corre en este equipo, sin internet. El audio no se guarda; el texto se guarda solo cada pocos segundos y queda en la lista «Guardadas en este equipo».'),
+      helpParagraph('«Resumir con IA» es opcional y es lo único que sale del equipo: envía el texto a la IA de LumaCast. No lo uses con reuniones confidenciales.'));
+  } else if (currentPage === 'sap') {
+    $('page-help-eyebrow').textContent = 'AYUDA · SAP'; $('page-help-title').textContent = 'SAP Business One';
+    body.append(helpParagraph('«Revisar» prueba la carpeta del servidor (b1_shr) y las que agregues, busca por qué falla y ofrece el arreglo. Libros Legales y los anexos dependen de ellas.'),
+      helpParagraph('Con «Vigilar», LumaCast usa la carpeta cada 4 minutos para que Windows no la suelte, la reconecta si se corta y anota la causa. Si la clave es rechazada, espera por ti y no insiste, para no bloquear la cuenta.'),
+      helpParagraph('La clave se escribe en el cuadro de Windows y la guarda Windows. LumaCast nunca la ve.'));
   } else if (currentPage === 'internet') {
     $('page-help-eyebrow').textContent = 'AYUDA · INTERNET Y CONEXIONES'; $('page-help-title').textContent = 'Internet y conexiones';
     body.append(helpParagraph('«Iniciar» mide el ping, la descarga y la subida, como Speedtest, con los servidores de Cloudflare más cercanos. Tarda unos 20 segundos y usa algo de datos.'),
@@ -2160,12 +2291,12 @@ const aiTaskResult = (ui, result) => '[Resultado de la tarea «' + ui.descriptio
 function aiTaskCard(ui) {
   const card = el('div', 'ai-action ai-task');
   card.append(el('span', '', (ui.admin ? 'Tarea como administrador: ' : 'Tarea: ') + ui.description), el('pre', 'ai-task-code', ui.command));
-  const row = el('div'), run = el('button', 'primary', 'Ejecutar'), cancel = el('button', 'secondary', 'Cancelar');
+  const row = el('div'), run = el('button', 'primary', ui.label || 'Ejecutar'), cancel = el('button', 'secondary', 'Cancelar');
   run.type = cancel.type = 'button';
   run.onclick = async () => {
     run.disabled = cancel.disabled = true; run.textContent = ui.admin ? 'Acepta el permiso de Windows…' : 'Ejecutando tareas…';
     try { const result = await api.aiTaskRun(ui.id); run.textContent = result.ok ? 'Listo' : 'Terminó con error'; void aiChatSend(aiTaskResult(ui, result)); }
-    catch (error) { run.textContent = 'Ejecutar'; run.disabled = cancel.disabled = false; aiAdd('error', cleanError(error)); }
+    catch (error) { run.textContent = ui.label || 'Ejecutar'; run.disabled = cancel.disabled = false; aiAdd('error', cleanError(error)); }
   };
   cancel.onclick = () => { run.disabled = cancel.disabled = true; cancel.textContent = 'Cancelada'; };
   row.append(run, cancel); card.append(row);
@@ -2184,20 +2315,22 @@ function aiServiceCard(ui) {
   row.append(run); card.append(row);
   $('ai-log').append(card); $('ai-log').scrollTop = $('ai-log').scrollHeight;
 }
-// Aro de uso: se llena según el tope diario o semanal (el que vaya más alto) del modelo elegido.
-const aiProviderNow = () => $('ai-model').value.split('|')[0] || aiView?.selected?.provider || 'lumacast';
+// Aro de uso: se llena según el tope diario o semanal (el que vaya más alto) de la cuota del modelo
+// elegido. Los modelos que comparten cuota muestran el mismo porcentaje.
+const aiBudget = (usage, key) => usage.budget?.[key] || usage.budget?.[''];
 const aiReset = (time, weekly) => { const date = new Date(time); return weekly ? 'Se restablece el ' + date.toLocaleDateString('es-CL', { weekday: 'long' }) + ' a las ' + date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) : 'Se restablece a las ' + date.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }); };
 function aiUsageChip(usage) {
   if (!usage) return;
   aiUsageNow = usage;
-  const id = aiProviderNow(), budget = usage.budget?.[id];
+  const option = $('ai-model').selectedOptions[0], budget = option?.dataset.quota && aiBudget(usage, option.dataset.quota);
   if (!budget) return;
   const ring = $('ai-usage-open');
   $('ai-ring-fill').style.setProperty('stroke-dasharray', budget.percent + ' 100');
   $('ai-ring-text').textContent = budget.percent + '%';
   ring.dataset.level = budget.percent >= 100 ? 'full' : budget.percent >= 80 ? 'high' : 'ok';
-  ring.setAttribute('aria-label', 'Consumo IA: ' + budget.percent + ' % del tope (' + budget.day.used + ' de ' + budget.day.limit + ' hoy, ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana)');
-  $('ai-pop-provider').textContent = aiView?.providers?.find(provider => provider.id === id)?.name || 'IA';
+  ring.setAttribute('aria-label', 'Consumo IA de ' + option.textContent + ': ' + budget.percent + ' % del tope (' + budget.day.used + ' de ' + budget.day.limit + ' hoy, ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana)');
+  $('ai-pop-provider').textContent = option.textContent;
+  $('ai-pop-note').textContent = (budget.spent ? 'Se acabó el cupo gratis de hoy. ' : budget.day.used + ' de ' + budget.day.limit + ' solicitudes hoy. ') + (option.dataset.shared ? 'Cuota compartida: ' + option.dataset.shared + '.' : 'Cuota propia de este modelo.');
   for (const [key, part, weekly] of [['day', budget.day, false], ['week', budget.week, true]]) {
     $('ai-pop-' + key + '-text').textContent = aiReset(part.resetsAt, weekly) + ' · ' + part.percent + ' %';
     $('ai-pop-' + key + '-bar').style.setProperty('width', part.percent + '%');
@@ -2209,11 +2342,10 @@ document.addEventListener('pointerdown', event => { if (!$('ai-usage-pop').hidde
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('ai-usage-pop').hidden) aiPopClose(); });
 async function aiInit(refresh = false) {
   try {
-    aiView = await api.aiState();
+    aiView = await api.aiState(); renderProfileChip();
     const connected = aiView.providers.filter(provider => provider.connected);
-    aiUsageChip(aiView.usage);
     const select = $('ai-model'); select.replaceChildren();
-    if (!connected.length) { select.append(new Option('Sin modelo disponible', '')); select.disabled = true; $('ai-input').placeholder = 'Los modelos gratis de LumaCast no están disponibles: revisa la conexión a internet'; aiReady = true; return; }
+    if (!connected.length) { select.append(new Option('Sin modelo disponible', '')); select.disabled = true; $('ai-input').placeholder = aiView.profile === 'empresa' ? 'Conecta Claude en Configuraciones › Perfil para usar TI empresa' : 'Los modelos gratis de LumaCast no están disponibles: revisa la conexión a internet'; aiReady = true; return; }
     select.disabled = false; $('ai-input').placeholder = 'Pregúntale a la IA: «no tengo sonido», «el PC anda lento»…';
     let first = null;
     for (const provider of connected) {
@@ -2221,13 +2353,14 @@ async function aiInit(refresh = false) {
       const groupFor = () => select;
       try {
         const models = await api.aiModels(provider.id, refresh);
-        for (const model of models) { const option = new Option(model.name + (model.tools ? '' : ' (solo chat)'), provider.id + '|' + model.id); groupFor(model.family || provider.name).append(option); first = first || option.value; }
+        for (const model of models) { const option = new Option(model.name + (model.tools ? '' : ' (solo chat)'), provider.id + '|' + model.id); option.dataset.quota = model.quota; option.dataset.shared = model.shared || ''; groupFor(model.family || provider.name).append(option); first = first || option.value; }
         if (!models.length) groupFor(provider.name).append(Object.assign(new Option('Sin modelos gratis disponibles', ''), { disabled: true }));
       } catch (error) { groupFor(provider.name).append(Object.assign(new Option(cleanError(error), ''), { disabled: true })); }
     }
     const saved = aiView.selected ? aiView.selected.provider + '|' + aiView.selected.model : '';
     const value = [...select.options].some(option => option.value === saved && saved) ? saved : first;
     if (value) { select.value = value; if (value !== saved) { const [provider, ...rest] = value.split('|'); await api.aiSelect(provider, rest.join('|')); } }
+    aiUsageChip(aiView.usage);
     aiReady = true;
   } catch (error) { $('ai-input').placeholder = cleanError(error); }
 }
@@ -2245,13 +2378,18 @@ const WAIT_TASK = 'Ejecutando tareas…', WAIT_THINK = 'Pensando…';
 const waitText = text => !/^\[/.test(String(text || '')) && TASK_WORDS.test(String(text || '')) ? WAIT_TASK : WAIT_THINK;
 let aiWaiting = null;
 const AI_AGENT_NAMES = { red: 'Redes y VPN', impresoras: 'Impresoras', office: 'Office y OneDrive', equipo: 'Diagnóstico del PC', tareas: 'Tareas', general: 'Soporte general' };
+const aiMood = (mood, time) => { const orb = document.querySelector('#home .avatar-wrap'); if (mood) LumaMood.show(orb, mood, time); else LumaMood.clear(orb); };
 async function aiChatSend(text) {
   // Un resultado de tarea que llega mientras la IA responde espera su turno.
   while (aiBusy) await new Promise(resolve => setTimeout(resolve, 300));
   if (!aiView) { try { aiView = await api.aiState(); } catch {} }
-  if (!aiView?.providers?.some(provider => provider.connected)) { void openAiDialog('accounts'); return; }
+  if (!aiView?.providers?.some(provider => provider.connected)) { void openAiDialog(aiView?.profile === 'empresa' ? 'profile' : 'accounts'); return; }
   aiHistory.push({ role: 'user', content: text });
   aiAdd('user', text);
+  // El avatar reacciona a cómo le hablan; mientras espera, piensa o trabaja.
+  const feeling = LumaMood.feeling(text), waitMood = waitText(text) === WAIT_TASK ? 'trabajando' : 'pensando';
+  aiMood(feeling || waitMood);
+  const moodWait = feeling ? setTimeout(() => aiMood(waitMood, 0), 2600) : (aiMood(waitMood, 0), null);
   aiBusy = true; $('ai-send').disabled = true;
   const thinking = aiAdd('note', waitText(text)); aiWaiting = thinking; window.LumaMotion?.wake();
   const model = $('ai-model').selectedOptions[0]?.textContent || '';
@@ -2265,14 +2403,17 @@ async function aiChatSend(text) {
       else if (step.ui?.type === 'task') aiTaskCard(step.ui);
       else if (step.ui?.type === 'service') aiServiceCard(step.ui);
     }
+    clearTimeout(moodWait);
+    const pending = result.steps.some(step => ['task', 'repair', 'service'].includes(step.ui?.type));
+    aiMood(pending ? null : LumaMood.resultMood({ acted: result.steps.some(step => !/^(ver_|hacer_|medir_|insideops_)/.test(step.tool)) }) || feeling);
     if (result.notice) aiAdd('note', result.notice);
     // Quién respondió: el agente especialista (o la cadena si derivó) y el modelo realmente usado.
     const meta = (result.agents || []).map(id => AI_AGENT_NAMES[id] || id).join(' → ') + ' · ' + (result.switched?.length ? result.model : model) + ' · ' + ((performance.now() - started) / 1000).toFixed(1).replace('.', ',') + ' s' + (last ? ' · ' + aiNumber(last.input + last.output) + ' tokens' : '') + (result.steps.length ? ' · usó ' + result.steps.map(step => step.tool.replace(/_/g, ' ')).join(', ') : '');
     aiHistory.push({ role: 'assistant', content: result.text, meta });
     aiAdd('assistant', result.text, meta);
     aiUsageChip(result.usage);
-    void api.aiChatSave({ id: aiChatId, messages: aiHistory }).catch(() => {});
-  } catch (error) { thinking.remove(); aiHistory.pop(); aiAdd('error', cleanError(error)); }
+    void api.aiChatSave({ id: aiChatId, profile: aiView?.profile, messages: aiHistory }).catch(() => {});
+  } catch (error) { clearTimeout(moodWait); aiMood('error'); thinking.remove(); aiHistory.pop(); aiAdd('error', cleanError(error)); }
   finally { aiBusy = false; aiWaiting = null; $('ai-send').disabled = false; $('ai-input').focus(); }
 }
 function aiNewChat() { aiHistory = []; aiChatId = crypto.randomUUID(); $('ai-log').replaceChildren(); $('ai-log').hidden = true; $('home').classList.remove('ai-active'); }
@@ -2300,14 +2441,16 @@ async function renderAiChats() {
 }
 function aiTab(tab) {
   const chats = tab === 'chats';
-  for (const name of ['chats', 'accounts', 'log']) { $('ai-tab-' + name).setAttribute('aria-selected', String(tab === name)); $('ai-' + name + '-panel').hidden = tab !== name; }
+  for (const name of ['chats', 'accounts', 'profile', 'log']) { $('ai-tab-' + name).setAttribute('aria-selected', String(tab === name)); $('ai-' + name + '-panel').hidden = tab !== name; }
   if (chats) void renderAiChats();
   if (tab === 'log') void renderAiLog();
+  if (tab === 'profile') void renderProfile();
 }
 $('ai-tab-chats').onclick = () => aiTab('chats');
 $('ai-tab-accounts').onclick = () => aiTab('accounts');
+$('ai-tab-profile').onclick = () => aiTab('profile');
 $('ai-tab-log').onclick = () => aiTab('log');
-const AI_TOOL_NAMES = { ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida', imprimir_pagina_prueba: 'Imprimió una página de prueba', imprimir_documento: 'Imprimió', predeterminar_impresora: 'Cambió la impresora predeterminada', abrir_programa: 'Abrió un programa', ejecutar_tarea: 'Ejecutó una tarea', actualizar_servicio: 'Actualizó el servicio de LumaCast', reiniciar_onedrive: 'Reinició OneDrive', conectar_vpn: 'Conectó la VPN', desconectar_vpn: 'Desconectó la VPN', medir_velocidad: 'Midió la velocidad', ver_onedrive: 'Revisó OneDrive' };
+const AI_TOOL_NAMES = { ver_bios: 'Revisó la BIOS', actualizar_windows: 'Actualizó Windows', ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida', imprimir_pagina_prueba: 'Imprimió una página de prueba', imprimir_documento: 'Imprimió', predeterminar_impresora: 'Cambió la impresora predeterminada', abrir_programa: 'Abrió un programa', ejecutar_tarea: 'Ejecutó una tarea', actualizar_servicio: 'Actualizó el servicio de LumaCast', reiniciar_onedrive: 'Reinició OneDrive', conectar_vpn: 'Conectó la VPN', desconectar_vpn: 'Desconectó la VPN', medir_velocidad: 'Midió la velocidad', ver_onedrive: 'Revisó OneDrive' };
 async function renderAiLog() {
   const list = await api.aiActionsLog().catch(() => []);
   const panel = $('ai-log-panel');
@@ -2318,6 +2461,37 @@ async function renderAiLog() {
     return row;
   }));
 }
+// ---- Perfiles «TI personal» y «TI empresa» ----
+function renderProfileChip() { const chip = $('ai-profile-chip'); chip.hidden = !aiView; chip.dataset.profile = aiView?.profile || 'personal'; chip.textContent = aiView?.profile === 'empresa' ? 'TI empresa' : 'TI personal'; }
+$('ai-profile-chip').onclick = () => void openAiDialog('profile');
+async function renderProfile(state) {
+  state = state || await api.profileState();
+  const company = state.profile === 'empresa';
+  $('profile-personal').setAttribute('aria-pressed', String(!company)); $('profile-empresa').setAttribute('aria-pressed', String(company));
+  $('profile-company').hidden = !company;
+  const chip = (id, on, text) => { $(id).textContent = on ? text : 'Sin conectar'; $(id).dataset.tone = on ? 'ok' : 'none'; };
+  chip('profile-claude-chip', state.claude, 'Conectado'); chip('profile-insideops-chip', state.insideops.connected, 'Conectado' + (state.insideops.tools ? ' · ' + state.insideops.tools + ' funciones' : ''));
+  $('profile-claude-remove').hidden = !state.claude; $('profile-insideops-remove').hidden = !state.insideops.connected;
+  if (document.activeElement !== $('profile-insideops-url')) $('profile-insideops-url').value = state.insideops.url || $('profile-insideops-url').value;
+}
+// Una acción de esta pestaña: bloquea los botones y muestra el resultado abajo.
+async function profileAction(working, action, message) {
+  const buttons = [...$('ai-profile-panel').querySelectorAll('button')]; for (const button of buttons) button.disabled = true;
+  $('ai-dialog-message').textContent = working;
+  try { await action(); await renderProfile(); await aiInit(); $('ai-dialog-message').textContent = message; }
+  catch (error) { $('ai-dialog-message').textContent = cleanError(error); }
+  finally { for (const button of buttons) button.disabled = false; }
+}
+for (const profile of ['personal', 'empresa']) $('profile-' + profile).onclick = () => {
+  if (aiBusy) { $('ai-dialog-message').textContent = 'Espera a que la IA termine de responder.'; return; }
+  if ($('profile-' + profile).getAttribute('aria-pressed') === 'true') return;
+  void profileAction('Cambiando de perfil…', async () => { await api.profileSet(profile); aiNewChat(); }, profile === 'empresa' ? 'Perfil TI empresa activo.' : 'Perfil TI personal activo.');
+};
+$('profile-claude').onsubmit = event => { event.preventDefault(); const key = $('profile-claude-key').value.trim(); $('profile-claude-key').value = ''; void profileAction('Comprobando la clave…', () => api.aiSetKey('claude', key), 'Claude quedó conectado.'); };
+$('profile-claude-get').onclick = () => void api.aiOpenKeyPage('claude');
+$('profile-claude-remove').onclick = () => void profileAction('Quitando…', () => api.aiRemove('claude'), 'Se quitó la clave de Claude.');
+$('profile-insideops').onsubmit = event => { event.preventDefault(); const token = $('profile-insideops-token').value; $('profile-insideops-token').value = ''; void profileAction('Conectando con InsideOps…', () => api.insideOpsConnect({ url: $('profile-insideops-url').value, token }), 'InsideOps quedó conectado.'); };
+$('profile-insideops-remove').onclick = () => void profileAction('Quitando…', async () => { await api.insideOpsRemove(); $('profile-insideops-url').value = ''; }, 'Se quitó la conexión con InsideOps.');
 // Conectar proveedores
 async function openAiDialog(tab = 'chats') { try { const pull = aiView?.local?.pull; aiView = await api.aiState(); if (pull && !aiView.local.pull) aiView.local.pull = pull; } catch {} renderAiProviders(); aiTab(tab); $('ai-dialog-message').textContent = ''; $('ai-dialog').showModal(); }
 // Sin claves para el usuario: solo los modelos gratis de LumaCast y la IA local. Una clave guardada
@@ -2370,8 +2544,13 @@ function renderAiUsage(usage) {
       card.append(el('span', '', 'Plan gratis: quedan ' + (limits.requestsRemaining ?? '?') + ' de ' + limits.requestsLimit + ' solicitudes' + (provider.id === 'groq' ? ' del día' : '')));
       const bar = el('div', 'osu-bar'), fill = el('span'); fill.style.setProperty('width', Math.min(100, Math.round(used / limits.requestsLimit * 100)) + '%'); bar.append(fill); card.append(bar);
     } else if (provider.connected) card.append(el('span', '', provider.id === 'gemini' ? 'Google no informa el límite en sus respuestas: revísalo en Google AI Studio.' : 'Límite: según el plan gratis del proveedor.'));
-    const budget = usage.budget?.[provider.id];
-    if (budget) card.append(el('span', '', 'Tope de LumaCast: ' + budget.day.used + ' de ' + budget.day.limit + ' hoy · ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana'));
+    // Una línea por cuota: cada modelo la suya, o una sola para los que la comparten.
+    const quotas = new Map([...$('ai-model').options].filter(option => option.dataset.quota && option.value.startsWith(provider.id + '|')).map(option => [option.dataset.quota, option.dataset.shared || option.textContent]));
+    for (const [key, name] of quotas) {
+      const budget = aiBudget(usage, key);
+      card.append(el('span', 'ai-quota', name + ': ' + (budget.spent ? 'cupo de hoy agotado' : budget.day.used + ' de ' + budget.day.limit + ' hoy') + ' · ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana'));
+      const bar = el('div', 'osu-bar'), fill = el('span'); fill.style.setProperty('width', budget.percent + '%'); bar.append(fill); card.append(bar);
+    }
     if (data.today.errors) card.append(el('span', '', data.today.errors + ' con error hoy'));
     return card;
   }));

@@ -159,12 +159,33 @@ test('El script de la opción 2 lee las credenciales de la entrada estándar', (
   assert.match(script, /forticlient-ui\.cs/);
   const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'native', 'forticlient-ui.cs'), 'utf8');
   assert.match(ui, /public static void Type\(/);
+  // La ventana se cubre antes de abrir FortiClient y siempre se devuelve a su estado normal al terminar.
+  assert.ok(script.indexOf('[FortiUi]::Veil()') > 0 && script.indexOf('[FortiUi]::Veil()') < script.indexOf('Start-Process -FilePath $Exe'));
+  assert.equal(script.split('[FortiUi]::Unveil()').length - 1, 3);
+  assert.doesNotMatch(ui, /\bShowWindow\(/, 'nada en el velo espera a FortiClient: ShowWindowAsync');
 });
 test('ServiceClient y el servicio LumaCast VPN comparten el nombre de la tubería', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'native', 'vpn-service', 'LumaCastVpnService.cs'), 'utf8');
   assert.equal(vpn.PIPE, '\\\\.\\pipe\\LumaCastVPN');
   assert.match(source, /"LumaCastVPN"/);
   assert.match(source, new RegExp('Version = "' + vpn.SERVICE_VERSION.replace(/\./g, '\\.') + '"'));
+});
+// Desconectar manda Ctrl+C a OpenConnect: antes, a veces cerraba también al servicio o tardaba 10 s.
+const SERVICE_EXE = path.join(__dirname, '..', 'vendor', 'vpn-service', 'LumaCastVpnService.exe');
+test('el servicio VPN sigue vivo y desconecta rápido, una y otra vez', { skip: !fs.existsSync(SERVICE_EXE) && 'servicio sin compilar', timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumacast-vpn-')), pipe = 'LumaCastVPNtest' + process.pid, wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  fs.writeFileSync(path.join(dir, 'oc.js'), "process.stdin.resume();process.stdin.on('end',()=>{console.log('Configured as 10.9.9.9');setInterval(()=>{},1000)});process.on('SIGINT',()=>process.exit(0));");
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ name: 'Empresa', server: 'vpn.prueba.test', port: 443, pin: PIN }));
+  const service = require('node:child_process').spawn(SERVICE_EXE, ['--console', '--pipe', pipe, '--config', path.join(dir, 'config.json'), '--openconnect', process.execPath, path.join(dir, 'oc.js')], { windowsHide: true });
+  service.stdin.on('error', () => {});
+  const client = new vpn.ServiceClient({ pipe: '\\\\.\\pipe\\' + pipe, retry: 100 }).start();
+  const until = async state => { const start = Date.now(); while (client.status?.state !== state) { if (Date.now() - start > 8000) throw new Error('no llegó a ' + state); await wait(20); } return Date.now() - start; };
+  try {
+    await until('idle');
+    for (let i = 0; i < 12; i++) { client.connect({ username: 'ana', password: 'x' }); await until('connected'); client.disconnect(); await until('idle'); if (i % 3 === 0) await wait(300); }
+    await wait(500);
+    assert.equal(service.exitCode, null, 'el servicio sigue vivo');
+  } finally { client.stop(); service.stdin.end('\n'); await wait(300); service.kill(); await wait(100); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 // En PowerShell $config y $Config son la misma variable: asignar una con otro uso borra el parámetro
 // (así se perdía la conexión al guardar en el servicio LumaCast VPN).
