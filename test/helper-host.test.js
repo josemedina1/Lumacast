@@ -43,3 +43,24 @@ test('destino de latencia validado y monitor de red sobre el ayudante', () => {
   assert.deepEqual(calls, [['start', 'pc-receptor'], ['stop']]);
   assert.equal(updates[1].down, 2);
 });
+
+test('juegos a pantalla completa: avisa a todos, se repite al nuevo y se cierra sin uso', { skip: process.platform !== 'win32' }, async () => {
+  const { coversDisplay } = require('../src/helper-host');
+  const log = [], host = new HelperHost({ spawnProcess: fakeSpawn(log), idleMs: 20 }), a = [], b = [];
+  const first = change => a.push(change), second = change => b.push(change);
+  host.watchFullscreen(first);
+  log.child.stdout.emit('data', 'R\n');
+  assert.deepEqual([...log], ['fs on ' + process.pid]);
+  log.child.stdout.emit('data', 'F 0\nF 1 0 0 1920 1080\n');
+  assert.deepEqual(a, [{ mode: 0, rect: null }, { mode: 1, rect: { x: 0, y: 0, width: 1920, height: 1080 } }]);
+  host.watchFullscreen(second);
+  assert.equal(b[0].mode, 1, 'el segundo recibe el estado actual');
+  host.unwatchFullscreen(first); assert.ok(!log.includes('fs off'));
+  host.unwatchFullscreen(second); assert.ok(log.includes('fs off'));
+  await new Promise(resolve => setTimeout(resolve, 60)); assert.ok(log.includes('kill'));
+  const screen = { getDisplayMatching: rect => ({ id: rect.x < 1920 ? 1 : 2 }) };
+  assert.equal(coversDisplay(a[1], { x: 10 }, screen), true);
+  assert.equal(coversDisplay(a[1], { x: 2000 }, screen), false, 'juego en otra pantalla: la barra sigue');
+  assert.equal(coversDisplay({ mode: 2, rect: null }, { x: 2000 }, screen), true, 'exclusivo: siempre se aparta');
+  assert.equal(coversDisplay({ mode: 0, rect: null }, { x: 10 }, screen), false);
+});

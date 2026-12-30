@@ -1,14 +1,18 @@
-// Conexión remota de LumaCast (soporte de TI, estilo AnyDesk).
-//   Técnico: ventana remote-view.html (ID, pantalla del otro equipo y panel de información).
+// Conexión remota de LumaCast (estilo AnyDesk): cualquier equipo puede conectarse a otro si allá aceptan.
+// Los equipos activados como TI, además, ven el estado del equipo y pueden aplicar arreglos.
+//   Quien se conecta: ventana remote-view.html (ID, pantalla del otro equipo y panel de información).
 //   Usuario: ventana remote-host.html (aceptar o rechazar y, durante la sesión, la barra visible con
 //   quién está conectado, «Pausar control» y «Terminar»). Nada se comparte antes de aceptar.
 // Pantalla, control y datos viajan directo entre los dos equipos con WebRTC; ver server/remoto.
-const { BrowserWindow, ipcMain, screen, session: sessions, desktopCapturer } = require('electron');
+const { BrowserWindow, ipcMain, screen, session: sessions, desktopCapturer, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { pairCode, parseId } = require('./remote-link');
+const { pairCode, parseId, formatId } = require('./remote-link');
 const { powershell, nativeScript, scriptArgs } = require('./helper-host');
+const { screenSource } = require('./screen-source');
+const { Tunnel } = require('./remote-tunnel');
 const analysis = require('./remote-analysis');
 const facts = require('./remote-facts');
 
@@ -50,9 +54,9 @@ class RemoteDesktop {
     this.host = null; this.view = null; this.call = null; this.cache = new Map(); this.dryLines = [];
     link.on('state', () => this.toView({ t: 'state', state: this.state() }));
     link.on('message', message => this.fromLink(message));
-    ipcMain.handle('remote-view', (event, command, value) => { this.trust(event, this.view, 'remote-view.html'); return this.viewAsk(command, value); });
+    ipcMain.handle('remote-view', (event, command, value) => { this.trust(event, this.view, 'index.html'); return this.viewAsk(command, value); });
     ipcMain.handle('remote-host', (event, command, value) => { this.trust(event, this.host?.window, 'remote-host.html'); return this.hostAsk(command, value); });
-    ipcMain.on('remote-view-tell', (event, command, value) => { if (!this.trusted(event, this.view, 'remote-view.html')) return; if (command === 'signal' && this.call?.sid) this.link.send({ t: 'signal', sid: this.call.sid, data: value }); });
+    ipcMain.on('remote-view-tell', (event, command, value) => { if (!this.trusted(event, this.view, 'index.html')) return; if (this.call?.sid) { if (command === 'signal') this.signalOut(this.call, value); else if (command === 'link') this.linkState(this.call, value); } });
     ipcMain.on('remote-host-tell', (event, command, value) => { if (this.trusted(event, this.host?.window, 'remote-host.html')) this.hostTell(command, value); });
     this.hostSession = sessions.fromPartition('lumacast-remoto');
     this.hostSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(contents === this.host?.window?.webContents && !!this.host.mode && (permission === 'display-capture' || (permission === 'media' && Array.isArray(details.mediaTypes) && !details.mediaTypes.length))));
@@ -61,7 +65,7 @@ class RemoteDesktop {
       try {
         const current = this.host; if (!current?.mode) return callback({});
         const sources = await current.sources;
-        const source = sources.find(item => item.display_id === String(current.display.id)) || (sources.length === 1 ? sources[0] : null);
+        const source = await screenSource(sources, current.display, screen);
         callback(source ? { video: source } : {});
       } catch { callback({}); }
     });
@@ -76,7 +80,7 @@ class RemoteDesktop {
     if (message.t === 'ring') return this.ring(message);
     if (message.t === 'go' || message.t === 'signal' || message.t === 'ended') {
       if (this.host?.sid === message.sid) return this.hostLink(message);
-      if (this.call?.sid === message.sid) { if (message.t === 'ended') this.call = null; return this.toView(message); }
+      if (this.call?.sid === message.sid) { if (message.t === 'ended') { this.closeTunnel(this.call); this.call = null; } else if (this.tunnelSignal(this.call, message)) return; return this.toView(message); }
       return;
     }
     if (message.t === 'calling') { if (this.call && this.call.ref === message.ref) { this.call.sid = message.sid; this.toView({ t: 'calling', code: pairCode(message.sid) }); } else this.link.send({ t: 'end', sid: message.sid }); return; }
@@ -84,28 +88,55 @@ class RemoteDesktop {
     if (message.t === 'tech' || message.t === 'status') this.toView(message);
   }
 
+  // ---- Camino de respaldo ----
+  // Primero se busca el camino directo. Si en un momento no aparece, o se corta, los dos lados abren también
+  // el paso por la central; WebRTC usa el directo si llega a funcionar.
+  toSide(side, message) { if (side === this.host) this.toHost(message); else if (side === this.call) this.toView(message); }
+  signalOut(side, data) {
+    const ip = /^candidate:\S+ 1 udp \d+ (\d+\.\d+\.\d+\.\d+) \d+ typ host/i.exec(data?.candidate?.candidate || ''); if (ip) side.address ||= ip[1];
+    // Prueba de una red que bloquea todo lo directo.
+    if (this.testMode && process.env.LUMACAST_REMOTE_BLOCK) { if (data?.candidate) return; if (data?.sdp) data = { sdp: { ...data.sdp, sdp: data.sdp.sdp.replace(/a=candidate:.*\r\n/g, '') } }; }
+    this.link.send({ t: 'signal', sid: side.sid, data });
+  }
+  tunnelSignal(side, message) {
+    if (message.t === 'go') { side.paso = message.paso; clearTimeout(side.tunnelTimer); side.tunnelTimer = setTimeout(() => this.openTunnel(side), 2500); }
+    if (message.t !== 'signal' || typeof message.data?.paso !== 'boolean') return false;
+    if (message.data.paso) this.openTunnel(side, false); else this.closeTunnel(side); return true;
+  }
+  openTunnel(side, tell = true) {
+    clearTimeout(side.tunnelTimer); if (side.tunnel || !side.paso || (side !== this.host && side !== this.call)) return;
+    const url = new URL(this.link.server); url.pathname = '/paso';
+    side.tunnel = new Tunnel({ url: url.href, sid: side.sid, key: side.paso, address: side.address, onReady: (candidate, port) => this.toSide(side, { t: 'relay', candidate, port }), onDenied: () => { this.closeTunnel(side); this.toSide(side, { t: 'relay-denied' }); } }).start();
+    if (tell) this.link.send({ t: 'signal', sid: side.sid, data: { paso: true } });
+  }
+  closeTunnel(side) { if (!side) return; clearTimeout(side.tunnelTimer); side.tunnel?.stop(); side.tunnel = null; }
+  linkState(side, value) {
+    if (value === 'connected') clearTimeout(side.tunnelTimer);
+    else if (value === 'lost') { if (side === this.host) side.helper?.write('r'); this.openTunnel(side); }
+    else if (value === 'direct' && side.tunnel) { this.link.send({ t: 'signal', sid: side.sid, data: { paso: false } }); this.closeTunnel(side); }
+  }
+
   // ---- Técnico ----
-  open() {
-    if (this.view && !this.view.isDestroyed()) { if (this.view.isMinimized()) this.view.restore(); this.view.show(); this.view.focus(); return; }
-    const area = screen.getPrimaryDisplay().workArea;
-    this.view = new BrowserWindow({ show: false, title: 'LumaCast · Conexión remota', icon: this.icon, width: Math.min(1360, area.width - 40), height: Math.min(840, area.height - 40), minWidth: 760, minHeight: 480, backgroundColor: '#101722', webPreferences: { preload: path.join(__dirname, 'remote-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
-    this.lock(this.view);
-    this.view.once('ready-to-show', () => this.view?.show());
-    this.view.on('closed', () => { this.endCall(); this.view = null; });
-    this.view.on('leave-full-screen', () => this.toView({ t: 'fullscreen', on: false }));
-    this.view.loadFile(path.join(__dirname, 'remote-view.html'));
+  // Se muestra dentro de la ventana principal (remote-page.js), sin abrir otra.
+  open(window) {
+    if (this.view !== window) { this.view = window; window.on('leave-full-screen', () => { this.isFull = false; this.toView({ t: 'fullscreen', on: false }); }); }
     this.link.reconnectNow();
   }
+  // Al cerrar LumaCast con la X no queda una sesión abierta sin que nadie la vea.
+  closeView() { if (!this.call) return; this.endCall(); this.toView({ t: 'ended', reason: 'closed' }); }
   lock(window) { window.setMenu(null); window.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); window.webContents.on('will-navigate', event => event.preventDefault()); }
   toView(message) { if (this.view && !this.view.isDestroyed()) this.view.webContents.send('remote-view-event', message); }
   state() { return { id: this.link.id, online: this.link.online, tech: this.link.tech, recents: this.recents() }; }
   get recentsFile() { return path.join(this.folder, 'remoto-equipos.json'); }
   recents() { try { const list = JSON.parse(fs.readFileSync(this.recentsFile, 'utf8')); return Array.isArray(list) ? list : []; } catch { return []; } }
   saveRecents(list) { try { fs.writeFileSync(this.recentsFile, JSON.stringify(list.slice(0, 100))); } catch { /* sin lista */ } this.toView({ t: 'state', state: this.state() }); }
-  endCall() { if (this.call?.sid) this.link.send({ t: 'end', sid: this.call.sid }); this.call = null; }
+  endCall() { this.closeTunnel(this.call); if (this.call?.sid) this.link.send({ t: 'end', sid: this.call.sid }); this.call = null; }
   async me() { return (this.identity ||= this.ps(facts.identityScript).then(facts.identity)); }
   async viewAsk(command, value) {
     if (command === 'state') return this.state();
+    if (command === 'copy') { if (!this.link.id) throw new Error('Aún no hay ID.'); await clipboard.writeText(formatId(this.link.id)); return; }
+    // Solo se entrega la ID encontrada, no el resto de lo copiado.
+    if (command === 'paste') { const found = /(?<!\d)\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?!\d)/.exec(String(await clipboard.readText()).slice(0, 2000)); return found ? parseId(found[0]) : ''; }
     if (command === 'activate') { this.link.send({ t: 'tech', code: String(value || '').slice(0, 200) }); return; }
     if (command === 'status') { this.link.send({ t: 'status', ids: this.recents().map(item => item.id) }); return; }
     if (command === 'connect') {
@@ -123,7 +154,8 @@ class RemoteDesktop {
       return this.saveRecents([entry, ...this.recents().filter(item => item.id !== entry.id)]);
     }
     if (command === 'forget') return this.saveRecents(this.recents().filter(item => item.id !== String(value)));
-    if (command === 'fullscreen') { this.view.setFullScreen(!this.view.isFullScreen()); return this.view.isFullScreen(); }
+    if (command === 'windowed') { if (this.isFull) { this.isFull = false; this.view.setFullScreen(false); } return; }
+    if (command === 'fullscreen') { this.isFull = !this.view.isFullScreen(); this.view.setFullScreen(this.isFull); return this.isFull; }
     if (command === 'analyze') {
       const id = this.call?.id, saved = this.cache.get(id);
       if (saved && !value?.force && Date.now() - saved.time < 600000) return { ...saved.result, cached: true };
@@ -140,10 +172,10 @@ class RemoteDesktop {
   }
 
   // ---- Usuario: aceptar o rechazar ----
-  ring({ sid, name, from }) {
+  ring({ sid, name, from, tech }) {
     if (this.host || this.call) { this.link.send({ t: 'answer', sid, ok: false, reason: 'busy' }); return; }
     const area = screen.getPrimaryDisplay().workArea, width = 460, height = 372;
-    const current = this.host = { sid, name: String(name || 'TI').slice(0, 60), from: String(from), mode: null, display: screen.getPrimaryDisplay(), samples: [], facts: null };
+    const current = this.host = { sid, name: String(name || 'Otro equipo').slice(0, 60), from: String(from), tech: tech === true, mode: null, display: screen.getPrimaryDisplay(), samples: [], facts: null };
     const window = current.window = new BrowserWindow({ show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: false, alwaysOnTop: true, title: 'LumaCast · Solicitud de conexión remota', icon: this.icon, width, height, x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 3), webPreferences: { preload: path.join(__dirname, 'remote-preload.js'), partition: 'lumacast-remoto', nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     this.lock(window); window.setAlwaysOnTop(true, 'screen-saver');
     window.once('ready-to-show', () => { if (!window.isDestroyed()) { window.showInactive(); window.flashFrame(true); } });
@@ -159,19 +191,20 @@ class RemoteDesktop {
     const current = this.host; if (!current) return;
     this.host = null; clearTimeout(current.timer);
     if (notify) this.link.send(current.mode ? { t: 'end', sid: current.sid } : { t: 'answer', sid: current.sid, ok: false, reason: 'rejected' });
-    current.helper?.stop();
+    current.helper?.stop(); this.closeTunnel(current);
     screen.off('display-removed', current.onDisplays || (() => {})); screen.off('display-metrics-changed', current.onDisplays || (() => {}));
     if (current.mode) this.log({ tool: 'conexion_remota', args: { tecnico: current.name, id: current.from }, ok: true, message: `Terminó la conexión remota de ${current.name}.` });
     if (!current.window.isDestroyed()) current.window.destroy();
   }
   hostLink(message) {
+    if (this.tunnelSignal(this.host, message)) return;
     if (message.t === 'ended') return this.endHost(false);
     if (message.t === 'go' && this.host.mode) return this.toHost({ t: 'go', ice: message.ice });
     if (message.t === 'signal') this.toHost(message);
   }
   async hostAsk(command, value) {
     const current = this.host;
-    if (command === 'state') return { name: current.name, from: current.from, code: pairCode(current.sid) };
+    if (command === 'state') return { name: current.name, from: current.from, tech: current.tech, code: pairCode(current.sid) };
     if (command === 'accept') {
       if (current.mode) return;
       clearTimeout(current.timer); current.mode = value === 'control' ? 'control' : 'view'; current.control = current.mode === 'control'; current.started = Date.now();
@@ -194,7 +227,8 @@ class RemoteDesktop {
   }
   hostTell(command, value) {
     if (!this.host?.mode) return;
-    if (command === 'signal') this.link.send({ t: 'signal', sid: this.host.sid, data: value });
+    if (command === 'signal') this.signalOut(this.host, value);
+    else if (command === 'link') this.linkState(this.host, value);
     else if (command === 'ready') void this.greet();
     else if (command === 'data') { let message; try { message = JSON.parse(value); } catch { return; } this.fromTech(message); }
   }
@@ -210,6 +244,8 @@ class RemoteDesktop {
   async greet() {
     const current = this.host; if (current.greeted) return; current.greeted = true;
     this.sendMode(); this.displays();
+    // Entre equipos normales: pantalla, mouse y teclado. El estado del equipo y los arreglos son solo para TI.
+    if (!current.tech) { this.send({ t: 'who', who: { host: os.hostname() } }); return; }
     current.helper.write('mon ' + SAMPLE_MS);
     const [me, data] = await Promise.all([this.me().then(value => { if (this.host === current) this.send({ t: 'who', who: value }); return value; }), this.ps(facts.factsScript, 60000)]);
     if (this.host !== current || !me) return;
@@ -241,8 +277,9 @@ class RemoteDesktop {
       else if (kind === 'r') helper.write('r');
       return;
     }
-    if (message?.t === 'digest') return this.send({ t: 'digest', ref: message.ref, text: analysis.digest(current.facts, current.samples) });
     if (message?.t === 'display') { const display = screen.getAllDisplays().find(item => String(item.id) === String(message.id)); if (display) { helper.write('r'); current.display = display; this.displays(true); } return; }
+    if (!current.tech) return;
+    if (message?.t === 'digest') return this.send({ t: 'digest', ref: message.ref, text: analysis.digest(current.facts, current.samples) });
     if (message?.t === 'diag') return void this.runDiagnosis(current);
     if (message?.t === 'act') return void this.act(current, message);
   }
@@ -285,7 +322,7 @@ class RemoteDesktop {
     if (name === 'reiniciar_servicio') return this.fix('reiniciar_servicio', { servicio: args.servicio });
     return this.fix(name, {});
   }
-  dispose() { this.endCall(); this.endHost(); this.link.stop(); if (this.view && !this.view.isDestroyed()) this.view.destroy(); }
+  dispose() { this.endCall(); this.endHost(); this.link.stop(); }
 }
 
 module.exports = { RemoteDesktop };

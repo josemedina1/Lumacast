@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
+const { coversDisplay, shared: helper } = require('./helper-host');
 
 const EDGES = ['bottom', 'top', 'left', 'right'];
 const MAX_ITEMS = 40;
@@ -67,6 +68,12 @@ class DesktopDock {
     this.powershell = powershell; this.script = script; this.testMode = testMode;
     this.icons = new Map(); this.win = null; this.shown = false;
     try { this.data = normalize(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { this.data = normalize(null); }
+    // Con un juego o video a pantalla completa en su pantalla, el dock se aparta.
+    this.fullscreenChanged = change => {
+      const win = this.win; if (!win || win.isDestroyed()) return;
+      this.covered = coversDisplay(change, win.getBounds(), screen);
+      if (this.covered) win.hide(); else if (this.ready && !win.isVisible()) win.showInactive();
+    };
     this.reposition = () => this.place();
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, this.reposition);
     const own = event => this.win && !this.win.isDestroyed() && event.sender === this.win.webContents;
@@ -214,11 +221,12 @@ class DesktopDock {
     win.setIgnoreMouseEvents(true, { forward: true });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
-    win.once('ready-to-show', () => { if (!win.isDestroyed()) { this.place(); win.showInactive(); } });
+    win.once('ready-to-show', () => { if (!win.isDestroyed()) { this.ready = true; this.place(); if (!this.covered) win.showInactive(); } });
+    if (process.platform === 'win32') helper.watchFullscreen(this.fullscreenChanged);
     win.on('closed', () => { if (this.win === win) this.win = null; });
     void win.loadFile(path.join(__dirname, 'dock.html'));
   }
-  hide() { const win = this.win; this.win = null; if (win && !win.isDestroyed()) win.destroy(); }
+  hide() { helper.unwatchFullscreen(this.fullscreenChanged); this.covered = this.ready = false; const win = this.win; this.win = null; if (win && !win.isDestroyed()) win.destroy(); }
   dispose() { this.hide(); for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.removeListener(event, this.reposition); }
 }
 

@@ -19,7 +19,7 @@ async function sender() {
     await page.waitForSelector('#choose-send:enabled');
     const place = await gear(page); await page.click('#page-settings'); await page.click('#menu-features'); await page.waitForSelector('#features-body:visible'); await settle(page);
     assert.equal(await page.getAttribute('#features-all', 'aria-pressed'), 'true');
-    assert.equal(await page.locator('#features-list input:checked').count(), 19);
+    assert.equal(await page.locator('#features-list input:checked').count(), 20);
     await page.screenshot({ path: shot('funciones-panel') });
     await page.click('#features-cast'); assert.equal(await page.locator('#features-list input:checked').count(), 3, 'Transmitir, avatar y barra');
     await page.fill('#features-pin', '4821'); await page.click('#features-form [type=submit]');
@@ -66,7 +66,7 @@ async function receiver() {
     await page.waitForSelector('#receiver:visible'); await settle(page); await page.screenshot({ path: shot('solo-transmitir-receptor') });
     assert.deepEqual(await visible(page), ['page-settings'], 'Receptor sin herramientas');
     // En espera, aunque tenga el foco, la animación descansa; al mover el mouse vuelve.
-    const moving = () => page.evaluate(() => LumaMotion.running); await page.evaluate(() => { LumaMotion.setFocused(true); }); assert.equal(await moving(), true); await page.waitForTimeout(12600); assert.equal(await moving(), false, 'Receptor en espera quieto'); await page.screenshot({ path: shot('receptor-quieto') });
+    const moving = () => page.evaluate(() => LumaMotion.running); await page.evaluate(() => { LumaMotion.setFocused(true); }); assert.equal(await moving(), true); await page.waitForTimeout(12600); assert.equal(await moving(), false, 'Receptor en espera quieto'); await page.screenshot({ path: shot('receptor-quieto'), timeout: 3000 }).catch(() => {}); // quieta no dibuja cuadros: la captura es opcional
     await page.mouse.move(300, 300); await page.waitForTimeout(100); assert.equal(await moving(), true);
     await page.evaluate(() => { document.body.classList.remove('waiting'); LumaMotion.wake(); }); await page.waitForTimeout(12600); assert.equal(await moving(), true, 'Fuera de la espera sigue con el foco'); await page.evaluate(() => document.body.classList.add('waiting'));
     await page.click('#page-settings'); await page.waitForSelector('#features-body:visible'); assert.equal(await page.getAttribute('#features-cast', 'aria-pressed'), 'true');

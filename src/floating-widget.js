@@ -9,6 +9,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { coversDisplay } = require('./helper-host');
 
 // Barra compacta: avatar a la izquierda y, a su lado, el clima unos segundos y luego la conexión
 // (icono Wi-Fi o cable en verde, amarillo o rojo con los ms debajo).
@@ -415,6 +416,8 @@ class FloatingWidget {
     }, 16);
     return true;
   }
+  // Gesto del avatar según cómo le hablan en el mini chat o cómo resultó lo pedido.
+  setMood(mood) { if (mood) this.send('widget-data', { mood }); }
   // ---- Mini chat con la IA ----
   ensureChat() {
     if (this.chatWindow && !this.chatWindow.isDestroyed()) return this.chatWindow;
@@ -487,6 +490,22 @@ class FloatingWidget {
   // Avisos de la IA (lo que hizo en el equipo) también en el mini chat.
   chatPhase(phase) { if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.webContents.send('wchat-phase', phase); }
   chatNote(payload) { if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.webContents.send('wchat-note', payload); }
+  // ---- Juegos y programas a pantalla completa ----
+  // Mientras hay uno en la misma pantalla (o en modo exclusivo, en cualquiera), la barra se esconde y
+  // no se reafirma encima: eso sacaba a los juegos de la pantalla completa y los minimizaba.
+  onFullscreen({ mode, rect }) {
+    this.fullscreenKnown = true;
+    const covered = this.alive ? coversDisplay({ mode, rect }, this.window.getBounds(), screen) : mode > 0;
+    if (covered === this.covered) return;
+    this.covered = covered;
+    if (!this.alive || !this.shouldShow) return;
+    if (covered) {
+      this.setHint(false); this.hideNotice(); this.hideShout(); this.hideChat();
+      if (this.expanded) { this.expanded = false; this.send('widget-close'); }
+      if (this.dragging) { clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false; }
+      this.stopBackdrop(); this.stopLook(); this.window.hide(); this.place();
+    } else { this.window.showInactive(); this.forceNextBackdrop = true; this.startBackdrop(); this.startLook(); this.pushState(); }
+  }
   get visible() { return this.alive && this.window.isVisible(); }
   // ---- Posición ----
   loadPosition() {
@@ -638,7 +657,7 @@ class FloatingWidget {
   // Usa la ventana del globo; aquí sí recibe el clic (abre lo que anuncia). Devuelve false si la barra
   // está oculta u ocupada, para intentarlo más tarde.
   showNotice(text, onClick = () => {}) {
-    if (!this.visible || this.dragging || this.shouting || this.expanded || this.flying || this.homing || this.noticing) return false;
+    if (!this.visible || this.covered || this.dragging || this.shouting || this.expanded || this.flying || this.homing || this.noticing) return false;
     this.setHint(false); this.ensureShout();
     this.noticing = onClick;
     void this.shoutReady.then(() => {
@@ -903,6 +922,11 @@ class FloatingWidget {
     this.expanded = false; this.place();
     const reveal = () => {
       if (!this.alive || this.window !== window) return;
+      // La barra de tareas de Windows pasa al frente al pulsarla: se reafirma la barra flotante encima.
+      clearInterval(this.keepTop);
+      this.keepTop = setInterval(() => { if (this.visible && this.fullscreenKnown && !this.covered && !this.expanded && !this.dragTimer) { window.setAlwaysOnTop(true, 'screen-saver'); window.moveTop(); } }, 1500);
+      this.sampler.host.watchFullscreen(this.fullscreenChanged ||= change => this.onFullscreen(change));
+      if (this.covered) return;
       window.setAlwaysOnTop(true, 'screen-saver');
       window.showInactive(); window.moveTop(); this.pushState();
       this.forceNextBackdrop = true; this.startBackdrop(); this.startLook();
@@ -913,17 +937,15 @@ class FloatingWidget {
       // minimizar), se vuelve a mostrar.
       clearTimeout(this.revealCheck);
       this.revealCheck = setTimeout(() => {
-        if (this.alive && this.window === window && this.shouldShow && !window.isVisible()) { window.showInactive(); window.moveTop(); }
+        if (this.alive && this.window === window && this.shouldShow && !this.covered && !window.isVisible()) { window.showInactive(); window.moveTop(); }
       }, 700);
-      // La barra de tareas de Windows pasa al frente al pulsarla: se reafirma la barra flotante encima.
-      clearInterval(this.keepTop);
-      this.keepTop = setInterval(() => { if (this.visible && !this.expanded && !this.dragTimer) { window.setAlwaysOnTop(true, 'screen-saver'); window.moveTop(); } }, 1500);
     };
     this.shouldShow = true;
     if (window.webContents.isLoading()) window.webContents.once('did-finish-load', reveal); else reveal();
   }
   hide() {
     this.hideChat(); this.hideNotice();
+    this.sampler.host.unwatchFullscreen(this.fullscreenChanged); this.covered = false; this.fullscreenKnown = false;
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer); this.dragTimer = null; this.dragging = false;
     if (!this.alive) return;
@@ -968,6 +990,7 @@ class FloatingWidget {
     clearInterval(this.idleTimer); this.hideChat(); this.hideNotice(); ipcMain.removeHandler('shout-click');
     if (this.chatWindow && !this.chatWindow.isDestroyed()) this.chatWindow.destroy();
     for (const name of ['wchat-grow', 'wchat-close', 'wchat-send', 'wchat-list', 'wchat-get', 'wchat-repair', 'wchat-open', 'widget-activity', 'widget-hint']) ipcMain.removeHandler(name);
+    this.sampler.host.unwatchFullscreen(this.fullscreenChanged);
     this.shouldShow = false; clearTimeout(this.revealCheck); this.stopBackdrop(); this.stopLook();
     clearInterval(this.keepTop); clearInterval(this.dragTimer); clearInterval(this.flight); this.hideShout(); if (this.shoutWindow && !this.shoutWindow.isDestroyed()) this.shoutWindow.destroy();
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.removeListener(event, this.reposition);

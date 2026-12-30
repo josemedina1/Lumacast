@@ -13,6 +13,7 @@
     "verify:installer": "node scripts/verify-installer.cjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "ws": "8.22.0"
   },
   "devDependencies": {
@@ -62,6 +63,10 @@
       "src/native/sap-connect.ps1"
     ],
     "extraResources": [
+      {
+        "from": "vendor/tinyasr",
+        "to": "voz"
+      },
       {
         "from": "vendor/openconnect",
         "to": "vpn/openconnect"

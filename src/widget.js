@@ -194,6 +194,7 @@ let lastActivity = 0;
 function activity() { const now = Date.now(); if (now - lastActivity > 5000) { lastActivity = now; void api.activity().catch(() => {}); } }
 for (const name of ['pointerenter', 'pointerdown', 'wheel', 'keydown']) document.addEventListener(name, activity, { passive: true });
 function apply(data = {}) {
+  if (data.mood) window.LumaMood?.show(logo, data.mood);
   // Vuelve sola a la esquina: el menú se cierra al instante y el avatar vuela en su círculo.
   if (data.homing) {
     open = false; stage.classList.remove('open', 'bloom', 'flip', 'swapping', 'docked'); docked = false; dockEnd.hidden = true;

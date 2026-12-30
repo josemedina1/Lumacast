@@ -52,3 +52,8 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 :root[data-theme=light] .card .code{background:#eef3f8;color:#13304d}
 .card .row{display:flex;gap:6px}
 .card button.ghost{background:none;border:1px solid var(--edge);color:var(--text)}
+/* Emoción del avatar en el encabezado (mood.js) */
+.mood-slot{display:none;flex:none}.mood-slot[data-mood]{display:inline-block}
+.mood-emote{display:block;font:18px/1 "Segoe UI Emoji",sans-serif;animation:mood-in .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes mood-in{from{transform:scale(.3)}}
+@media(prefers-reduced-motion:reduce){.mood-emote{animation:none}}

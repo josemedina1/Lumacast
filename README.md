@@ -5,14 +5,35 @@
 </p>
 <p align="center"><sub>Descarga siempre la última versión. Ábrela y sigue los pasos; después LumaCast se actualiza solo. · <a href="https://github.com/josemedina1/Lumacast/releases">Todas las versiones</a></sub></p>
 
-Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; sin micrófono. Incluye conexión remota para TI y herramientas de reparación de Windows.
+Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana con otro PC en la misma red. Una transmisión a la vez, con imagen y audio del equipo opcional; la transmisión no usa el micrófono. Incluye conexión remota para TI y herramientas de reparación de Windows.
 
 ## Cambios de esta entrega
+
+### Transcripción de reuniones (nueva)
+- **Inicio → Transcripción** pasa la voz a texto en vivo: español, inglés, portugués e italiano, con puntuación y la hora de cada intervención.
+- Escucha el micrófono (reuniones presenciales), el audio del PC (Teams, Meet, Zoom) o los dos; con los dos separa «Yo» de «Reunión». También transcribe un archivo de audio o video.
+- **Sin internet:** usa [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0) dentro del equipo. El audio no se guarda; el texto se guarda solo y se puede copiar, exportar a .txt o borrar.
+- «Resumir con IA» es opcional y solo funciona al presionarlo: envía el texto a la IA de LumaCast.
+
+### Conexión remota entre cualquier par de equipos
+- Cualquier LumaCast puede conectarse a otro con su ID de 9 números; la otra persona siempre acepta y elige «Solo ver» o «Ver y controlar».
+- Se usa dentro de la ventana principal, sin abrir otra, y separa los dos casos: «Entrega esta ID» (quien necesita ayuda) y «Pega la ID que te dieron» (quien se conecta), con los pasos de cada uno. «Pegar» encuentra la ID aunque venga dentro de un mensaje.
+- Si una red bloquea la conexión directa, LumaCast cambia sola a un paso de respaldo por internet (puerto 443), con la imagen cifrada de extremo a extremo. Si la conexión se corta, vuelve sola en vez de cerrarse.
+- El código de TI ya no es obligatorio: solo agrega el panel con el estado del equipo y los arreglos.
+- Necesita la central de `server/remoto` publicada.
+
+### Juegos, VPN a elección, perfiles de TI y avatar con emociones (nuevo)
+- **La barra flotante no interrumpe juegos:** con un juego, video o presentación a pantalla completa, la barra y el dock se esconden sin quitarle el foco, y vuelven solos al terminar.
+- **Al iniciar Windows** solo aparece la barra flotante, en la esquina inferior izquierda; la ventana de LumaCast no se abre sola, ni siquiera en equipos sin configurar.
+- **VPN a elección:** el instalador pregunta si instalar FortiClient y el servicio LumaCast VPN. Después se instalan o quitan en la tuerca → **Instalación de la VPN**.
+- **Perfiles de TI** (tuerca → **Perfil de TI**): **TI personal** usa los modelos gratis; **TI empresa** usa Claude con la clave de API de la empresa e InsideOps con el token de cada persona. Cada perfil tiene sus chats, y lo de la empresa nunca pasa a los modelos gratis. La clave y el token quedan cifrados en el equipo.
+- **La IA hace lo que se le pide:** si un modelo se niega o solo da instrucciones, LumaCast le pide que use sus herramientas. Se agregan la BIOS y las actualizaciones de Windows. Lo que necesita administrador sigue pidiendo un clic del usuario y el permiso de Windows.
+- **BIOS:** LumaCast revisa el modelo, el cargador, la batería y BitLocker. Si Windows Update ofrece la BIOS, la instala; si no, abre el programa oficial de la marca (Dell, Lenovo o HP) o su página de soporte.
+- **El avatar reacciona** a cómo le hablan (saludo, cariño, risa, enojo, pena…) y a cómo resultó la tarea. Se detecta en el equipo, sin gastar consultas.
 
 ### Conexión remota para TI (nueva)
 - **Cada equipo tiene su ID** de 9 números, asignada sola. Está en Inicio → **Conexión remota**.
 - **El usuario siempre decide:** ve quién se quiere conectar y un código de 4 números para confirmarlo, y elige **Ver y controlar**, **Solo ver** o **Rechazar**. Durante la conexión tiene una barra visible con **Pausar control** y **Terminar**.
-- **Solo TI puede conectarse a otros:** cada técnico activa su LumaCast una vez con el código de TI.
 - **Imagen directa entre los dos equipos**, cifrada, con mouse y teclado. Se puede cambiar de pantalla y de calidad (automática, más fluido o más nítido).
 - **Panel de TI:** nombre del equipo, nombre y correo de la cuenta Microsoft, procesador, RAM, gráficos y disco en vivo, qué programa usa cada cosa, datos del equipo, programas de inicio y diagnóstico completo.
 - **Análisis al conectarse:** LumaCast detecta los problemas comunes sin usar IA; un modelo liviano explica la causa y otro propone la solución. Cada uno recibe un resumen corto, sin nombres ni correos.

@@ -1,10 +1,14 @@
 // Central de conexión remota de LumaCast. Solo presenta a los dos equipos: el video, el teclado, el
 // mouse y los datos del equipo viajan directo entre ellos, cifrados (WebRTC), y nunca pasan por aquí.
 //   - ID de 9 dígitos por equipo, asignada sola y ligada a su clave Ed25519 (se prueba con una firma).
-//   - Solo los equipos de TI (activados con el código secreto CODIGO_TI) pueden llamar a otros.
+//   - Cualquier equipo puede llamar a otro si conoce su ID. Los de TI (activados con el código secreto
+//     CODIGO_TI) se identifican como tales y además ven el estado del equipo y aplican arreglos.
 //   - El otro equipo siempre debe aceptar; hasta entonces no se pasa ningún dato de la conexión.
 // Sin estado en memoria: todo está en el almacén o adjunto a cada conexión, porque Cloudflare puede
 // dormir el proceso entre mensajes.
+// Mensajes del paso de respaldo por día (Cloudflare gratis incluye cerca de 2 millones): al llegar aquí se
+// corta solo el respaldo, y siguen funcionando las ID, las llamadas y la conexión directa.
+const RELAY_DAY = 1500000;
 const RING_MS = 60000, SESSION_MS = 4 * 3600000;
 const MAX_MESSAGE = 64 * 1024;
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
@@ -84,20 +88,21 @@ export class Hub {
     this.send(ws, { t: 'tech', ok: true });
   }
   status(ws, me, { ids }) {
-    if (!me.tech || !Array.isArray(ids)) return;
+    if (!Array.isArray(ids)) return;
     const online = new Set(this.sockets().map(item => this.info(item).id));
     this.send(ws, { t: 'status', online: ids.slice(0, 100).map(String).filter(id => online.has(id)) });
   }
   async call(ws, me, { to, name, ref }) {
     const fail = error => this.send(ws, { t: 'call-failed', ref, error });
-    if (!me.tech) return fail('Este equipo no está activado como TI.');
     if (to === me.id) return fail('Esa es la ID de este mismo equipo.');
     if (await this.limited('call:' + me.id, 20, 60000)) return fail('Demasiados intentos seguidos: espera un minuto.');
     const target = /^\d{9}$/.test(String(to)) && this.find(String(to));
     if (!target) return fail('Ese equipo no está en línea. Revisa la ID y que LumaCast esté abierto allá.');
+    // Nadie puede llenar de solicitudes a un equipo.
+    if (await this.limited('ring:' + to, 10, 60000)) return fail('Ese equipo recibió muchas solicitudes: espera un minuto.');
     const sid = crypto.randomUUID();
     await this.store.put('s:' + sid, { tech: me.id, host: String(to), ok: false, until: this.now() + RING_MS });
-    this.send(target, { t: 'ring', sid, from: me.id, name: clean(name, 60) || 'TI' });
+    this.send(target, { t: 'ring', sid, from: me.id, name: clean(name, 60) || 'Otro equipo', tech: !!me.tech });
     this.send(ws, { t: 'calling', ref, sid });
   }
   // Sesión vigente en la que participa quien pregunta; devuelve también a la otra parte.
@@ -117,9 +122,20 @@ export class Hub {
       else this.send(this.find(me.id), { t: 'ended', sid, reason: 'gone' });
       return;
     }
-    await this.store.put('s:' + sid, { tech: session.tech, host: session.host, ok: true, until: this.now() + SESSION_MS });
+    const keys = { tech: crypto.randomUUID(), host: crypto.randomUUID() };
+    await this.store.put('s:' + sid, { tech: session.tech, host: session.host, ok: true, until: this.now() + SESSION_MS, keys });
     const ice = await this.ice(), go = { t: 'go', sid, mode: mode === 'control' ? 'control' : 'view', ice };
-    this.send(tech, go); const host = this.find(me.id); if (host) this.send(host, go);
+    this.send(tech, { ...go, paso: keys.tech }); const host = this.find(me.id); if (host) this.send(host, { ...go, paso: keys.host });
+  }
+  // Paso de respaldo (relay.js): quién es, y cuánto se ha usado hoy.
+  async relaySide(sid, key) {
+    const session = /^[0-9a-f-]{36}$/.test(String(sid)) && await this.store.get('s:' + sid);
+    if (!session?.ok || !session.keys || session.until < this.now()) return null;
+    return ['tech', 'host'].find(side => session.keys[side] === key) || null;
+  }
+  async relaySpend(count) {
+    const day = Math.floor(this.now() / 86400000), used = await this.store.get('paso'), total = (used?.day === day ? used.total : 0) + count;
+    if (count) await this.store.put('paso', { day, total }); return total < RELAY_DAY;
   }
   async signal(me, { sid, data }) {
     const session = await this.session(me, sid);

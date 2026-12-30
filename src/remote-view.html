@@ -5,24 +5,34 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob: mediastream:">
 <title>LumaCast · Conexión remota</title>
 <script src="theme.js"></script>
+<script src="remote-bridge.js"></script>
 <link rel="stylesheet" href="remote-view.css">
 </head>
 <body>
 <main id="start">
-  <section class="card">
-    <h1>Este equipo</h1>
-    <p class="muted">Da esta ID a TI para que se conecte. Siempre te pedirá permiso antes.</p>
-    <div class="my-id"><b id="my-id">— — —</b><button id="copy" type="button">Copiar</button></div>
+  <section class="card role give" aria-labelledby="give-title">
+    <header><span class="role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><div><p class="eyebrow">Necesito ayuda en este equipo</p><h1 id="give-title">Entrega esta ID</h1></div></header>
+    <p class="muted">Dásela a TI, o a la persona que se conectará a este equipo.</p>
+    <div class="my-id"><span>ID de este equipo</span><b id="my-id">— — —</b></div>
+    <button id="copy" class="main big" type="button">Copiar mi ID</button>
     <p class="state"><i class="dot" id="my-dot"></i><span id="my-state">Conectando…</span></p>
+    <ol class="steps"><li>Copia la ID.</li><li>Envíala por Teams o WhatsApp, o díctala por teléfono.</li><li>Cuando aparezca el aviso, elige si aceptas. Nadie entra sin tu permiso.</li></ol>
   </section>
-  <section class="card">
-    <h1>Conectarse a otro equipo</h1>
-    <form id="connect"><label for="other-id">ID del equipo</label><div class="row"><input id="other-id" inputmode="numeric" autocomplete="off" placeholder="123 456 789" maxlength="15"><button class="main" type="submit">Conectar</button></div></form>
-    <form id="activate" hidden><p class="muted">Solo TI puede conectarse a otros equipos. Ingresa el código de TI una vez en este equipo.</p><label for="tech-code">Código de TI</label><div class="row"><input id="tech-code" type="password" autocomplete="off" maxlength="200"><button class="main" type="submit">Activar</button></div></form>
-    <div id="calling" hidden><p>Esperando que el usuario acepte…</p><p class="muted">Código para confirmar con esa persona</p><b id="call-code" class="big-code">····</b><button id="cancel" type="button">Cancelar</button></div>
+  <section class="card role join" aria-labelledby="join-title">
+    <header><span class="role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h12M11 7l5 5-5 5"/><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg></span><div><p class="eyebrow">Voy a ayudar a otra persona</p><h1 id="join-title">Pega la ID que te dieron</h1></div></header>
+    <form id="connect">
+      <p class="muted">Es la ID del otro equipo, no la tuya.</p>
+      <div class="id-field"><label for="other-id">ID del otro equipo</label><div><input id="other-id" inputmode="numeric" autocomplete="off" placeholder="000 000 000" maxlength="24" aria-describedby="id-hint"><button id="paste" type="button">Pegar</button></div></div>
+      <button id="go" class="main big" type="submit" disabled>Conectar</button>
+      <p id="id-hint" class="state muted" role="status"></p>
+      <ol class="steps"><li>Pide la ID: está en su LumaCast → Conexión remota.</li><li>Pégala aquí y presiona Conectar.</li><li>Espera a que la otra persona acepte.</li></ol>
+    </form>
+    <div id="calling" hidden><p class="wait-title"><i class="pulse" aria-hidden="true"></i>Esperando que acepten en el equipo <b id="call-id"></b></p><p class="muted">La otra persona debe ver este mismo código en su pantalla:</p><b id="call-code" class="big-code">····</b><button id="cancel" type="button">Cancelar</button></div>
     <p id="start-error" class="error" role="alert"></p>
   </section>
-  <section class="card wide" id="recents-card" hidden><h1>Equipos recientes</h1><div id="recents"></div></section>
+  <section class="card wide" id="recents-card" hidden><h1>Conectarme de nuevo a un equipo</h1><div id="recents"></div></section>
+  <footer class="wide"><p id="is-it" class="muted" hidden>Este equipo está activado como TI: al conectarte también verás el estado del otro equipo.</p>
+    <details id="it" hidden><summary>Soy de TI: activar funciones de soporte</summary><form id="activate"><p class="muted">Con el código de TI también ves el estado del otro equipo y puedes aplicar arreglos. Se ingresa una sola vez.</p><label for="tech-code">Código de TI</label><div class="row"><input id="tech-code" type="password" autocomplete="off" maxlength="200"><button type="submit">Activar</button></div><p id="it-error" class="error" role="alert"></p></form></details></footer>
 </main>
 <div id="session" hidden>
   <div class="toolbar">
@@ -31,7 +41,7 @@
     <span class="gap"></span>
     <select id="display" aria-label="Pantalla del equipo" hidden></select>
     <select id="quality" aria-label="Calidad de imagen"><option value="auto">Calidad automática</option><option value="fluid">Más fluido</option><option value="sharp">Más nítido</option></select>
-    <button data-combo="91" type="button" title="Tecla Windows en el equipo remoto">Win</button><button data-combo="91,9" type="button" title="Ver las ventanas abiertas">Ventanas</button><button data-combo="17,16,27" type="button" title="Abrir el Administrador de tareas">Administrador de tareas</button>
+    <button data-combo="91" type="button" title="Tecla Windows en el equipo remoto">Win</button><button data-combo="91,9" type="button" title="Ver las ventanas abiertas">Ventanas</button><button data-combo="17,16,27" type="button" title="Abrir el Administrador de tareas del otro equipo">Tareas</button>
     <button id="full" type="button">Pantalla completa</button><button id="toggle-panel" type="button" aria-pressed="true">Panel</button>
   </div>
   <div class="stage" id="stage" tabindex="0" aria-label="Pantalla del equipo remoto"><video id="video" autoplay muted playsinline></video><div id="wait"><b>Conectando con el equipo…</b><span id="wait-text">La imagen va directo entre los dos equipos.</span></div><p id="stage-note" hidden></p></div>

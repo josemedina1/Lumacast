@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'self'">
   <title>LumaCast</title>
   <script src="theme.js"></script>
   <script src="avatar.js"></script>
   <script src="motion.js"></script>
+  <script src="mood.js"></script>
   <link rel="stylesheet" href="avatar.css">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -23,6 +24,8 @@
   <div id="settings-menu" class="settings-menu" role="menu" aria-label="Configuración" hidden>
     <button type="button" role="menuitem" class="menu-item" id="menu-connection"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 10a4 4 0 0 1 6 0M10.6 11.8a1.6 1.6 0 0 1 2.8 0"/></svg></span><span>Transmitir pantalla</span><small>Rol, IP del receptor y calidad</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-vpn"><span class="menu-icon"><svg class="menu-svg " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6Z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg></span><span>VPN</span><small>Servidor y cuenta de la VPN</small></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-vpn-install"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></svg></span><span>Instalación de la VPN</span></button>
+    <button type="button" role="menuitem" class="menu-item" id="menu-profile"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></span><span>Perfil de TI</span></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-dock"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><rect x="6" y="17.5" width="12" height="3" rx="1.5"/><path d="M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></span><span>Dock del escritorio</span><small>Accesos directos en un borde de la pantalla</small></button>
     <button type="button" role="menuitem" class="menu-item" id="menu-features"><span class="menu-icon"><svg class="menu-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg></span><span>Funciones visibles</span><small>Elige qué se muestra en este equipo</small></button>
   </div>
@@ -40,6 +43,7 @@
       <button type="button" class="nav-item" data-go="home-fixall"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3.5-3.5"/><path d="M14.7 6.3 13 4.6a4 4 0 0 0-5.3 5.3L3 14.6 6.4 18l4.7-4.7"/></svg><span class="nav-text"><span>Arregla todo</span><small>Repara Windows</small></span></button>
       <button type="button" class="nav-item" data-go="home-diag"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg><span class="nav-text"><span>Diagnóstico del PC</span><small>Revisa todo el equipo</small></span></button>
       <button type="button" class="nav-item" data-go="home-drivers"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7V4M12 7V4M16 7V4M8 20v-3M12 20v-3M16 20v-3"/><path d="M9.5 12h5"/></svg><span class="nav-text"><span>Controladores</span><small>Drivers y tarjeta de video</small></span></button>
+      <button type="button" class="nav-item" data-go="home-voice"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg><span class="nav-text"><span>Transcripción</span><small>Reuniones de voz a texto</small></span></button>
       <button type="button" class="nav-item" data-go="home-sap"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13.5l2.6 2.5L16 11"/></svg><span class="nav-text"><span>SAP</span><small>Carpetas y errores</small></span></button>
       <button type="button" class="nav-item" data-go="home-tpm"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span class="nav-text"><span>TPM</span><small>Diagnóstico y solución</small></span></button>
       <button type="button" class="nav-item" data-go="home-vpn"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10.2 11V9.6a1.8 1.8 0 0 1 3.6 0V11"/></svg><span class="nav-text"><span>VPN</span><small>Red de la empresa</small></span></button>
@@ -247,6 +251,7 @@
           <div class="ai-bar">
             <button id="ai-usage-open" class="ai-ring" type="button" aria-label="Consumo IA" data-tip="Consumo IA" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ai-ring-track" cx="18" cy="18" r="14"/><circle id="ai-ring-fill" class="ai-ring-fill" cx="18" cy="18" r="14" pathLength="100"/></svg><span id="ai-ring-text">0%</span></button>
             <select id="ai-model" aria-label="Modelo de IA"><option value="">Sin modelo</option></select>
+            <button id="ai-profile-chip" class="ai-chip ai-profile-chip" type="button" title="Perfil de TI" hidden></button>
             <button id="ai-clear" class="ai-chip" type="button" title="Empezar un chat nuevo">Nuevo chat</button>
             <button id="ai-connect-open" class="ai-chip ai-settings" type="button" aria-label="Configuraciones" data-tip="Configuraciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
           </div>
@@ -262,7 +267,8 @@
       <p class="eyebrow">LUMACAST · HERRAMIENTAS</p>
       <div class="tools" role="group" aria-label="Herramientas de LumaCast">
         <button id="choose-send" class="tool tool-primary" disabled><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6"/><path d="M3 12a7 7 0 0 1 7 7M3 15.6A3.4 3.4 0 0 1 6.4 19"/><circle cx="3.4" cy="19" r=".9" fill="currentColor"/></svg></span><span class="tool-text"><h2>Transmitir pantalla</h2><p>Comparte una pantalla o una ventana con el receptor configurado.</p></span><span class="action">Transmitir ahora →</span></button>
-        <button id="home-remote" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 12z"/><path d="M7 17h4M9 13.5V17"/><rect x="13" y="10" width="8" height="10" rx="1.5"/><path d="M16.2 17.5h1.6"/><path d="M16.5 3.5l2 2-2 2"/><path d="M18.5 5.5h-3"/></svg></span><span class="tool-text"><h2>Conexión remota</h2><p>Soporte de TI: ve, controla y analiza otro equipo</p></span></button>
+        <button id="home-remote" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 12z"/><path d="M7 17h4M9 13.5V17"/><rect x="13" y="10" width="8" height="10" rx="1.5"/><path d="M16.2 17.5h1.6"/><path d="M16.5 3.5l2 2-2 2"/><path d="M18.5 5.5h-3"/></svg></span><span class="tool-text"><h2>Conexión remota</h2><p>Conéctate a otro LumaCast con su ID</p></span></button>
+        <button id="home-voice" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span><span class="tool-text"><h2>Transcripción</h2><p>Reuniones de voz a texto, sin internet</p></span></button>
         <button id="home-internet" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.2 15.8a5.5 5.5 0 0 1 7.6 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/></svg></span><span class="tool-text"><h2>Internet y conexiones</h2><p>Test de velocidad y estabilidad de tu red y la VPN</p></span></button>
         <button id="home-capture" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8.5 15.5l3-3 2 2 2.5-3"/></svg></span><span class="tool-text"><h2>Captura de pantalla</h2><p>AltGr + S: zona, círculo, libre o pantalla completa</p></span></button>
         <button id="home-osupdates" class="tool" type="button"><span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v6M14.5 16.5 17 19l2.5-2.5"/></svg></span><span class="tool-text"><h2>Actualizaciones S.O</h2><p>Mantén Windows al día, sin abrir Windows Update</p></span></button>
@@ -446,6 +452,34 @@
         <p id="tpm-extra-message" class="inet-note" role="status"></p>
       </article>
       <p class="inet-note osu-foot">LumaCast nunca borra (limpia) el TPM: eso puede bloquear BitLocker y las cuentas. Revisa el TPM todos los días y, si Windows lo deja sin preparar, lo prepara de nuevo solo. Lo que depende de la BIOS o del fabricante se explica paso a paso.</p>
+    </section>
+    <section id="remote" class="remote-page" hidden>
+      <div class="page-head"><p class="eyebrow page-trail"><button id="remote-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · CONEXIÓN REMOTA</p></div>
+      <iframe id="remote-frame" title="Conexión remota"></iframe>
+    </section>
+    <section id="voice" class="osu-page voice-page" hidden>
+      <div class="page-head"><div><p class="eyebrow page-trail"><button id="voice-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · TRANSCRIPCIÓN</p><h1>Transcripción de reuniones</h1></div></div>
+      <article class="inet-card osu-summary">
+        <div class="osu-summary-main">
+          <span id="voice-icon" class="osu-icon" data-state="idle" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></span>
+          <div class="osu-summary-text"><p id="voice-time" class="osu-windows"></p><h2 id="voice-headline" class="osu-headline">Listo para transcribir</h2><p id="voice-message" class="inet-note" role="status"></p></div>
+          <div class="osu-actions"><button id="voice-file-button" class="secondary" type="button">Transcribir un archivo</button><button id="voice-start" class="primary" type="button">Empezar</button><button id="voice-pause" class="secondary" type="button" hidden>Pausar</button><button id="voice-stop" class="primary" type="button" hidden>Detener</button></div>
+        </div>
+        <input id="voice-file" type="file" accept="audio/*,video/*" aria-label="Archivo de audio o video" hidden>
+        <div id="voice-options" class="voice-options">
+          <label class="voice-field">Idioma<select id="voice-lang"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="it">Italiano</option></select></label>
+          <label class="voice-field">Micrófono<select id="voice-device"><option value="">Micrófono de Windows</option></select></label>
+          <label class="check"><input id="voice-mic" type="checkbox" checked> Mi voz y la sala</label>
+          <label class="check"><input id="voice-pc" type="checkbox"> Audio del PC (Teams, Meet, Zoom)</label>
+          <p class="inet-note">Todo se procesa en este equipo y el audio no se guarda. Avisa a los participantes antes de empezar.</p>
+        </div>
+      </article>
+      <article id="voice-result" class="inet-card voice-result" hidden>
+        <div class="voice-bar"><input id="voice-title" type="text" maxlength="120" aria-label="Nombre de la transcripción"><button id="voice-summary" class="secondary" type="button" title="Envía el texto a la IA de LumaCast">Resumir con IA</button><button id="voice-copy" class="secondary" type="button">Copiar</button><button id="voice-save" class="secondary" type="button">Guardar .txt</button></div>
+        <div id="voice-ai" class="voice-ai" hidden></div>
+        <div id="voice-text" class="voice-text" tabindex="0" role="region" aria-label="Texto de la reunión"><p id="voice-empty" class="inet-note"></p><div id="voice-lines"></div><div id="voice-partial"></div></div>
+      </article>
+      <article id="voice-saved-card" class="inet-card" hidden><h2 class="inet-title">Guardadas en este equipo</h2><ul id="voice-saved" class="sap-list"></ul></article>
     </section>
     <section id="sap" class="osu-page tpm-page sap-page" hidden>
       <div class="page-head"><div><p class="eyebrow page-trail"><button id="sap-back" class="page-back" type="button" aria-label="Volver al inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver</button>HERRAMIENTAS · SAP</p><h1>SAP Business One</h1></div></div>
@@ -747,14 +781,44 @@
     <div class="dialog-head"><div><p id="page-help-eyebrow" class="eyebrow">AYUDA</p><h2 id="page-help-title">LumaCast</h2></div><button id="page-help-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
     <div id="page-help-body" class="help-body"></div>
   </dialog>
+  <dialog id="vpn-install-dialog" class="connection-dialog ai-dialog" aria-labelledby="vpn-install-title">
+    <div class="dialog-head"><div><p class="eyebrow">CONFIGURACIÓN</p><h2 id="vpn-install-title">Instalación de la VPN</h2></div><button id="vpn-install-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
+    <p class="inet-note">Elige qué partes de la VPN tener en este equipo. Windows pide permiso de administrador.</p>
+    <div class="ai-provider"><div class="ai-provider-head"><b>FortiClient VPN</b><span id="vpn-install-forti-chip" class="osu-chip" data-tone="none">Revisando…</span></div><small>El programa oficial de Fortinet que usa LumaCast para conectar. Se descarga de su sitio oficial.</small><div class="profile-row"><button id="vpn-install-forti" class="primary" type="button" disabled>Instalar</button></div></div>
+    <div class="ai-provider"><div class="ai-provider-head"><b>Servicio LumaCast VPN</b><span id="vpn-install-service-chip" class="osu-chip" data-tone="none">Revisando…</span></div><small>Opcional: una forma alternativa de conectar, incluida en LumaCast.</small><div class="profile-row"><button id="vpn-install-service" class="primary" type="button" disabled>Instalar</button></div></div>
+    <p id="vpn-install-message" class="inet-note" role="status"></p>
+  </dialog>
   <dialog id="ai-dialog" class="connection-dialog ai-dialog" aria-labelledby="ai-dialog-title">
     <div class="dialog-head"><div><p class="eyebrow">ASISTENTE DE IA</p><h2 id="ai-dialog-title">Configuraciones de la IA</h2></div><button id="ai-dialog-close" class="icon-button" type="button" aria-label="Cerrar">✕</button></div>
-    <div class="ai-tabs" role="tablist"><button id="ai-tab-chats" type="button" role="tab" aria-selected="true">Chats</button><button id="ai-tab-accounts" type="button" role="tab" aria-selected="false">Modelos</button><button id="ai-tab-log" type="button" role="tab" aria-selected="false">Registro</button></div>
+    <div class="ai-tabs" role="tablist"><button id="ai-tab-chats" type="button" role="tab" aria-selected="true">Chats</button><button id="ai-tab-accounts" type="button" role="tab" aria-selected="false">Modelos</button><button id="ai-tab-profile" type="button" role="tab" aria-selected="false">Perfil</button><button id="ai-tab-log" type="button" role="tab" aria-selected="false">Registro</button></div>
     <div id="ai-log-panel" class="ai-actions-log" role="tabpanel" hidden></div>
     <div id="ai-chats-panel" class="ai-chats" role="tabpanel"></div>
     <div id="ai-accounts-panel" role="tabpanel" hidden>
       <p class="inet-note">Todos los modelos están listos para usar, sin cuenta ni clave: elígelos en el selector del chat (Gemini, GPT-OSS, Llama y Mistral). Si uno llega a su límite, LumaCast cambia solo a otro. Opcional: la IA local, que funciona sin internet. No escribas contraseñas ni datos de clientes en el chat.</p>
       <div id="ai-providers" class="ai-providers"></div>
+    </div>
+    <div id="ai-profile-panel" class="ai-profile" role="tabpanel" hidden>
+      <div class="features-presets" role="group" aria-label="Perfil de TI">
+        <button id="profile-personal" type="button" aria-pressed="true"><b>TI personal</b><small>Modelos gratis de LumaCast, sin cuenta</small></button>
+        <button id="profile-empresa" type="button" aria-pressed="false"><b>TI empresa</b><small>Claude e InsideOps de la empresa</small></button>
+      </div>
+      <p class="inet-note">Cada perfil guarda sus propios chats. En TI empresa nada pasa a los modelos gratis.</p>
+      <div id="profile-company" hidden>
+        <form id="profile-claude" class="ai-provider" autocomplete="off">
+          <div class="ai-provider-head"><b>Claude</b><span id="profile-claude-chip" class="osu-chip" data-tone="none">Sin conectar</span></div>
+          <small>Usa la clave de API de la empresa. Se paga por uso y es distinta de la suscripción de claude.ai.</small>
+          <div class="profile-row"><input id="profile-claude-key" type="password" maxlength="250" placeholder="Clave de API (sk-ant-…)" aria-label="Clave de API de Claude"><button class="primary" type="submit">Conectar</button></div>
+          <div class="profile-row"><button id="profile-claude-get" class="secondary" type="button">Obtener una clave</button><button id="profile-claude-remove" class="secondary" type="button" hidden>Quitar</button></div>
+        </form>
+        <form id="profile-insideops" class="ai-provider" autocomplete="off">
+          <div class="ai-provider-head"><b>InsideOps</b><span id="profile-insideops-chip" class="osu-chip" data-tone="none">Sin conectar</span></div>
+          <small>Consulta tus tareas y tickets desde el chat. Lo que cree o cambie algo te pide confirmar con un botón.</small>
+          <input id="profile-insideops-url" type="url" maxlength="500" placeholder="Dirección MCP (https://…)" aria-label="Dirección MCP de InsideOps">
+          <div class="profile-row"><input id="profile-insideops-token" type="password" maxlength="4096" placeholder="Tu token de InsideOps" aria-label="Token de InsideOps"><button class="primary" type="submit">Conectar</button></div>
+          <div class="profile-row"><button id="profile-insideops-remove" class="secondary" type="button" hidden>Quitar</button></div>
+        </form>
+        <p class="inet-note">La clave y el token quedan cifrados en este equipo para tu usuario de Windows.</p>
+      </div>
     </div>
     <p id="ai-dialog-message" class="inet-note" role="status"></p>
   </dialog>
@@ -779,5 +843,7 @@
   <script src="features-view.js"></script>
   <script src="renderer.js"></script>
   <script src="sap-view.js"></script>
+  <script src="voice-view.js"></script>
+  <script src="remote-page.js"></script>
 </body>
 </html>

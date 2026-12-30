@@ -50,7 +50,7 @@ function cards(steps = []) {
       // Tarea propuesta por la IA: se ve el comando y solo corre con «Ejecutar»; el resultado vuelve a la IA.
       card.classList.add('task');
       card.append(el('span', '', (ui.admin ? 'Tarea como administrador: ' : 'Tarea: ') + ui.description), el('pre', 'code', ui.command));
-      const row = el('div', 'row'), run = el('button', '', 'Ejecutar'), cancel = el('button', 'ghost', 'Cancelar');
+      const row = el('div', 'row'), run = el('button', '', ui.label || 'Ejecutar'), cancel = el('button', 'ghost', 'Cancelar');
       run.type = cancel.type = 'button';
       run.onclick = async () => {
         run.disabled = cancel.disabled = true; run.textContent = ui.admin ? 'Acepta el permiso de Windows…' : 'Ejecutando tareas…';
@@ -58,7 +58,7 @@ function cards(steps = []) {
           const result = await chat.task(ui.id);
           run.textContent = result.ok ? 'Listo' : 'Terminó con error';
           void send('[Resultado de la tarea «' + ui.description + '»] ' + (result.ok ? 'Terminó bien.' : 'Terminó con error (código ' + result.code + ').') + (result.output ? '\nSalida:\n' + result.output : ' Sin salida.'));
-        } catch (error) { run.textContent = 'Ejecutar'; run.disabled = cancel.disabled = false; addMessage('error', clean(error)); }
+        } catch (error) { run.textContent = ui.label || 'Ejecutar'; run.disabled = cancel.disabled = false; addMessage('error', clean(error)); }
       };
       cancel.onclick = () => { run.disabled = cancel.disabled = true; cancel.textContent = 'Cancelada'; };
       row.append(run, cancel); card.append(row);
@@ -93,17 +93,19 @@ async function send(text) {
   await setHistory(false);
   await grow(true);
   messages.push({ role: 'user', content: text }); addMessage('user', text);
+  const feeling = LumaMood.feeling(text); LumaMood.show($('mood'), feeling || (waitText(text) === WAIT_TASK ? 'trabajando' : 'pensando'), feeling ? 3200 : 0);
   const wait = add(el('div', 'msg assistant wait', waitText(text))); waiting = wait;
   try {
     const result = await chat.send({ id: chatId, text });
     wait.remove(); waiting = null;
     chatId = result.id;
+    if (!feeling) LumaMood.clear($('mood'));
     if (result.notice) add(el('div', 'msg note', result.notice));
     cards(result.steps);
     if (result.agents?.length) add(el('div', 'agent', 'Agente: ' + result.agents.join(' → ')));
     messages.push({ role: 'assistant', content: result.text }); addMessage('assistant', result.text);
   } catch (error) {
-    wait.remove(); waiting = null;
+    wait.remove(); waiting = null; LumaMood.show($('mood'), 'error');
     addMessage('error', String(error.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
   } finally { busy = false; $('send').disabled = false; input.focus(); }
 }

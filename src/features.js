@@ -4,7 +4,7 @@
 // simplificar la pantalla, no una barrera de seguridad.
 const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
 const FEATURES = [
-  { id: 'cast', name: 'Transmitir pantalla' }, { id: 'remote', name: 'Conexión remota' },
+  { id: 'cast', name: 'Transmitir pantalla' }, { id: 'remote', name: 'Conexión remota' }, { id: 'voice', name: 'Transcripción' },
   { id: 'internet', name: 'Internet y conexiones' }, { id: 'capture', name: 'Captura de pantalla' },
   { id: 'osupdates', name: 'Actualizaciones S.O' }, { id: 'fixall', name: 'Arregla todo' },
   { id: 'diag', name: 'Diagnóstico del PC' }, { id: 'drivers', name: 'Controladores' },

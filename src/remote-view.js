@@ -4,14 +4,14 @@ const make = (tag, text, className) => { const element = document.createElement(
 const formatId = id => String(id || '').replace(/(\d{3})(?=\d)/g, '$1 ');
 const gb = mb => (mb / 1024).toFixed(1).replace('.', ',') + ' GB';
 const cleanError = error => String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-let state = {}, online = new Set(), peer = null, control = null, mouse = null, pending = [], session = null, statsTimer = null;
+let state = {}, online = new Set(), peer = null, control = null, mouse = null, pending = [], session = null, statsTimer = null, relay = null, giveUp = null, lostTimer = null, denied = false;
 
 // ---- Inicio ----
 function paintStart() {
   $('my-id').textContent = state.id ? formatId(state.id) : '— — —'; $('copy').disabled = !state.id;
   $('my-dot').classList.toggle('on', !!state.online); $('my-state').textContent = state.online ? 'En línea' : 'Sin conexión con LumaCast. Se reintenta solo.';
-  const calling = !$('calling').hidden; $('connect').hidden = calling || !state.tech; $('activate').hidden = calling || !!state.tech || !state.online;
-  const list = state.recents || []; $('recents-card').hidden = !list.length || !state.tech;
+  const calling = !$('calling').hidden; $('connect').hidden = calling; $('join-title').textContent = calling ? 'Llamando al otro equipo' : 'Pega la ID que te dieron'; paintId(); $('it').hidden = calling || !!state.tech || !state.online; $('is-it').hidden = !state.tech;
+  const list = state.recents || []; $('recents-card').hidden = !list.length;
   $('recents').replaceChildren(...list.map(item => {
     const row = make('div', null, 'recent'), dot = make('i', null, 'dot' + (online.has(item.id) ? ' on' : '')), text = make('div'), go = make('button', 'Conectar'), forget = make('button', 'Quitar');
     dot.title = online.has(item.id) ? 'En línea' : 'Desconectado';
@@ -21,24 +21,36 @@ function paintStart() {
   }));
 }
 async function connect(id) {
+  $('call-id').textContent = formatId(String(id).replace(/\D/g, ''));
   $('start-error').textContent = ''; $('call-code').textContent = '····'; $('calling').hidden = false; paintStart();
   try { await remote.ask('connect', id); } catch (error) { stopCalling(cleanError(error)); }
 }
-function stopCalling(message = '') { $('calling').hidden = true; $('start-error').textContent = message; paintStart(); }
+function stopCalling(message = '') { $('calling').hidden = true; $('start-error').textContent = message; paintStart(); if (state.online) void remote.ask('status'); }
 $('connect').onsubmit = event => { event.preventDefault(); void connect($('other-id').value); };
-$('activate').onsubmit = event => { event.preventDefault(); $('start-error').textContent = ''; void remote.ask('activate', $('tech-code').value); $('tech-code').value = ''; };
+$('activate').onsubmit = event => { event.preventDefault(); $('it-error').textContent = ''; void remote.ask('activate', $('tech-code').value); $('tech-code').value = ''; };
 $('cancel').onclick = () => { void remote.ask('end'); stopCalling(); };
-$('copy').onclick = async () => { await navigator.clipboard.writeText(state.id).catch(() => {}); $('copy').textContent = 'Copiada'; setTimeout(() => { $('copy').textContent = 'Copiar'; }, 1500); };
-setInterval(() => { if (state.tech && state.online && !session && document.visibilityState === 'visible') void remote.ask('status'); }, 15000);
+$('copy').onclick = async () => { let done = true; try { await remote.ask('copy'); } catch { done = false; } $('copy').textContent = done ? 'ID copiada: ahora envíala' : 'No se pudo copiar'; setTimeout(() => { $('copy').textContent = 'Copiar mi ID'; }, 2500); };
+// La ID se ordena sola al escribirla o pegarla, y se avisa qué falta antes de poder conectar.
+const digits = () => $('other-id').value.replace(/\D/g, '');
+function paintId(note = '') {
+  const id = digits(), left = 9 - id.length, own = left === 0 && id === state.id, ready = left === 0 && !own;
+  $('go').disabled = !ready || !state.online; $('other-id').closest('.id-field').classList.toggle('ready', ready);
+  $('id-hint').textContent = note || (!state.online ? 'Este equipo no está en línea todavía.' : own ? 'Esa es la ID de este equipo. Aquí va la del otro.' : ready ? 'ID completa. Presiona Conectar.' : left < 0 ? 'Sobran números: la ID tiene 9.' : id ? (left === 1 ? 'Falta 1 número.' : `Faltan ${left} números.`) : 'La ID tiene 9 números.');
+}
+$('other-id').oninput = () => { const input = $('other-id'), before = input.value.slice(0, input.selectionStart).replace(/\D/g, '').length; input.value = formatId(digits()); let at = 0; for (let n = 0; at < input.value.length && n < before; at++) if (/\d/.test(input.value[at])) n++; input.setSelectionRange(at, at); $('start-error').textContent = ''; paintId(); };
+$('paste').onclick = async () => { const id = await remote.ask('paste').catch(() => ''); if (!id) return paintId('Lo que copiaste no es una ID de 9 números.'); $('other-id').value = formatId(id); $('start-error').textContent = ''; paintId(); $(id === state.id ? 'other-id' : 'go').focus(); };
+setInterval(() => { if (state.online && !session && document.visibilityState === 'visible') void remote.ask('status'); }, 15000);
 
-const ENDED = { rejected: 'El usuario rechazó la conexión.', busy: 'Ese equipo ya está en otra conexión remota.', timeout: 'El usuario no respondió.', ended: 'La conexión terminó.', gone: 'El equipo se desconectó.' };
+const ENDED = { rejected: 'La otra persona rechazó la conexión.', busy: 'Ese equipo ya está en otra conexión remota.', timeout: 'La otra persona no respondió.', ended: 'La conexión terminó.', gone: 'El equipo se desconectó.' };
 remote.on(message => {
-  if (message.t === 'state') { const first = !state.online && message.state.online; state = message.state; paintStart(); if (first && state.tech) void remote.ask('status'); }
-  else if (message.t === 'tech') $('start-error').textContent = message.ok ? '' : message.error;
+  if (message.t === 'state') { const first = !state.online && message.state.online; state = message.state; paintStart(); if (first) void remote.ask('status'); }
+  else if (message.t === 'tech') $('it-error').textContent = message.ok ? '' : message.error;
   else if (message.t === 'status') { online = new Set(message.online); paintStart(); }
   else if (message.t === 'calling') $('call-code').textContent = message.code;
   else if (message.t === 'call-failed') stopCalling(message.error);
   else if (message.t === 'go') begin(message);
+  else if (message.t === 'relay') { relay = { ...message.candidate, port: message.port }; addRelay(); }
+  else if (message.t === 'relay-denied') denied = true;
   else if (message.t === 'signal') void signal(message.data || {}).catch(() => {});
   else if (message.t === 'ended') { finish(); stopCalling(ENDED[message.reason] || ENDED.ended); }
   else if (message.t === 'fullscreen') $('full').textContent = 'Pantalla completa';
@@ -47,7 +59,7 @@ remote.on(message => {
 // ---- Conexión directa ----
 function begin({ ice, mode }) {
   session = { mode, control: mode === 'control', samples: 0, facts: null, apps: [], refs: new Map(), next: 1, summary: '', digest: '' };
-  $('calling').hidden = true; $('start').hidden = true; $('session').hidden = false; $('wait').hidden = false; resetPanel(); paintMode();
+  remote.live(true); $('calling').hidden = true; $('start').hidden = true; $('session').hidden = false; $('session').classList.toggle('plain', !state.tech); $('wait').hidden = false; resetPanel(); paintMode();
   peer = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' });
   peer.onicecandidate = ({ candidate }) => { if (candidate) remote.tell('signal', { candidate: candidate.toJSON() }); };
   peer.ontrack = ({ track, receiver }) => {
@@ -56,25 +68,39 @@ function begin({ ice, mode }) {
     $('video').srcObject = new MediaStream([track]);
   };
   peer.ondatachannel = ({ channel }) => { if (channel.label === 'mouse') mouse = channel; else { control = channel; channel.onmessage = event => { let data; try { data = JSON.parse(event.data); } catch { return; } receive(data); }; } };
-  peer.onconnectionstatechange = () => { if (peer?.connectionState === 'failed') { $('wait-text').textContent = 'No hubo conexión directa entre las dos redes.'; void remote.ask('end'); finish(); stopCalling('No se pudo conectar directo: una de las redes lo bloquea.'); } };
+  relay = null; denied = false; waiting('Conectando con el equipo…', 'Buscando el mejor camino entre los dos equipos.'); limit();
+  peer.onconnectionstatechange = () => {
+    const now = peer?.connectionState; clearTimeout(lostTimer);
+    if (now === 'connected') { clearTimeout(giveUp); giveUp = null; remote.tell('link', 'connected'); if ($('video').videoWidth) $('wait').hidden = true; else $('wait-text').textContent = 'Conectado. Esperando la imagen…'; }
+    if (now === 'failed') lost(); if (now === 'disconnected') { waiting('Reconectando…', 'Se cortó la conexión entre los equipos. Vuelve sola en unos segundos.'); lostTimer = setTimeout(lost, 2500); }
+  };
   statsTimer = setInterval(stats, 1000);
 }
+// Si se corta, la sesión sigue: el otro equipo busca otro camino y la imagen vuelve sola.
+function waiting(title, text) { $('wait').hidden = false; $('wait').querySelector('b').textContent = title; $('wait-text').textContent = text; }
+function limit() { clearTimeout(giveUp); giveUp = setTimeout(() => { void remote.ask('end'); finish(); stopCalling(denied ? 'La red bloquea la conexión directa y el respaldo llegó a su límite de hoy. Prueba desde otra red.' : 'No se pudo mantener la conexión. Revisa que los dos equipos tengan internet e intenta de nuevo.'); }, 45000); }
+function lost() { if (!session) return; remote.tell('link', 'lost'); waiting('Reconectando…', 'Se cortó la conexión entre los equipos. Vuelve sola en unos segundos.'); if (!giveUp) limit(); }
+const addRelay = () => { if (relay && peer?.remoteDescription) void peer.addIceCandidate(relay).catch(() => {}); };
 async function signal({ sdp, candidate }) {
-  if (sdp?.type === 'offer') { await peer.setRemoteDescription(sdp); for (const item of pending.splice(0)) await peer.addIceCandidate(item).catch(() => {}); const answer = await peer.createAnswer(); await peer.setLocalDescription(answer); remote.tell('signal', { sdp: { type: 'answer', sdp: answer.sdp } }); }
+  if (sdp?.type === 'offer') { await peer.setRemoteDescription(sdp); addRelay(); for (const item of pending.splice(0)) await peer.addIceCandidate(item).catch(() => {}); const answer = await peer.createAnswer(); await peer.setLocalDescription(answer); remote.tell('signal', { sdp: { type: 'answer', sdp: answer.sdp } }); }
   else if (candidate) { if (peer?.remoteDescription) await peer.addIceCandidate(candidate).catch(() => {}); else pending.push(candidate); }
 }
-function finish() { clearInterval(statsTimer); peer?.close(); peer = control = mouse = session = null; pending = []; $('video').srcObject = null; $('session').hidden = true; $('start').hidden = false; paintStart(); }
+function finish() { if (session) remote.live(false); clearInterval(statsTimer); clearTimeout(giveUp); clearTimeout(lostTimer); giveUp = null; relay = null; peer?.close(); peer = control = mouse = session = null; pending = []; $('video').srcObject = null; $('session').hidden = true; $('start').hidden = false; paintStart(); }
 const send = message => { if (control?.readyState === 'open') control.send(JSON.stringify(message)); };
 let lastFrames = null;
 async function stats() {
   if (!peer) return; let video, pair, remoteCandidate; const report = await peer.getStats().catch(() => null); if (!report || !session) return;
   report.forEach(item => { if (item.type === 'inbound-rtp' && item.kind === 'video') video = item; if (item.type === 'candidate-pair' && item.nominated && item.state === 'succeeded') pair = item; });
+  report.forEach(item => { if (item.type === 'transport' && item.selectedCandidatePairId) pair = report.get(item.selectedCandidatePairId) || pair; });
   if (pair) remoteCandidate = report.get(pair.localCandidateId);
+  const relayed = !!relay && !!pair && report.get(pair.remoteCandidateId)?.port === relay.port; session.relayed = relayed;
+  // El camino directo terminó funcionando: se cierra el respaldo.
+  session.steady = relay && !relayed && peer.connectionState === 'connected' ? (session.steady || 0) + 1 : 0; if (session.steady === 6) { relay = null; remote.tell('link', 'direct'); }
   if (!video) return; const fps = lastFrames && video.framesDecoded >= lastFrames.n ? Math.round((video.framesDecoded - lastFrames.n) / ((video.timestamp - lastFrames.t) / 1000)) : 0; lastFrames = { n: video.framesDecoded, t: video.timestamp };
   session.stats = { fps, rtt: Math.round((pair?.currentRoundTripTime || 0) * 1000), width: video.frameWidth, height: video.frameHeight, buffer: video.jitterBufferEmittedCount ? Math.round(video.jitterBufferDelay / video.jitterBufferEmittedCount * 1000) : 0, decode: video.framesDecoded ? video.totalDecodeTime / video.framesDecoded * 1000 : 0 };
-  $('link-chip').textContent = `${session.stats.rtt} ms · ${fps} cuadros/s · ${remoteCandidate?.candidateType === 'relay' ? 'por servidor de paso' : 'directa'}`;
+  $('link-chip').textContent = `${session.stats.rtt} ms · ${fps} cuadros/s · ${relayed || remoteCandidate?.candidateType === 'relay' ? 'por servidor de paso' : 'directa'}`;
 }
-$('video').onresize = () => { $('wait').hidden = true; };
+$('video').onresize = () => { if ($('video').videoWidth && peer?.connectionState === 'connected') $('wait').hidden = true; };
 $('hang').onclick = () => { void remote.ask('end'); finish(); stopCalling(); };
 $('quality').onchange = () => send({ t: 'quality', value: $('quality').value });
 $('display').onchange = () => send({ t: 'display', id: $('display').value });
@@ -153,7 +179,7 @@ function receive(message) {
   if (message.t === 'capture-error') { $('wait').hidden = false; $('wait-text').textContent = 'Windows no entregó la imagen de la pantalla (puede estar bloqueada).'; }
 }
 function paintWho() {
-  const { who, facts } = session; if (!who) return; $('who-host').textContent = who.host; $('who-line').textContent = ['En línea', who.name, facts?.os].filter(Boolean).join(' · '); $('who-mail').textContent = who.emails.join(' · ');
+  const { who, facts } = session; if (!who) return; $('who-host').textContent = who.host; $('who-line').textContent = ['En línea', who.name, facts?.os].filter(Boolean).join(' · '); $('who-mail').textContent = (who.emails || []).join(' · '); document.title = `${who.host} · Conexión remota`;
   void remote.ask('remember', { ...who, os: facts?.os || '' });
 }
 function paintSample(sample, review) {
@@ -221,4 +247,4 @@ async function plan() {
   } catch (error) { if (session === current) $('plan').replaceChildren(make('p', cleanError(error), 'error')); }
   $('ai-plan').disabled = false;
 }
-void remote.ask('state').then(value => { state = value; paintStart(); if (state.tech && state.online) void remote.ask('status'); });
+void remote.ask('state').then(value => { state = value; paintStart(); if (state.online) void remote.ask('status'); });

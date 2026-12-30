@@ -1,6 +1,6 @@
-// Puente de las ventanas de conexión remota: la del técnico y la del usuario usan canales distintos.
+// Puente de la ventana que ve el usuario al que se conectan (aviso y barra de control).
 const { contextBridge, ipcRenderer } = require('electron');
-const channel = location.pathname.endsWith('/remote-host.html') ? 'remote-host' : 'remote-view';
+const channel = 'remote-host';
 contextBridge.exposeInMainWorld('remote', {
   ask: (command, value) => ipcRenderer.invoke(channel, command, value),
   tell: (command, value) => ipcRenderer.send(channel + '-tell', command, value),

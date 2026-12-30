@@ -71,7 +71,7 @@ const root = path.resolve(__dirname, '..');
     await page.keyboard.press('Escape'); await page.waitForSelector('#nav-drawer', { state: 'hidden' });
     // La tuerca de Inicio configura cada módulo: Transmitir pantalla y VPN (ya sin tema ni actualizaciones).
     await page.click('#page-settings'); await page.waitForSelector('#settings-menu:visible');
-    assert.deepEqual(await page.$$eval('#settings-menu .menu-item', items => items.map(item => item.id)), ['menu-connection', 'menu-vpn', 'menu-dock', 'menu-features']);
+    assert.deepEqual(await page.$$eval('#settings-menu .menu-item', items => items.map(item => item.id)), ['menu-connection', 'menu-vpn', 'menu-vpn-install', 'menu-profile', 'menu-dock', 'menu-features']);
     await page.click('#menu-connection');
     await page.waitForSelector('#settings-form:visible');
     assert.equal(await page.isHidden('#settings-title'), true, 'Sin título «Conexión»');

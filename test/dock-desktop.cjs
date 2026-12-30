@@ -40,13 +40,14 @@ async function waitFor(check, label, timeout = 10000) {
     const seeded = await page.$$eval('.dock-row b', items => items.map(item => item.textContent));
     assert.ok(seeded.length >= 1, 'trae apps comunes del equipo');
     let info = await dockInfo();
-    assert.equal(info.bounds.y + info.bounds.height, info.area.y + info.area.height, 'abajo, sobre la barra de tareas');
+    // Con escala de 125 % Windows redondea hasta 2 píxeles.
+    assert.ok(Math.abs(info.bounds.y + info.bounds.height - info.area.y - info.area.height) <= 2, 'abajo, sobre la barra de tareas');
     assert.ok(Math.abs(info.bounds.x + info.bounds.width / 2 - (info.area.x + info.area.width / 2)) <= 1, 'centrado');
     await dock.waitForFunction(n => document.querySelectorAll('#items .cell').length === n, seeded.length);
     assert.ok(await dock.$eval('#items .cell img', img => img.naturalWidth >= 64), 'ícono de Windows en buena calidad');
 
     // Cada borde.
-    for (const [edge, check] of [['top', i => i.bounds.y === i.area.y], ['left', i => i.bounds.x === i.area.x && i.bounds.height > i.bounds.width], ['right', i => i.bounds.x + i.bounds.width === i.area.x + i.area.width], ['bottom', i => i.bounds.y + i.bounds.height === i.area.y + i.area.height]]) {
+    for (const [edge, check] of [['top', i => i.bounds.y === i.area.y], ['left', i => i.bounds.x === i.area.x && i.bounds.height > i.bounds.width], ['right', i => Math.abs(i.bounds.x + i.bounds.width - i.area.x - i.area.width) <= 2], ['bottom', i => Math.abs(i.bounds.y + i.bounds.height - i.area.y - i.area.height) <= 2 && i.bounds.width > i.bounds.height]]) {
       await page.click(`[data-edge="${edge}"]`);
       await waitFor(async () => check(await dockInfo()), 'dock ' + edge);
       await dock.waitForFunction(e => document.body.classList.contains('edge-' + e), edge);

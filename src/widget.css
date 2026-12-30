@@ -456,3 +456,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .dragging .peng.panda .pk-tail{animation-duration:.5s}
 @keyframes pk-tail{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(10deg)}}
 @media(prefers-reduced-motion:reduce){.peng.panda *{animation:none!important}}
+/* Emoción del avatar en la barra (mood.js) */
+#logo{position:relative}
+.mood-emote{position:absolute;right:-5px;top:-5px;z-index:3;font:15px/1 "Segoe UI Emoji",sans-serif;opacity:0;transform:scale(.3);transition:opacity .2s,transform .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+[data-mood]>.mood-emote{opacity:1;transform:none}

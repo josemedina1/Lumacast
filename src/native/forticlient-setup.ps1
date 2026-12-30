@@ -3,11 +3,12 @@
 #   -Mode status   versión instalada (sin descargar nada)
 #   -Mode latest   descarga el instalador oficial, verifica la firma y devuelve su versión
 #   -Mode install  instala FortiClient VPN si falta (pide permiso de administrador)
+#   -Mode uninstall quita FortiClient VPN y sus conexiones (pide permiso de administrador)
 #   -Mode update   reinstala con la última versión si es más nueva, conservando las conexiones
 # Solo se usa el enlace oficial de Fortinet y solo se ejecuta un archivo firmado por Fortinet, Inc.
 # El resultado se escribe como JSON en -Result (si se indica) y en la salida.
 param(
-  [ValidateSet('status', 'latest', 'install', 'update')][string]$Mode = 'status',
+  [ValidateSet('status', 'latest', 'install', 'update', 'uninstall')][string]$Mode = 'status',
   [string]$Result = '',
   [switch]$Elevated
 )
@@ -90,6 +91,15 @@ try {
     } catch { Write-Result @{ ok = $false; canceled = $true; error = 'Se canceló el permiso de administrador.' }; exit 2 }
     if (Test-Path -LiteralPath $out) { $text = Get-Content -LiteralPath $out -Raw; if (-not $Result) { Remove-Item -LiteralPath $out -Force }; Write-Output $text; exit $p.ExitCode }
     Write-Result @{ ok = $false; error = 'FortiClient no respondió.' }; exit 1
+  }
+
+  if ($Mode -eq 'uninstall') {
+    if ($before) {
+      if (-not $before.productCode) { throw 'Quita FortiClient desde Configuración de Windows › Aplicaciones.' }
+      $u = Start-Process -FilePath msiexec.exe -ArgumentList '/x', $before.productCode, '/qn', 'REBOOT=ReallySuppress' -Wait -PassThru -WindowStyle Hidden
+      if ($u.ExitCode -notin 0, 1605, 3010) { throw "No se pudo quitar FortiClient (código $($u.ExitCode))." }
+    }
+    Write-Result @{ ok = $true; removed = $true; installed = $null }; exit 0
   }
 
   if ($Mode -eq 'install') { $done = Install-FortiClient; Write-Result @{ ok = $true; installed = $done.installed }; exit 0 }

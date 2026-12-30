@@ -8,6 +8,14 @@ workers_dev = true
 name = "CENTRAL"
 class_name = "Central"
 
+[[durable_objects.bindings]]
+name = "PASO"
+class_name = "Paso"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Central"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Paso"]

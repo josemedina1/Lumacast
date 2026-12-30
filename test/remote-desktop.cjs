@@ -36,26 +36,45 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
   try {
     const [tech, host] = await Promise.all([launch('ti'), launch('usuario')]);
     const hostId = await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.link.id), 'ID del usuario'); assert.match(hostId, /^\d{9}$/);
-    const opened = tech.app.waitForEvent('window', { predicate: page => page.url().endsWith('/remote-view.html') });
-    await tech.page.click('#home-remote'); const view = await opened; view.setDefaultTimeout(15000);
+    const before = tech.app.windows().length, view = await require('./remote-frame.cjs')(tech.page); assert.equal(tech.app.windows().length, before, 'no abre otra ventana'); view.setDefaultTimeout(15000);
     const problems = []; view.on('pageerror', error => problems.push(error.message)); view.on('console', message => { if (message.type() === 'error') problems.push(message.text()); });
     await waitFor(async () => /^\d{3} \d{3} \d{3}$/.test(await view.textContent('#my-id')), 'ID propia');
-    // Sin el código de TI no se puede conectar a nadie.
-    assert.equal(await view.isVisible('#connect'), false);
-    await view.fill('#tech-code', 'malo'); await view.click('#activate button'); await waitFor(async () => /no es correcto/.test(await view.textContent('#start-error')), 'código malo');
-    await view.fill('#tech-code', 'codigo-de-prueba'); await view.click('#activate button'); await view.waitForSelector('#connect:visible');
+    // Entre equipos normales: se conecta con la ID, con pantalla y control, pero sin datos ni arreglos.
+    // Copiar entrega la ID propia; Pegar la encuentra dentro de un mensaje, y se avisa si es la de este equipo.
+    const clip = text => tech.app.evaluate(({ clipboard }, value) => value == null ? clipboard.readText() : clipboard.writeText(value), text), previous = await clip();
+    // Con Windows bloqueado no hay portapapeles ni movimiento en pantalla: esas dos partes se omiten y se avisa.
+    const locked = require('node:child_process').execSync('tasklist /fi "imagename eq LogonUI.exe"').toString().includes('LogonUI.exe'); if (locked) console.log('AVISO: Windows bloqueado, no se prueba copiar/pegar ni la fluidez de pantalla');
+    if (!locked) try {
+      await view.click('#copy'); await waitFor(async () => /copiada/.test(await view.textContent('#copy')), 'copiar'); assert.equal(await clip(), await view.textContent('#my-id'));
+      await view.click('#paste'); await waitFor(async () => /ID de este equipo/.test(await view.textContent('#id-hint')), 'ID propia'); assert.equal(await view.isEnabled('#go'), false);
+      await clip('hola, sin número'); await view.click('#paste'); await waitFor(async () => /no es una ID/.test(await view.textContent('#id-hint')), 'no es ID');
+      await clip('Mi ID es ' + hostId.replace(/(\d{3})(?=\d)/g, '$1 ') + ', gracias'); await view.click('#paste'); await waitFor(() => view.isEnabled('#go'), 'pegar'); assert.equal((await view.inputValue('#other-id')).replace(/ /g, ''), hostId);
+    } finally { await clip(previous); }
+    await view.fill('#other-id', ''); await view.locator('#other-id').pressSequentially(hostId.slice(0, 7)); assert.match(await view.textContent('#id-hint'), /Faltan 2/); assert.equal(await view.isEnabled('#go'), false);
+    await view.fill('#other-id', hostId); let plain = await hostWindow(host, () => view.click('#go'));
+    assert.match(await plain.textContent('#title'), /Quieren conectarse/); assert.doesNotMatch(await plain.textContent('#sees'), /correo/); await plain.click('#control');
+    await view.waitForFunction(() => document.getElementById('video').videoWidth > 300, null, { timeout: 20000 });
+    await waitFor(async () => (await view.evaluate(() => session.who?.host)) === os.hostname(), 'nombre'); assert.equal(await view.isVisible('#panel'), false); assert.deepEqual(await view.evaluate(() => Object.keys(session.who)), ['host']);
+    await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host.helper.ready), 'ayudante normal'); await dry(host);
+    await view.evaluate(() => { control.send(JSON.stringify({ t: 'act', ref: 1, name: 'reparar', args: { id: 'cleanup' } })); control.send(JSON.stringify({ t: 'digest', ref: 2 })); control.send(JSON.stringify(['k', 65, 1])); });
+    await waitFor(async () => (await dry(host)).includes('k 65 1'), 'control sin TI'); assert.equal(await host.app.evaluate(() => !!global.lumaTestRemote.host.acting), false); assert.equal(await view.evaluate(() => session.samples), 0);
+    await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-normal.png') });
+    await view.click('#hang'); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host === null), 'fin sin TI'); await view.waitForSelector('#start:visible');
+    await view.click('#it summary');
+    await view.fill('#tech-code', 'malo'); await view.click('#activate button'); await waitFor(async () => /no es correcto/.test(await view.textContent('#it-error')), 'código malo');
+    await view.fill('#tech-code', 'codigo-de-prueba'); await view.click('#activate button'); await view.waitForSelector('#is-it:visible');
     await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-inicio.png') });
 
     // Llamar y rechazar.
     await view.fill('#other-id', hostId.replace(/(\d{3})(?=\d)/g, '$1 '));
-    let ask = await hostWindow(host, () => view.click('#connect button'));
+    let ask = await hostWindow(host, () => view.click('#go')); await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-llamando.png') });
     await ask.screenshot({ path: path.join(root, 'artifacts', 'remoto-solicitud.png') });
     assert.equal(await ask.textContent('#code'), await waitFor(async () => { const code = await view.textContent('#call-code'); return /\d{4}/.test(code) && code; }, 'código'), 'mismo código en los dos lados');
     assert.equal(await host.app.evaluate(() => !!global.lumaTestRemote.host.helper), false, 'nada corre antes de aceptar');
     await ask.click('#reject').catch(() => {}); await waitFor(async () => /rechazó/.test(await view.textContent('#start-error')), 'rechazo');
 
     // Llamar y aceptar con control: llega la imagen real.
-    ask = await hostWindow(host, () => view.click('#connect button')); const began = Date.now(); await ask.click('#control');
+    ask = await hostWindow(host, () => view.click('#go')); const began = Date.now(); await ask.click('#control');
     await view.waitForFunction(() => document.getElementById('video').videoWidth > 300, null, { timeout: 20000 });
     console.log('Imagen en', Date.now() - began, 'ms');
     await waitFor(async () => /^DESKTOP|\w/.test(await view.textContent('#who-host')) && (await view.textContent('#who-host')) === os.hostname(), 'nombre del equipo');
@@ -67,6 +86,7 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host.helper.ready), 'ayudante'); await dry(host);
     const screenSize = await host.app.evaluate(({ screen }) => { const d = screen.getPrimaryDisplay(); return screen.dipToScreenRect(null, d.bounds); });
     const spot = await view.evaluate(() => { const v = document.getElementById('video'), b = v.getBoundingClientRect(), s = Math.min(b.width / v.videoWidth, b.height / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s; return { x: b.left + (b.width - w) / 2 + w * 0.25, y: b.top + (b.height - h) / 2 + h * 0.5 }; });
+    const place = await tech.page.locator('#remote-frame').boundingBox(); spot.x += place.x; spot.y += place.y;
     await view.mouse.move(spot.x, spot.y); await view.mouse.down(); await view.mouse.up(); await view.evaluate(() => document.getElementById('stage').dispatchEvent(new KeyboardEvent('keydown', { key: 'ñ', code: 'Semicolon', keyCode: 192, bubbles: true, cancelable: true }))); await view.keyboard.type('A1'); await view.keyboard.press('Control+C'); await view.keyboard.press('Enter'); await view.mouse.wheel(0, 100);
     let lines = []; await waitFor(async () => { lines.push(...await dry(host)); return lines.some(line => line.startsWith('w ')); }, 'órdenes');
     const click = lines.findIndex(line => line === 'b 0 1'), at = lines[click - 1].split(' ').map(Number);
@@ -93,7 +113,7 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     await sleep(2500); const flow = {};
     for (const quality of ['auto', 'fluid']) { await view.selectOption('#quality', quality); await sleep(1500); flow[quality] = await measure(); console.log('Retraso real', quality, JSON.stringify(flow[quality])); }
     await view.selectOption('#quality', 'auto'); await host.app.evaluate(() => global.lumaTestMotion.destroy());
-    assert.ok(flow.auto.mediana < 250 && flow.auto.cuadros >= 15, 'fluida: ' + JSON.stringify(flow.auto));
+    assert.ok(locked || flow.auto.mediana < 250 && flow.auto.cuadros >= 15, 'fluida: ' + JSON.stringify(flow.auto));
 
     // Panel: datos del equipo, análisis con una sola consulta y sin datos personales.
     await waitFor(async () => /memoria no alcanza/.test(await view.textContent('#ai')), 'análisis IA', 60000); assert.equal(asked.length, 1, 'una consulta');
@@ -120,7 +140,7 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     await waitFor(async () => (await view.textContent('#recents')).includes(os.hostname()), 'equipo reciente');
 
     // Solo ver: imagen sí, control no; y termina el técnico.
-    ask = await hostWindow(host, () => view.click('#connect button')); await ask.click('#view');
+    ask = await hostWindow(host, () => view.click('#go')); await ask.click('#view');
     await view.waitForFunction(() => document.getElementById('video').videoWidth > 300 && session.apps.length, null, { timeout: 20000 }); assert.equal(await view.textContent('#mode-chip'), 'Solo ver');
     await view.evaluate(() => control.send(JSON.stringify(['k', 13, 1]))); await sleep(300); assert.deepEqual(await dry(host), []);
     await view.click('#hang'); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host === null), 'fin en el usuario');

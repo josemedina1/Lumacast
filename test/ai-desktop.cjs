@@ -67,7 +67,7 @@ const root = path.join(__dirname, '..');
     await page.waitForSelector('#ai-dialog[open]');
     await page.click('#ai-tab-accounts');
     // Sin cuentas ni claves: solo los modelos gratis de LumaCast y la IA local; ningún campo de clave.
-    assert.deepEqual(await page.$$eval('.ai-provider', items => items.map(item => item.dataset.provider)), ['lumacast', 'local']);
+    assert.deepEqual(await page.$$eval('#ai-providers .ai-provider', items => items.map(item => item.dataset.provider)), ['lumacast', 'local']);
     assert.match(await page.textContent('[data-provider="lumacast"]'), /Listo para usar/);
     assert.match(await page.textContent('[data-provider="local"]'), /No instalada|Cerrada|Funcionando|Falta/);
     assert.equal(await page.$$eval('#ai-providers input[type=password]', items => items.length), 0, 'sin campos de clave');
@@ -111,7 +111,7 @@ const root = path.join(__dirname, '..');
     assert.ok(Math.abs(after.top - before.top) < 2, 'el bloque del avatar no se mueve');
     // Aro de uso y panel de límites.
     assert.match(await page.textContent('#ai-ring-text'), /^\d+%$/);
-    assert.deepEqual(await page.$$eval('.ai-bar > *:not([hidden])', items => items.map(item => item.id)), ['ai-usage-open', 'ai-model', 'ai-clear', 'ai-connect-open'], 'el aro va primero, a la izquierda del modelo');
+    assert.deepEqual(await page.$$eval('.ai-bar > *:not([hidden])', items => items.map(item => item.id)), ['ai-usage-open', 'ai-model', 'ai-profile-chip', 'ai-clear', 'ai-connect-open'], 'el aro va primero, a la izquierda del modelo');
     assert.equal(await page.textContent('#ai-connect-open'), '', 'Configuraciones es solo la tuerca');
     await page.hover('#ai-connect-open');
     await page.waitForFunction(() => getComputedStyle(document.getElementById('ai-connect-open'), '::after').opacity === '1');

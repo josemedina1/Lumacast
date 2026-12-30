@@ -26,14 +26,17 @@ test('ID propia y estable, TI con código, y nada pasa sin aceptar', async () =>
     const host = await join(hub, key), tech = await join(hub), other = await join(hub); links.push(host, tech, other);
     assert.match(host.id, /^\d{9}$/); assert.notEqual(host.id, tech.id);
     // Sin activar como TI no se puede llamar.
-    let reply = next(tech, 'call-failed'); tech.send({ t: 'call', to: host.id, name: 'Ana', ref: 1 }); assert.match((await reply).error, /no está activado como TI/);
+    let reply = next(tech, 'call-failed'); tech.send({ t: 'call', to: tech.id, name: 'Ana', ref: 1 }); assert.match((await reply).error, /este mismo equipo/);
+    // Cualquier equipo puede llamar a otro; allá se ve que no es de TI.
+    const plain = next(host, 'ring'); other.send({ t: 'call', to: host.id, name: 'Beto', ref: 9 }); const free = await plain; assert.equal(free.tech, false); assert.equal(free.name, 'Beto');
+    const dropped = next(other, 'ended'); host.send({ t: 'answer', sid: free.sid, ok: false, reason: 'rejected' }); assert.equal((await dropped).reason, 'rejected');
     reply = next(tech, 'tech'); tech.send({ t: 'tech', code: 'malo' }); assert.equal((await reply).ok, false); assert.equal(tech.tech, false);
     reply = next(tech, 'tech'); tech.send({ t: 'tech', code: 'codigo-de-prueba' }); assert.equal((await reply).ok, true); assert.equal(tech.tech, true);
     reply = next(tech, 'call-failed'); tech.send({ t: 'call', to: '100000001', ref: 2 }); assert.match((await reply).error, /no está en línea/);
     reply = next(tech, 'status'); tech.send({ t: 'status', ids: [host.id, '100000001'] }); assert.deepEqual((await reply).online, [host.id]);
     // Llamada: el equipo suena con el nombre; antes de aceptar no se pasa nada, y un tercero no puede entrar.
     const ring = next(host, 'ring'); tech.send({ t: 'call', to: host.id, name: 'Ana\u0007 TI', ref: 3 });
-    const { sid, name, from } = await ring; assert.equal(name, 'Ana  TI'); assert.equal(from, tech.id);
+    const { sid, name, from, tech: isTech } = await ring; assert.equal(isTech, true); assert.equal(name, 'Ana  TI'); assert.equal(from, tech.id);
     let leaked = false; const spy = message => { if (message.t === 'signal' || message.t === 'go') leaked = true; }; host.on('message', spy); other.on('message', spy);
     tech.send({ t: 'signal', sid, data: signature('x') }); other.send({ t: 'answer', sid, ok: true, mode: 'control' }); tech.send({ t: 'answer', sid, ok: true, mode: 'control' });
     await new Promise(resolve => setTimeout(resolve, 150)); assert.equal(leaked, false); host.off('message', spy);

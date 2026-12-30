@@ -2,12 +2,12 @@
 (() => {
   const $ = id => document.getElementById(id);
   const TARGETS = {
-    cast: ['choose-send', 'menu-connection'], remote: ['home-remote'], internet: ['home-internet'], capture: ['home-capture'], osupdates: ['home-osupdates'],
+    cast: ['choose-send', 'menu-connection'], remote: ['home-remote'], voice: ['home-voice'], internet: ['home-internet'], capture: ['home-capture'], osupdates: ['home-osupdates'],
     fixall: ['home-fixall'], diag: ['home-diag'], drivers: ['home-drivers'], tpm: ['home-tpm'], sap: ['home-sap'], vpn: ['home-vpn', 'menu-vpn'],
     lab: ['home-lab', 'nav-lab-toggle', 'nav-lab'], ai: ['ai-box'], weather: ['menu-weather'], dock: ['menu-dock', 'nav-dock'], look: ['theme-toggle', 'avatar-edit'], update: ['menu-update'], avatar: ['title-avatar']
   };
-  const PAGES = { picker: 'cast', vpn: 'vpn', lab: 'lab', internet: 'internet', osupdates: 'osupdates', fixall: 'fixall', tpm: 'tpm', sap: 'sap', drivers: 'drivers', diag: 'diag', ai: 'ai', onedrive: 'lab' };
-  const COMMANDS = { transmit: 'cast', internet: 'internet', vpn: 'vpn', 'vpn-connect': 'vpn', 'vpn-login': 'vpn', weather: 'weather', updates: 'update', sap: 'sap' };
+  const PAGES = { remote: 'remote', picker: 'cast', vpn: 'vpn', lab: 'lab', internet: 'internet', osupdates: 'osupdates', fixall: 'fixall', tpm: 'tpm', sap: 'sap', voice: 'voice', drivers: 'drivers', diag: 'diag', ai: 'ai', onedrive: 'lab' };
+  const COMMANDS = { transmit: 'cast', internet: 'internet', vpn: 'vpn', 'vpn-connect': 'vpn', 'vpn-login': 'vpn', weather: 'weather', updates: 'update', sap: 'sap', voice: 'voice' };
   let state = null, locked = false, draft = new Set(), removePin = false, usual = null;
   const allows = id => !id || !state?.restricted || state.shown.includes(id);
   const isTool = id => !state.features.find(item => item.id === id)?.extra;

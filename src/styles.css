@@ -1422,3 +1422,44 @@ body.compact-window{grid-template-rows:38px 56px auto;align-content:start}
 .lava-orb.avatar-pop .avatar-panda{animation:m-float 6s ease-in-out infinite,avatar-pop .5s cubic-bezier(.34,1.56,.64,1)}
 @media(prefers-reduced-motion:reduce){.avatar-panda,.avatar-panda *{animation:none!important}}
 :root[data-theme=light] .home-tools{color-scheme:light}
+/* ---- Emociones del avatar (mood.js): burbuja con el gesto y un movimiento corto ---- */
+.mood-emote{position:absolute;right:-6%;top:-4%;z-index:3;display:grid;place-items:center;width:clamp(32px,30%,52px);aspect-ratio:1;border-radius:50% 50% 50% 14%;background:#fff;box-shadow:0 8px 20px #0006;font:clamp(18px,calc(var(--orb,140px)*.16),30px)/1 "Segoe UI Emoji",sans-serif;opacity:0;transform:scale(.3);transform-origin:10% 90%;transition:opacity .2s,transform .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+[data-mood]>.mood-emote{opacity:1;transform:none}
+.avatar-wrap[data-mood=feliz] .lava-orb,.avatar-wrap[data-mood=listo] .lava-orb,.avatar-wrap[data-mood=risa] .lava-orb{animation:mood-jump .5s ease-out 3}
+.avatar-wrap[data-mood=enojo] .lava-orb,.avatar-wrap[data-mood=error] .lava-orb{animation:mood-shake .4s ease-in-out 2}
+.avatar-wrap[data-mood=triste] .lava-orb{animation:mood-droop 1.6s ease-in-out}
+.avatar-wrap[data-mood=amor] .lava-orb,.avatar-wrap[data-mood=animo] .lava-orb{animation:mood-beat .6s ease-in-out 3}
+.avatar-wrap[data-mood=saludo] .lava-orb,.avatar-wrap[data-mood=despedida] .lava-orb{animation:mood-wave .6s ease-in-out 3}
+@keyframes mood-jump{0%,100%{translate:0}45%{translate:0 -10px}}
+@keyframes mood-shake{0%,100%{translate:0}25%{translate:-6px}75%{translate:6px}}
+@keyframes mood-droop{0%,100%{translate:0;rotate:0deg}40%,70%{translate:0 6px;rotate:-4deg}}
+@keyframes mood-beat{0%,100%{scale:1}50%{scale:1.06}}
+@keyframes mood-wave{0%,100%{rotate:0deg}30%{rotate:-7deg}70%{rotate:7deg}}
+@media(prefers-reduced-motion:reduce){.avatar-wrap[data-mood] .lava-orb{animation:none}}
+/* ---- Perfiles de TI e instalación de la VPN ---- */
+.ai-profile{display:flex;flex-direction:column;gap:10px}.ai-profile[hidden]{display:none}
+#profile-company{display:flex;flex-direction:column;gap:10px}#profile-company[hidden]{display:none}
+.profile-row{display:flex;flex-wrap:wrap;gap:8px}.profile-row input{flex:1;min-width:180px;margin:0}
+.ai-provider>input{width:100%;margin:0;box-sizing:border-box}
+#vpn-install-dialog .ai-provider{margin-bottom:10px}
+.ai-profile-chip[data-profile=empresa]{border-color:var(--accent);color:var(--accent)}
+.ai-dialog>:not(.dialog-head){margin-left:20px;margin-right:20px}
+.ai-dialog>:last-child{margin-bottom:16px}
+#vpn-install-dialog>.inet-note{margin-top:10px;margin-bottom:10px}
+.voice-page .osu-actions{display:flex;gap:8px;flex-wrap:wrap}
+.voice-options{display:flex;flex-wrap:wrap;align-items:end;gap:12px 20px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.voice-options[hidden],.voice-ai[hidden]{display:none}
+.voice-options .inet-note{flex-basis:100%;margin:0}.voice-options .check{margin:0;min-height:40px;display:flex;align-items:center;gap:8px}
+.voice-field{display:flex;flex-direction:column;gap:6px;font-size:12px}.voice-field select{min-width:170px;max-width:280px}
+.voice-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.voice-bar input{flex:1 1 220px;min-width:0;font-weight:600}
+.voice-text{margin-top:12px;max-height:46vh;min-height:120px;overflow:auto;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.voice-line{display:flex;gap:10px;margin:0 0 10px}.voice-line time{flex:none;min-width:42px;font-size:12px;line-height:24px;opacity:.65;font-variant-numeric:tabular-nums}
+.voice-line b{flex:none;font-size:13px;line-height:24px;color:#6db8ff}.voice-line[data-source=pc] b{color:#5fd0a0}:root[data-theme=light] .voice-line b{color:#0b63b5}:root[data-theme=light] .voice-line[data-source=pc] b{color:#0b7048}
+#voice-partial .voice-line{opacity:.65;padding-left:52px}
+.voice-ai{margin-top:12px;padding:12px 16px;border-radius:12px;background:rgba(120,160,220,.1);font-size:14px;line-height:1.5}.voice-ai h3{margin:8px 0 4px;font-size:14px}.voice-ai p{margin:0 0 6px}.voice-ai ul{margin:0 0 6px;padding-left:20px}
+#voice-saved button{flex:none}
+
+/* Conexión remota: ocupa toda la página; durante una sesión, toda la ventana. */
+.remote-page{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}.remote-page>.page-head{padding:14px 24px 0}.remote-page .eyebrow{margin:0}#remote-frame{flex:1;width:100%;min-height:0;border:0;display:block}
+body.on-remote{grid-template-rows:38px 64px minmax(0,1fr)}body.on-remote>footer{display:none}body.on-remote>main{max-width:none;width:100%;padding:0;gap:0}body.on-remote #status:not(.error){display:none}body.on-remote.remote-live .remote-page>.page-head{display:none}
+body.on-remote.remote-live.remote-full{grid-template-rows:minmax(0,1fr)}body.on-remote.remote-live.remote-full>:not(main,dialog){display:none!important}

@@ -5,6 +5,9 @@
 #   - el fondo detrás de la barra: «x y ancho alto» (píxeles físicos) responde «B promedio dispersión»
 #     (brillo de 0 a 1). Solo se copia ese rectángulo; la barra usa protección de contenido, así que
 #     no aparece en la copia.
+#   - los programas a pantalla completa: con «fs on [pid de LumaCast]» avisa «F modo x y ancho alto»
+#     cuando cambia (0 = no hay, 1 = pantalla completa o sin bordes, 2 = exclusiva: juegos y
+#     presentaciones), para que la barra no se ponga encima de un juego. «fs off» lo detiene.
 # Corre con prioridad baja para no quitarle fluidez a los demás programas.
 $ErrorActionPreference = 'SilentlyContinue'
 try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
@@ -15,6 +18,38 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 public static class LumaBackdrop {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public Box Monitor, Work; public int Flags; }
+  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box rect);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int length);
+  // ¿La ventana en uso ocupa toda la pantalla? No cuentan el escritorio, la barra de tareas, las
+  // ventanas de LumaCast ni una ventana normal maximizada con la barra de tareas oculta.
+  public static string Fullscreen(uint own) {
+    int state; if (SHQueryUserNotificationState(out state) != 0) state = 0;
+    bool exclusive = state == 3 || state == 4;
+    var window = GetForegroundWindow();
+    if (window == IntPtr.Zero) return exclusive ? "2 0 0 0 0" : "0";
+    uint pid; GetWindowThreadProcessId(window, out pid);
+    var info = new MonitorInfo(); info.Size = Marshal.SizeOf(typeof(MonitorInfo));
+    Box rect;
+    if (!GetMonitorInfo(MonitorFromWindow(window, 2), ref info) || !GetWindowRect(window, out rect)) return exclusive ? "2 0 0 0 0" : "0";
+    var screen = info.Monitor;
+    string where = " " + screen.Left + " " + screen.Top + " " + (screen.Right - screen.Left) + " " + (screen.Bottom - screen.Top);
+    if (exclusive) return "2" + where;
+    if (pid == own) return "0";
+    var name = new System.Text.StringBuilder(64); GetClassName(window, name, 64);
+    switch (name.ToString()) { case "Progman": case "WorkerW": case "Shell_TrayWnd": case "Shell_SecondaryTrayWnd": case "XamlExplorerHostIslandWindow": case "ForegroundStaging": case "Windows.UI.Core.CoreWindow": return "0"; }
+    int style = GetWindowLong(window, -16);
+    bool normal = (style & 0x01000000) != 0 && (style & 0x00C00000) == 0x00C00000;
+    bool covers = rect.Left <= screen.Left && rect.Top <= screen.Top && rect.Right >= screen.Right && rect.Bottom >= screen.Bottom;
+    return covers && !normal ? "1" + where : "0";
+  }
   // Pedidos de LumaCast leídos en un hilo aparte: así la red puede salir cada segundo mientras se espera.
   static readonly System.Collections.Concurrent.BlockingCollection<string> lines = new System.Collections.Concurrent.BlockingCollection<string>();
   public static void Init() {
@@ -98,6 +133,7 @@ function Get-NetworkLine([string]$target, [int]$tick) {
 
 [Console]::Out.WriteLine('R')
 [Console]::Out.Flush()
+$fullOn = $false; $fullLast = ''; $fullNext = [DateTime]::MinValue; $own = [uint32]0
 $networkOn = $false; $target = ''; $next = [DateTime]::MinValue; $tick = 0
 while ($true) {
   # Espera pedidos sin gastar procesador; entre medio, la muestra de red de cada segundo.
@@ -107,6 +143,8 @@ while ($true) {
     $line = $line.Trim()
     if ($line -match '^net on(?:\s+([A-Za-z0-9.:-]{1,253}))?$') { $networkOn = $true; $target = "$($Matches[1])"; $next = [DateTime]::MinValue; $tick = 0 }
     elseif ($line -eq 'net off') { $networkOn = $false }
+    elseif ($line -match '^fs on(?:\s+(\d{1,9}))?$') { $fullOn = $true; $own = [uint32]"0$($Matches[1])"; $fullLast = ''; $fullNext = [DateTime]::MinValue }
+    elseif ($line -eq 'fs off') { $fullOn = $false }
     else {
       $parts = $line -split '\s+'
       $answer = ''
@@ -115,6 +153,11 @@ while ($true) {
       [Console]::Out.Flush()
     }
     continue
+  }
+  if ($fullOn -and [DateTime]::UtcNow -ge $fullNext) {
+    $fullNext = [DateTime]::UtcNow.AddMilliseconds(700)
+    $full = [LumaBackdrop]::Fullscreen($own)
+    if ($full -ne $fullLast) { $fullLast = $full; [Console]::Out.WriteLine('F ' + $full); [Console]::Out.Flush() }
   }
   if ($networkOn -and [DateTime]::UtcNow -ge $next) {
     $next = [DateTime]::UtcNow.AddMilliseconds(1000)

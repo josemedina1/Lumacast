@@ -5,7 +5,7 @@ const PROFILES = {
   fluid: { fps: 60, width: 1366, hint: 'motion', keep: 'maintain-framerate', bitrate: 6e6 },
   sharp: { fps: 30, width: 3840, hint: 'detail', keep: 'maintain-resolution', bitrate: 16e6 }
 };
-let name = '', mode = null, paused = false, peer = null, control = null, sender = null, stream = null, profile = 'auto', started = 0, lastMove = 0, pending = [], doing = '', failed = false, capturing = null;
+let name = '', mode = null, paused = false, peer = null, control = null, sender = null, stream = null, profile = 'auto', started = 0, lastMove = 0, pending = [], doing = '', failed = false, capturing = null, relay = null, relayed = false, lostAt = 0, retry = null, giveUp = null;
 
 function paint() {
   $('bar-text').textContent = `${name} ${mode === 'control' && !paused ? 'controla este equipo' : 'está viendo tu pantalla'}`;
@@ -20,7 +20,8 @@ async function accept(value) {
   started = Date.now(); $('request').hidden = true; $('bar').hidden = false; $('pause').hidden = mode !== 'control'; paint(); setInterval(paint, 1000);
 }
 async function tune() {
-  const p = PROFILES[profile], track = stream?.getVideoTracks()[0]; if (!sender || !track) return;
+  // Por el paso de respaldo se usa menos ancho de banda, para que no se acumule retraso.
+  const p = relayed ? { ...PROFILES[profile], bitrate: Math.min(3e6, PROFILES[profile].bitrate), width: Math.min(1600, PROFILES[profile].width) } : PROFILES[profile], track = stream?.getVideoTracks()[0]; if (!sender || !track) return;
   track.contentHint = p.hint; await track.applyConstraints({ frameRate: { max: p.fps } }).catch(() => {});
   const params = sender.getParameters(); if (!params.encodings?.length) return;
   Object.assign(params.encodings[0], { maxBitrate: p.bitrate, maxFramerate: p.fps, scaleResolutionDownBy: Math.max(1, (track.getSettings().width || p.width) / p.width), priority: 'high', networkPriority: 'high' });
@@ -35,6 +36,21 @@ async function startCapture() {
 }
 globalThis.startCapture = startCapture;
 const say = message => { if (control?.readyState === 'open') control.send(typeof message === 'string' ? message : JSON.stringify(message)); };
+
+// Si la conexión se corta (cambio de Wi-Fi, un microcorte), se busca otro camino sin cerrar la sesión.
+function lost() {
+  if (lostAt) return; lostAt = Date.now(); remote.tell('link', 'lost'); doing = 'Reconectando'; paint();
+  const again = () => void offer(true).catch(() => {}); again(); retry = setInterval(again, 7000); giveUp = setTimeout(() => remote.ask('end'), 45000);
+}
+function found() { clearTimeout(giveUp); clearInterval(retry); giveUp = retry = null; if (lostAt) { lostAt = 0; doing = ''; paint(); } remote.tell('link', 'connected'); void tune(); }
+async function offer(iceRestart = false) {
+  const next = await peer.createOffer({ iceRestart }); await peer.setLocalDescription(next); remote.tell('signal', { sdp: { type: 'offer', sdp: peer.localDescription.sdp } });
+}
+const addRelay = () => { if (relay && peer?.remoteDescription) void peer.addIceCandidate(relay).catch(() => {}); };
+setInterval(async () => {
+  if (peer?.connectionState !== 'connected') return; const report = await peer.getStats(); let pair; report.forEach(item => { if (item.type === 'transport') pair = report.get(item.selectedCandidatePairId); });
+  const remoteSide = pair && report.get(pair.remoteCandidateId), now = !!relay && remoteSide?.port === relay.port; if (now !== relayed) { relayed = now; void tune(); }
+}, 1500);
 
 async function connect(ice) {
   peer = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle' });
@@ -53,25 +69,26 @@ async function connect(ice) {
   };
   mouse.onmessage = event => { const [order, x, y] = JSON.parse(event.data); if (order > lastMove) { lastMove = order; remote.tell('data', JSON.stringify(['m', x, y])); } };
   peer.onicecandidate = ({ candidate }) => { if (candidate) remote.tell('signal', { candidate: candidate.toJSON() }); };
-  let lost; peer.onconnectionstatechange = () => { clearTimeout(lost); if (peer.connectionState === 'failed') void remote.ask('end'); if (peer.connectionState === 'disconnected') lost = setTimeout(() => remote.ask('end'), 20000); };
+  giveUp = setTimeout(() => remote.ask('end'), 45000); let wait;
+  peer.onconnectionstatechange = () => { clearTimeout(wait); if (peer.connectionState === 'connected') found(); if (peer.connectionState === 'failed') lost(); if (peer.connectionState === 'disconnected') wait = setTimeout(lost, 2500); };
   await capturing; if (stream) await sender.replaceTrack(stream.getVideoTracks()[0]);
-  const offer = await peer.createOffer();
-  await peer.setLocalDescription(offer); remote.tell('signal', { sdp: { type: 'offer', sdp: peer.localDescription.sdp } });
+  await offer();
 }
 async function signal({ sdp, candidate }) {
   // Empieza con buena calidad en vez de subir de a poco.
-  if (sdp?.type === 'answer') { await peer.setRemoteDescription({ type: 'answer', sdp: String(sdp.sdp).replace(/(a=fmtp:\d+ profile-id=\d[^\r\n]*)/g, '$1;x-google-start-bitrate=6000') }); for (const item of pending.splice(0)) await peer.addIceCandidate(item).catch(() => {}); await tune(); }
+  if (sdp?.type === 'answer') { await peer.setRemoteDescription({ type: 'answer', sdp: String(sdp.sdp).replace(/(a=fmtp:\d+ profile-id=\d[^\r\n]*)/g, '$1;x-google-start-bitrate=3000') }); addRelay(); for (const item of pending.splice(0)) await peer.addIceCandidate(item).catch(() => {}); await tune(); }
   else if (candidate) { if (peer?.remoteDescription) await peer.addIceCandidate(candidate).catch(() => {}); else pending.push(candidate); }
 }
 remote.on(message => {
   if (message.t === 'go') void connect(message.ice);
   else if (message.t === 'signal') void signal(message.data || {}).catch(() => {});
+  else if (message.t === 'relay') { relay = { ...message.candidate, port: message.port }; addRelay(); }
   else if (message.t === 'send') say(message.text);
   else if (message.t === 'doing') { doing = message.text; paint(); }
 });
 $('reject').onclick = () => remote.ask('reject'); $('view').onclick = () => accept('view'); $('control').onclick = () => accept('control'); $('end').onclick = () => remote.ask('end');
 $('pause').onclick = async () => { paused = await remote.ask('pause'); $('pause').textContent = paused ? 'Permitir control' : 'Pausar control'; paint(); };
-void remote.ask('state').then(state => { name = state.name; $('name').textContent = state.name; $('from').textContent = 'ID ' + state.from.replace(/(\d{3})(?=\d)/g, '$1 '); $('code').textContent = state.code; });
+void remote.ask('state').then(state => { name = state.name; $('name').textContent = state.name; if (state.tech) $('title').textContent = 'Soporte de TI quiere conectarse'; else $('sees').textContent = 'Si aceptas, verá tu pantalla y, con «Ver y controlar», podrá usar tu mouse y teclado. Puedes terminar cuando quieras.'; $('from').textContent = 'ID ' + state.from.replace(/(\d{3})(?=\d)/g, '$1 '); $('code').textContent = state.code; });
 // Un instante sin botones: evita aceptar por un clic que iba a otra ventana.
 for (const id of ['view', 'control']) $(id).disabled = true;
 setTimeout(() => { if (!mode) for (const id of ['view', 'control']) $(id).disabled = false; }, 900);

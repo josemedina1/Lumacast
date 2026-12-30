@@ -109,7 +109,7 @@ test('agentes: el enrutador elige al especialista y cada uno recibe solo sus her
   assert.equal(ai.pickAgent([{ role: 'user', content: 'mi impresora no imprime' }, { role: 'assistant', content: '...' }, { role: 'user', content: '[Resultado de la tarea «x»] Terminó bien.' }, { role: 'user', content: 'sí, hazlo' }]), 'impresoras');
   for (const id of Object.keys(ai.AGENTS)) {
     const setup = ai.agentSetup(id), names = setup.tools.map(tool => tool.function.name);
-    assert.ok(names.length <= 30, id + ': hasta 30 herramientas');
+    assert.ok(names.length <= 34, id + ': hasta 34 herramientas');
     if (id !== 'general') { assert.ok(names.includes('derivar'), id + ' puede derivar'); assert.ok(names.includes('ejecutar_tarea'), id + ' puede proponer tareas'); assert.match(setup.prompt, new RegExp(ai.AGENTS[id].name)); }
     for (const name of names) assert.ok(name === 'derivar' || ai.TOOL_LEVEL[name], id + ': herramienta desconocida ' + name);
   }
