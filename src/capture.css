@@ -23,3 +23,5 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;user-select:none;
 .size{position:fixed;padding:3px 7px;border-radius:6px;background:rgba(10,14,20,.85);color:#fff;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none;z-index:2}
 .note{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:8px;background:rgba(24,30,40,.94);color:#fff;z-index:3}
 [hidden]{display:none!important}
+.recording [data-mode=circle],.recording [data-mode=free],.recording .tools>:not(#record,#close,#rec-controls){display:none}
+.recording,.recording body{background:transparent}.recording .rec-menu{position:fixed}.recording .tools{gap:6px}.recording .tools .save,.recording .tools #close{height:34px}

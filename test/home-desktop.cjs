@@ -128,8 +128,22 @@ const root = path.resolve(__dirname, '..');
     assert.deepEqual(await orbData(), { avatar: 'penguin', color: 'lava' });
 
     // Herramientas: Transmitir pantalla primero y destacada.
-    const tools = await page.$$eval('.tools .tool', items => items.map(item => item.id));
-    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-voice', 'home-internet', 'home-capture', 'home-osupdates', 'home-fixall', 'home-diag', 'home-drivers', 'home-tpm', 'home-sap', 'home-vpn', 'home-lab']);
+    const tools = await page.$$eval('#home .tools .tool', items => items.map(item => item.id));
+    assert.deepEqual(tools, ['choose-send', 'home-remote', 'home-voice', 'home-internet', 'home-capture', 'home-record', 'home-fixall', 'home-vpn', 'home-lab']);
+    assert.deepEqual(await page.$$eval('#fix-modules .tool', items => items.map(item => item.id)), ['home-diag', 'home-osupdates', 'home-drivers', 'home-tpm', 'home-sap']);
+    // Menú escondido: franja de iconos con su nombre al pasar el mouse y los submódulos de Arregla todo.
+    assert.deepEqual(await page.$$eval('#nav-rail .rail-item', items => items.map(item => item.getAttribute('aria-label'))), ['Inicio', 'Transmitir pantalla', 'Conexión remota', 'Internet y conexiones', 'Captura de pantalla', 'Grabar pantalla', 'Arregla todo', 'Transcripción', 'VPN', 'En desarrollo']);
+    await page.hover('[data-rail=home-internet]'); await page.waitForSelector('#rail-tip:visible'); assert.equal(await page.textContent('#rail-tip'), 'Internet y conexiones'); await page.screenshot({ path: path.join(root, 'artifacts', 'menu-franja.png') });
+    await page.hover('[data-rail=home-fixall]'); await page.waitForFunction(() => document.getElementById('rail-tip').textContent === 'Arregla todo'); assert.equal((await page.$$('#rail-tip button')).length, 1, 'al pasar el mouse, solo el nombre');
+    // ☰ y los iconos comparten columna.
+    const middle = selector => page.$eval(selector, item => { const box = item.getBoundingClientRect(); return box.left + box.width / 2; }); assert.ok(Math.abs(await middle('#nav-toggle') - await middle('[data-rail=home]')) <= 1, 'alineado');
+    // El nombre también es un botón: abre la página o los submódulos, igual que su icono.
+    await page.hover('[data-rail=home-record]'); await page.click('#rail-tip .rail-name'); await page.waitForSelector('#record:visible'); await page.click('[data-rail=home]'); await page.waitForSelector('#home:visible'); await page.hover('[data-rail=home-fixall]'); await page.waitForFunction(() => document.getElementById('rail-tip').textContent === 'Arregla todo'); await page.click('#rail-tip .rail-name'); await page.waitForSelector('#rail-tip.has-subs:visible'); await page.mouse.move(700, 500); await page.waitForTimeout(350); assert.equal(await page.isVisible('#rail-tip'), true, 'queda abierta'); assert.equal(await page.isVisible('#home'), true); assert.deepEqual(await page.$$eval('#rail-tip button', items => items.map(item => item.textContent)), ['Arregla todoAbrir →', 'Diagnóstico del PC', 'Actualizar Windows', 'Controladores', 'TPM', 'SAP']); await page.screenshot({ path: path.join(root, 'artifacts', 'menu-franja-sub.png') });
+    await page.click('#rail-tip button:nth-of-type(5)'); await page.waitForSelector('#tpm:visible'); assert.equal(await page.isVisible('#rail-tip'), false); assert.equal(await page.getAttribute('[data-rail=home-fixall]', 'aria-current'), 'page');
+    await page.click('#tpm-back'); await page.waitForSelector('#fixall:visible'); await page.click('[data-rail=home]'); await page.waitForSelector('#home:visible'); await page.click('[data-rail=home-fixall]'); await page.click('#rail-tip .rail-title'); await page.waitForSelector('#fixall:visible'); await page.click('[data-rail=home-fixall]'); await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#rail-tip'), false);
+    // El botón ☰ sigue a la vista y esconde el menú que abrió.
+    await page.click('#nav-toggle'); await page.waitForSelector('#nav-drawer.is-open'); await page.waitForTimeout(300); await page.click('#nav-toggle'); await page.waitForSelector('#nav-drawer', { state: 'hidden' }); await page.click('#nav-toggle'); await page.waitForSelector('#nav-fix [data-go=home-sap]:visible'); await page.waitForTimeout(300); await page.screenshot({ path: path.join(root, 'artifacts', 'menu-abierto.png') });
+    await page.click('#nav-fix-toggle'); assert.equal(await page.isVisible('#nav-fix'), false); await page.keyboard.press('Escape'); await page.waitForSelector('#nav-drawer', { state: 'hidden' }); await page.click('[data-rail=home]'); await page.waitForSelector('#home:visible');
     assert.equal(await page.evaluate(() => document.getElementById('choose-send').classList.contains('tool-primary')), true);
 
     // Tema, actualización y barra flotante ya no están en Inicio (Configuración arriba y minimizar).

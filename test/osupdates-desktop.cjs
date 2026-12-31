@@ -20,7 +20,7 @@ const exe = path.join(root, 'vendor', 'updates-service', 'LumaCastUpdatesService
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.waitForSelector('#choose-send:enabled');
     // Desde Inicio y desde el menú ☰.
-    await page.click('#home-osupdates'); await page.waitForSelector('#osupdates:visible');
+    await page.click('#home-fixall'); await page.click('#home-osupdates'); await page.waitForSelector('#osupdates:visible');
     await page.waitForFunction(() => /^(Busca las actualizaciones de Windows|Reinicio pendiente)$/.test(document.getElementById('osu-headline').textContent));
     assert.equal(await page.isVisible('#osu-setup'), false, 'Servicio listo: sin aviso de activar');
     assert.match(await page.textContent('#osu-windows'), /Windows/);
@@ -35,7 +35,7 @@ const exe = path.join(root, 'vendor', 'updates-service', 'LumaCastUpdatesService
     assert.equal(await page.$$eval('#osu-list-normal input', items => items.length), 0);
     assert.equal(await page.$$eval('#osu-list-optional .osu-item', items => items.length), await page.$$eval('#osu-list-optional input', items => items.length));
     await page.screenshot({ path: path.join(root, 'artifacts', 'actualizaciones-so.png') });
-    await page.click('#osu-back'); await page.waitForSelector('#home:visible');
+    await page.click('#osu-back'); await page.waitForSelector('#fixall:visible');
     await page.click('#nav-toggle'); await page.click('[data-go="home-osupdates"]'); await page.waitForSelector('#osupdates:visible');
     assert.deepEqual(errors, []);
     console.log(`OK Actualizaciones S.O: servicio en consola, búsqueda real de Windows Update («${headline}», ${shown} en la lista), opcionales con casillas, Volver y menú ☰.`);

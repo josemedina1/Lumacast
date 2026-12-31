@@ -19,6 +19,7 @@ window.LumaVoice = (() => {
   function line(item) {
     const row = make('p', '', 'voice-line'); row.dataset.source = item.source; row.append(make('time', clock(item.start)));
     if (NAMES[item.source] && view.current.sources.length > 1) row.append(make('b', NAMES[item.source]));
+    if (item.lang && new Set(view.current.segments.map(part => part.lang)).size > 1) { const tag = make('i', item.lang.toUpperCase(), 'voice-tag'); tag.title = view.langs[item.lang] || ''; row.append(tag); }
     row.append(make('span', item.text)); return row;
   }
   const following = box => box.scrollTop + box.clientHeight >= box.scrollHeight - 60;
@@ -120,7 +121,7 @@ window.LumaVoice = (() => {
   async function run(task, text = '') { if (working) return; working = true; say(text); render(); try { const next = await task(); if (next?.phase) { view = next; paintText(); } say(''); } catch (error) { say(cleanError(error)); } working = false; render(); }
 
   // ---- Opciones ----
-  function savePrefs() { try { localStorage.setItem('luma-voice', JSON.stringify({ lang: $('voice-lang').value, mic: $('voice-mic').checked, pc: $('voice-pc').checked, device: $('voice-device').value })); } catch { /* sin guardar */ } }
+  function savePrefs() { try { localStorage.setItem('luma-voice', JSON.stringify({ v: 2, lang: $('voice-lang').value, mic: $('voice-mic').checked, pc: $('voice-pc').checked, device: $('voice-device').value })); } catch { /* sin guardar */ } }
   function prefs() { try { return JSON.parse(localStorage.getItem('luma-voice')) || {}; } catch { return {}; } }
   async function fillDevices() {
     const wanted = $('voice-device').value || prefs().device || ''; let list = []; try { list = (await navigator.mediaDevices.enumerateDevices()).filter(item => item.kind === 'audioinput' && item.deviceId && !['default', 'communications'].includes(item.deviceId)); } catch { /* sin permiso */ }
@@ -129,7 +130,7 @@ window.LumaVoice = (() => {
   }
   async function open() {
     show('voice'); status('Transcripción de reuniones.'); $('voice-back').focus();
-    try { const next = await api.voiceState(); const first = !view; view = next; if (first) { const saved = prefs(); if (saved.lang in next.langs) $('voice-lang').value = saved.lang; if (typeof saved.mic === 'boolean') { $('voice-mic').checked = saved.mic; $('voice-pc').checked = saved.pc; } } paintText(); render(); void fillDevices(); } catch (error) { say(cleanError(error)); }
+    try { const next = await api.voiceState(); const first = !view; view = next; if (first) { const saved = prefs(); if (saved.v === 2 && saved.lang in next.langs) /* antes no existía «Detectar idioma»: se parte con él */ $('voice-lang').value = saved.lang; if (typeof saved.mic === 'boolean') { $('voice-mic').checked = saved.mic; $('voice-pc').checked = saved.pc; } } paintText(); render(); void fillDevices(); } catch (error) { say(cleanError(error)); }
   }
   $('home-voice').onclick = () => { if (!busy) void open(); };
   $('voice-back').onclick = () => { if (!busy) void initialize(); };

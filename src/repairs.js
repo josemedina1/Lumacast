@@ -2,6 +2,7 @@
 // como sistema) y lectura del diagnóstico del TPM en lenguaje simple. Windows 10 y 11.
 const fs = require('node:fs');
 const path = require('node:path');
+const { historyProblems } = require('./tpm-history');
 
 const REPAIRS = [
   { id: 'network', title: 'Red e internet', text: 'Sin internet, páginas que no cargan o la VPN que no conecta: limpia el DNS y restablece Winsock y la configuración IP.', time: '1 min', reboot: true },
@@ -24,9 +25,10 @@ const BIOS_STEPS = [
 
 // Recibe el informe que arma el servicio (Get-Tpm, WMI, dispositivos, tarea y eventos) y entrega el
 // estado general y la lista de problemas, cada uno con su solución automática o sus pasos.
-function diagnoseTpm(report) {
-  if (report && report.admin === false) return { status: 'unknown', title: 'No se pudo revisar el TPM', summary: 'Windows solo muestra el TPM con permisos de administrador. Activa o actualiza el servicio de LumaCast y revisa de nuevo.', problems: [], fixes: [] };
-  if (!report || typeof report !== 'object') return { status: 'unknown', title: 'No se pudo revisar el TPM', summary: 'El servicio de LumaCast no entregó el estado del TPM. Revisa de nuevo en un momento.', problems: [], fixes: [] };
+function diagnoseTpm(report, history = null) {
+  const past = historyProblems(history);
+  if (report && report.admin === false) return { status: 'unknown', title: 'No se pudo revisar el TPM', summary: 'Windows solo muestra el TPM con permisos de administrador. Activa o actualiza el servicio de LumaCast y revisa de nuevo.', problems: past, fixes: [] };
+  if (!report || typeof report !== 'object') return { status: 'unknown', title: 'No se pudo revisar el TPM', summary: 'El servicio de LumaCast no entregó el estado del TPM. Revisa de nuevo en un momento.', problems: past, fixes: [] };
   const problems = [];
   const bitlocker = /^(On|1)$/i.test(String(report.bitlocker || ''));
   const recoveryNote = bitlocker ? 'BitLocker está activo en este equipo: antes de entrar a la BIOS ten a mano la clave de recuperación (la tiene TI o está en tu cuenta Microsoft), porque Windows puede pedirla al volver.' : '';
@@ -45,12 +47,15 @@ function diagnoseTpm(report) {
   if (brokenDevice) problems.push({ id: 'device', level: 'error', title: 'El dispositivo TPM tiene un error', detail: `«${brokenDevice.name}» aparece con un problema en el Administrador de dispositivos (código ${brokenDevice.problem}).`, fix: 'device' });
   const blockedByOther = report.enabled === false || report.activated === false || flag(report.restartPending) || flag(report.lockedOut);
   if (!flag(report.ready) && !blockedByOther) problems.push({ id: 'not-ready', level: 'error', title: 'El TPM no está listo para usarse', detail: 'El TPM está activo pero Windows no terminó de prepararlo. Por eso fallan Windows Hello, BitLocker, Office o Teams.', fix: 'prepare' });
+  // «No está listo» ya explica una verificación fallida: no se repite.
+  problems.push(...past.filter(item => !(item.id === 'attestation' && problems.some(problem => problem.id === 'not-ready'))));
+  if (history?.secureBoot === false) problems.push({ id: 'secure-boot', level: 'warn', title: 'El arranque seguro está desactivado', detail: 'Los juegos y programas que revisan el TPM también suelen pedir el arranque seguro (Secure Boot). Se activa en la BIOS.', steps: ['Entra a la BIOS como se explica arriba o desde Configuración › Sistema › Recuperación › Inicio avanzado.', 'Busca «Secure Boot» o «Arranque seguro» y déjalo en «Enabled». Si aparece en gris, el modo de arranque debe ser UEFI: consulta con TI antes de cambiarlo.', recoveryNote, 'Guarda y revisa de nuevo.'].filter(Boolean) });
   const spec = String(report.specVersion || '');
   if (/^1\.2/.test(spec)) problems.push({ id: 'tpm12', level: 'warn', title: 'El TPM es versión 1.2', detail: 'Windows 11 y Microsoft 365 esperan TPM 2.0. En muchos equipos se cambia actualizando el firmware del TPM con la herramienta del fabricante.', steps: ['Avisa a TI para actualizar el firmware del TPM con la herramienta oficial del fabricante del equipo (Lenovo, HP, Dell…).'] });
   if (report.maintenanceTask === 'Disabled' || (report.maintenanceTask === 'missing' && !flag(report.ready))) problems.push({ id: 'task', level: 'warn', title: 'La revisión automática del TPM de Windows está apagada', detail: 'Windows usa la tarea «Tpm-Maintenance» para mantener el TPM preparado. Apagada, los errores vuelven.', fix: 'prepare' });
   if (/disabled/i.test(String(report.autoProvisioning || ''))) problems.push({ id: 'autoprov', level: 'info', title: 'La preparación automática del TPM está apagada', detail: 'Normalmente viene activada; si está apagada suele ser una decisión de TI. LumaCast igual revisa el TPM todos los días y lo prepara si hace falta.', steps: ['Si no sabes por qué está apagada, consulta con TI.'] });
   const events = Array.isArray(report.events) ? report.events : report.events ? [report.events] : [];
-  if (events.length && !problems.length) problems.push({ id: 'events', level: 'info', title: `Windows registró ${events.length} ${events.length === 1 ? 'aviso' : 'avisos'} del TPM en las últimas 2 semanas`, detail: 'El TPM funciona ahora. Si los avisos se repiten, conviene actualizar la BIOS y el firmware del TPM con la herramienta del fabricante.', events: events.slice(0, 5) });
+  if (events.length && !problems.length && !history) problems.push({ id: 'events', level: 'info', title: `Windows registró ${events.length} ${events.length === 1 ? 'aviso' : 'avisos'} del TPM en las últimas 2 semanas`, detail: 'El TPM funciona ahora. Si los avisos se repiten, conviene actualizar la BIOS y el firmware del TPM con la herramienta del fabricante.', events: events.slice(0, 5) });
   return finish(problems, report);
 }
 
@@ -61,8 +66,9 @@ function finish(problems, report) {
   const name = [report.manufacturer, report.specVersion ? 'TPM ' + String(report.specVersion).split(',')[0].trim() : ''].filter(Boolean).join(' · ');
   const title = status === 'ok' ? 'El TPM funciona bien' : status === 'warn' ? 'El TPM funciona, con avisos' : 'El TPM tiene problemas';
   const fixes = [...new Set(problems.map(problem => problem.fix).filter(Boolean))];
+  const bios = problems.some(problem => problem.bios);
   const summary = status === 'ok' ? 'Está activo y preparado. LumaCast lo revisa solo todos los días y lo vuelve a preparar si hace falta.'
-    : fixes.length ? 'LumaCast puede arreglar ' + (fixes.length === problems.length ? 'todo esto' : 'parte de esto') + ' ahora mismo.' : 'Esto necesita un paso fuera de Windows; abajo están las instrucciones.';
+    : fixes.length ? 'LumaCast puede arreglar ' + (fixes.length === problems.length ? 'todo esto' : 'parte de esto') + ' ahora mismo.' : bios ? 'El siguiente paso es la BIOS: usa «Buscar BIOS nueva», más abajo.' : 'Esto necesita un paso fuera de Windows; abajo están las instrucciones.';
   return { status, title, summary, name, os: String(report.os || ''), bitlocker: String(report.bitlocker || ''), policyManaged: flag(report.policyManaged), problems, fixes };
 }
 

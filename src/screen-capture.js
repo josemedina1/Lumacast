@@ -32,29 +32,40 @@ class ScreenCapture {
     this.win = null; this.shot = null; this.lastFormat = 'png'; this.starting = false;
     const own = event => this.win && !this.win.isDestroyed() && event.sender === this.win.webContents;
     const on = (name, handler) => ipcMain.handle(name, (event, ...args) => { if (!own(event)) throw new Error('Origen no autorizado.'); return handler(...args); });
-    on('capture-get', () => this.shot && { image: this.shot.image, format: this.lastFormat });
+    on('capture-get', () => this.shot && { image: this.shot.image, format: this.lastFormat, record: !!this.picking, full: !!this.picking?.full });
+    on('capture-ready', () => { if (!this.picking || !this.open) return; this.win.show(); this.win.focus(); this.picking.ready?.(); });
+    on('capture-record', area => { if (!this.picking) throw new Error('No se está eligiendo una zona.'); this.picking.found = { display: this.shot.display, area }; this.close(); });
     // Portapapeles de Electron 44: se escribe un elemento «image/png».
     on('capture-copy', async data => { const bytes = checkImage('png', data); await clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]); this.close(); return { ok: true }; });
     on('capture-save', (format, data) => this.save(format, data));
     on('capture-close', () => { this.close(); return { ok: true }; });
   }
+  // Solo elegir una zona (Grabar pantalla): devuelve { display, area } o null si se cancela.
+  // Va sobre la pantalla en vivo: congelarla demora más de un segundo en Windows y para grabar no hace falta.
+  async pick({ display = null, full = false, ready = null } = {}) {
+    if (this.open || this.starting) throw new Error('Cierra la captura de pantalla primero.');
+    const picking = this.picking = { found: null, full, ready }, closed = new Promise(resolve => { picking.done = resolve; });
+    try { await this.start(display || screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); return await closed; } catch (error) { if (picking.found === null && !this.open) this.picking = null; throw error; } finally { if (this.picking === picking) this.picking = null; }
+  }
   get open() { return !!this.win && !this.win.isDestroyed(); }
   // Toma la pantalla donde está el mouse (en píxeles reales) y abre la ventana de selección encima.
-  async start() {
+  async start(live = null) {
     if (this.open) { this.win.focus(); return { ok: true }; }
     if (this.starting) return { ok: true };
     this.starting = true;
     try {
-      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const display = live || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      if (!live) {
       const size = { width: Math.round(display.bounds.width * display.scaleFactor), height: Math.round(display.bounds.height * display.scaleFactor) };
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
       const source = sources.find(item => item.display_id === String(display.id)) || (sources.length === 1 ? sources[0] : null);
       if (!source || source.thumbnail.isEmpty()) throw new Error('No se pudo capturar la pantalla.');
       this.shot = { image: source.thumbnail.toDataURL(), display };
+      } else this.shot = { image: '', display };
       const { bounds } = display;
       const win = new BrowserWindow({
         x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height, show: false, title: 'LumaCast · Captura',
-        frame: false, backgroundColor: '#000000', hasShadow: false, skipTaskbar: true, alwaysOnTop: true, enableLargerThanScreen: true,
+        frame: false, ...(live ? { transparent: true, backgroundColor: '#00000000' } : { backgroundColor: '#000000' }), hasShadow: false, skipTaskbar: true, alwaysOnTop: true, enableLargerThanScreen: true,
         resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, thickFrame: false,
         webPreferences: { preload: path.join(__dirname, 'capture-preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true }
       });
@@ -62,9 +73,9 @@ class ScreenCapture {
       win.setAlwaysOnTop(true, 'screen-saver');
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       win.webContents.on('will-navigate', event => event.preventDefault());
-      win.on('closed', () => { if (this.win === win) { this.win = null; this.shot = null; this.onClosed(); } });
-      win.once('ready-to-show', () => { if (win.isDestroyed()) return; win.setBounds(bounds); win.show(); win.focus(); });
-      await win.loadFile(path.join(__dirname, 'capture.html'));
+      win.on('closed', () => { if (this.win === win) { this.win = null; this.shot = null; if (this.picking) this.picking.done(this.picking.found); else this.onClosed(); } });
+      win.once('ready-to-show', () => { if (win.isDestroyed()) return; win.setBounds(bounds); if (!live) { win.show(); win.focus(); } });
+      await win.loadFile(path.join(__dirname, 'capture.html'), live ? { query: { grabar: '1' } } : {});
       return { ok: true };
     } finally { this.starting = false; }
   }

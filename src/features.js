@@ -5,8 +5,8 @@
 const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
 const FEATURES = [
   { id: 'cast', name: 'Transmitir pantalla' }, { id: 'remote', name: 'Conexión remota' }, { id: 'voice', name: 'Transcripción' },
-  { id: 'internet', name: 'Internet y conexiones' }, { id: 'capture', name: 'Captura de pantalla' },
-  { id: 'osupdates', name: 'Actualizaciones S.O' }, { id: 'fixall', name: 'Arregla todo' },
+  { id: 'internet', name: 'Internet y conexiones' }, { id: 'capture', name: 'Captura de pantalla' }, { id: 'record', name: 'Grabar pantalla' },
+  { id: 'osupdates', name: 'Actualizar Windows' }, { id: 'fixall', name: 'Arregla todo' },
   { id: 'diag', name: 'Diagnóstico del PC' }, { id: 'drivers', name: 'Controladores' },
   { id: 'tpm', name: 'TPM' }, { id: 'sap', name: 'SAP' }, { id: 'vpn', name: 'VPN' },
   { id: 'ai', name: 'Asistente de IA' }, { id: 'weather', name: 'Clima' }, { id: 'dock', name: 'Dock del escritorio' },
@@ -17,8 +17,9 @@ const FEATURES = [
 const IDS = FEATURES.map(item => item.id), EXTRAS = FEATURES.filter(item => item.extra).map(item => item.id);
 const toolsOf = list => list.filter(id => !EXTRAS.includes(id));
 // Burbujas de la barra flotante y órdenes que dependen de cada función.
-const BUBBLES = { 'tool-cast': 'cast', 'tool-net': 'internet', 'tool-vpn': 'vpn', 'tool-gemini': 'ai', 'tool-theme': 'look', 'tool-update': 'update', 'tool-weather': 'weather' };
-const COMMANDS = { transmit: 'cast', internet: 'internet', vpn: 'vpn', 'vpn-connect': 'vpn', theme: 'look', updates: 'update', weather: 'weather' };
+const { CATALOG } = require('./bubbles');
+const BUBBLES = { ...Object.fromEntries(CATALOG.filter(item => item.feature).map(item => [item.id, item.feature])), 'tool-theme': 'look', 'tool-update': 'update', 'tool-weather': 'weather', 'tool-edit': 'widget' };
+const COMMANDS = { transmit: 'cast', internet: 'internet', vpn: 'vpn', 'vpn-connect': 'vpn', theme: 'look', updates: 'update', weather: 'weather', ...Object.fromEntries(CATALOG.filter(item => item.command).map(item => [item.command, item.feature])) };
 const UNLOCK_TIME = 10 * 60 * 1000, MAX_TRIES = 5, WAIT_AFTER = 30000;
 const hashPin = (pin, salt) => crypto.scryptSync(pin, Buffer.from(salt, 'hex'), 32).toString('hex');
 
@@ -35,7 +36,8 @@ class Features {
   }
   allows(id) { return !this.shown || this.shown.includes(id); }
   allowsCommand(command) { return !COMMANDS[command] || this.allows(COMMANDS[command]); }
-  hiddenBubbles() { return Object.keys(BUBBLES).filter(id => !this.allows(BUBBLES[id])); }
+  // «Solo transmitir»: no hay burbujas que elegir.
+  hiddenBubbles() { const only = this.state().castOnly; return Object.keys(BUBBLES).filter(id => !this.allows(BUBBLES[id]) || (only && id === 'tool-edit')); }
   get needsPin() { return !!this.pin && this.now() >= this.unlockedUntil; }
   state() {
     const tools = toolsOf(this.shown || IDS);

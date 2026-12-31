@@ -111,7 +111,7 @@ const root = path.join(__dirname, '..');
     assert.ok(Math.abs(after.top - before.top) < 2, 'el bloque del avatar no se mueve');
     // Aro de uso y panel de límites.
     assert.match(await page.textContent('#ai-ring-text'), /^\d+%$/);
-    assert.deepEqual(await page.$$eval('.ai-bar > *:not([hidden])', items => items.map(item => item.id)), ['ai-usage-open', 'ai-model', 'ai-profile-chip', 'ai-clear', 'ai-connect-open'], 'el aro va primero, a la izquierda del modelo');
+    assert.deepEqual(await page.$$eval('.ai-bar > *:not([hidden])', items => items.map(item => item.id)), ['ai-usage-open', 'ai-model', 'ai-clear', 'ai-connect-open'], 'el aro va primero, a la izquierda del modelo');
     assert.equal(await page.textContent('#ai-connect-open'), '', 'Configuraciones es solo la tuerca');
     await page.hover('#ai-connect-open');
     await page.waitForFunction(() => getComputedStyle(document.getElementById('ai-connect-open'), '::after').opacity === '1');

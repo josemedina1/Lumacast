@@ -9,6 +9,20 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 
 ## Cambios de esta entrega
 
+### Grabar pantalla, menú más corto y mejor transcripción (nuevo)
+- **Grabar pantalla:** una zona o la pantalla completa, con micrófono, audio del PC y cámara a elección. Se puede pausar, y el video MP4 queda en Videos\Grabaciones-LumaCast.
+- **Al elegir la zona y mientras grabas** se puede silenciar el micrófono, apagar la cámara o cambiar de dispositivo con sus flechas, sin cortar el video. La selección se abre al instante.
+- **Burbujas a tu gusto:** elige cuáles muestra el menú del avatar y en qué orden (tuerca → Burbujas). Si no caben, giran a su alrededor con la rueda del mouse.
+- **Dock del escritorio:** la lista de apps muestra sus iconos, en tarjetas del mismo tamaño.
+- **La tuerca** ya no abre la configuración de la transmisión en otros módulos, y «Volver» regresa a donde estabas.
+- **Transcripción detecta el idioma sola,** frase por frase (español, inglés, portugués e italiano), y usa el modo preciso del motor. Sigue sin usar internet.
+- **Menú lateral:** al esconderse deja los iconos, con el nombre al pasar el mouse. ☰ lo muestra y lo esconde.
+- **Arregla todo** reúne Diagnóstico del PC, Actualizar Windows, Controladores, TPM y SAP. Las reparaciones con casillas están en «Opciones avanzadas».
+- **TPM:** historial de 60 días, lo que piden los juegos, aviso antes de que falle y búsqueda de la BIOS oficial.
+- **Conexión remota:** «Mis equipos» guarda los equipos con el nombre que elijas.
+- **Test de velocidad más fiel:** usa dos servidores en Santiago a la vez, descarta el arranque de la conexión y mide el ping real. Si un servidor limita las pruebas, sigue con el otro.
+- **IA:** el perfil de TI se cambia en Configuraciones; la lista de modelos muestra cuánto llevas usado de cada uno.
+
 ### Transcripción de reuniones (nueva)
 - **Inicio → Transcripción** pasa la voz a texto en vivo: español, inglés, portugués e italiano, con puntuación y la hora de cada intervención.
 - Escucha el micrófono (reuniones presenciales), el audio del PC (Teams, Meet, Zoom) o los dos; con los dos separa «Yo» de «Reunión». También transcribe un archivo de audio o video.
@@ -59,8 +73,8 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 - **Avatar** y **Barra flotante** también se pueden ocultar. Sin barra flotante, al minimizar o cerrar, el emisor queda en la barra de tareas de Windows y el receptor en el icono junto al reloj.
 - **Para volver al panel:** la tuerca ⚙ de siempre, arriba a la derecha, Ctrl + Shift + F, o clic derecho en el icono junto al reloj → **Funciones visibles**. Con un **PIN** opcional, solo TI puede cambiarlo.
 
-### Aviso de actualizaciones del S.O
-- **La barra flotante avisa cuando hay actualizaciones de Windows por instalar:** el avatar dice «Tienes actualizaciones pendientes» en un globo de texto. Un clic en el globo abre Actualizaciones S.O.
+### Aviso de actualizaciones de Windows
+- **La barra flotante avisa cuando hay actualizaciones de Windows por instalar:** el avatar dice «Tienes actualizaciones pendientes» en un globo de texto. Un clic en el globo abre Actualizar Windows.
 - Revisa una vez al día y solo consulta: no descarga, no instala ni quita pausas. Mientras sigan pendientes, el aviso se repite cada 4 horas; nunca durante una transmisión.
 
 ### VPN
@@ -140,7 +154,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 - **La IA usa los módulos de LumaCast:** cuando se le pide una acción («reinicia mi OneDrive», «conecta la VPN», «mide mi internet») la hace con la herramienta del módulo que corresponde, sin dar pasos para que lo haga el usuario. Nuevas herramientas: revisar y reiniciar OneDrive, medir la velocidad de internet, conectar y desconectar la VPN.
 - **Módulo OneDrive y autoguardado disponible:** ya no es solo vista previa. Muestra si OneDrive está abierto, la cuenta (trabajo o personal) y la carpeta, y reinicia OneDrive en un clic con el comando oficial de Microsoft (cierra y vuelve a abrir; no borra archivos).
 
-### Actualizaciones S.O (nueva)
+### Actualizar Windows (nueva)
 - Nueva herramienta en Inicio y en el menú ☰: busca, descarga e instala las actualizaciones de Windows desde LumaCast, en segundo plano y sin abrir Windows Update ni otras ventanas.
 - Muestra la versión de Windows, las actualizaciones disponibles, el avance de la descarga y de la instalación (barra con porcentaje y estado de cada una) y avisa «Reinicia el equipo para terminar» cuando hace falta. Nunca reinicia sin avisar; «Reiniciar ahora» pide confirmar y da 30 segundos.
 - Actualizaciones opcionales (como en «Opciones avanzadas» de Windows: controladores, versiones preliminares y nuevas versiones de Windows) en una lista aparte, con casillas para instalar solo las elegidas.
@@ -174,7 +188,7 @@ Aplicación de escritorio Windows x64 para compartir una pantalla o una ventana 
 - **Diagnóstico rápido (1 minuto):** sistema, procesador y temperatura, RAM, discos (salud, desgaste, espacio y errores del último mes), tarjeta de video, batería (capacidad restante), red (router, internet y DNS), sonido, dispositivos con error, estabilidad (pantallazos azules, apagados inesperados, cierres de programas), seguridad (antivirus, firewall, arranque seguro, TPM) y software.
 - **Test completo (5 a 10 minutos):** además mide el rendimiento con la herramienta de Windows (procesador, memoria, disco y gráficos), revisa el sistema de archivos de C: y los componentes de Windows.
 - **Pruebas:** sonido (tono izquierda y derecha), RAM al reiniciar (prueba de memoria de Windows) y acceso al test de internet.
-- Cada problema trae su solución con un botón: Arregla todo, Controladores, TPM, Actualizaciones S.O o el test de internet. El diagnóstico solo lee; no cambia nada.
+- Cada problema trae su solución con un botón: Arregla todo, Controladores, TPM, Actualizar Windows o el test de internet. El diagnóstico solo lee; no cambia nada.
 - **Arregla todo** suma la reparación de **Sonido** (reactiva y reinicia los servicios de audio de Windows). El servicio de LumaCast pasa a la versión 1.2.0.
 
 ### Arregla todo (nueva)

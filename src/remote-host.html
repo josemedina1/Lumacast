@@ -12,10 +12,12 @@
   <div class="who"><div><b id="name"></b><span id="from"></span></div><div class="code"><span>Código</span><b id="code"></b></div></div>
   <p class="note">Confirma con esa persona que ve el mismo código. Si no esperabas esta conexión, recházala.</p>
   <p class="note" id="sees">Si aceptas, verá tu pantalla, los programas abiertos, el estado de este equipo y el nombre y correo de tu cuenta Microsoft. Puedes terminar cuando quieras.</p>
+  <label class="full" id="full-row"><input id="full" type="checkbox" checked><span><b>Permitir control total</b>Incluye el Administrador de tareas y los instaladores. Windows te pedirá permiso.</span></label>
   <div class="actions"><button id="reject" type="button">Rechazar</button><button id="view" type="button">Solo ver</button><button id="control" class="main" type="button">Ver y controlar</button></div>
 </section>
 <section id="bar" hidden>
   <i class="dot" aria-hidden="true"></i><div class="line"><b id="bar-text"></b><span id="bar-detail"></span></div>
+  <button id="full-no" type="button" hidden>Ahora no</button><button id="full-yes" class="main" type="button" hidden>Permitir</button>
   <button id="pause" type="button">Pausar control</button><button id="end" class="end" type="button">Terminar</button>
 </section>
 <script src="remote-host.js"></script>

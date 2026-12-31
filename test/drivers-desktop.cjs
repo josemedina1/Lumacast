@@ -22,7 +22,7 @@ const exe = path.join(root, 'vendor', 'updates-service', 'LumaCastUpdatesService
     await page.waitForSelector('#choose-send:enabled');
     await fs.mkdir(path.join(root, 'artifacts'), { recursive: true });
     // Controladores
-    await page.click('#home-drivers'); await page.waitForSelector('#drivers:visible');
+    await page.click('#home-fixall'); await page.click('#home-drivers'); await page.waitForSelector('#drivers:visible');
     await page.waitForFunction(() => document.querySelectorAll('#drv-list .drv-item').length > 5, null, { timeout: 60000 });
     const count = await page.$$eval('#drv-list .drv-item', items => items.length);
     const audio = page.locator('.drv-item', { hasText: 'Realtek(R) Audio' }).first();
@@ -51,7 +51,7 @@ const exe = path.join(root, 'vendor', 'updates-service', 'LumaCastUpdatesService
     const cards = await page.$$eval('#diag-grid .diag-card h3', items => items.map(item => item.textContent));
     for (const name of ['Disco', 'Memoria RAM', 'Red e internet', 'Sonido', 'Seguridad']) assert.ok(cards.includes(name), 'falta ' + name);
     await page.screenshot({ path: path.join(root, 'artifacts', 'diagnostico.png') });
-    await page.click('#diag-back'); await page.waitForSelector('#home:visible');
+    await page.click('#diag-back'); await page.waitForSelector('#fixall:visible');
     assert.deepEqual(errors, []);
     console.log(`OK Controladores (${count} dispositivos; ${searched.replace(/\s+/g, ' ')}…; NVIDIA: ${gpu}) y Diagnóstico rápido («${headline}», ${cards.length} categorías).`);
   } finally {

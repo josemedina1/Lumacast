@@ -44,6 +44,11 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
     return { features, shown: shown || features.map(item => item.id), restricted: !!shown, castOnly: tools.length === 1 && tools[0] === 'cast', hasPin: !!pin, needsPin: !!pin && !unlocked };
   }
   const tsg = {
+    recordState: async () => ({ phase: 'idle', folder: 'Videos\\Grabaciones-LumaCast', list: [{ name: 'Grabación 2026-12-30 10.15.00.mp4', size: 18400000, time: Date.now(), seconds: 74 }], displays: [{ id: '1', name: 'Pantalla 1 (principal)', size: '1920 × 1080' }, { id: '2', name: 'Pantalla 2', size: '1920 × 1080' }] }),
+    voiceState: async () => ({ phase: 'idle', current: null, partial: {}, lag: 0, list: [], langs: { auto: 'Detectar idioma', es: 'Español', en: 'Inglés', pt: 'Portugués', it: 'Italiano' } }),
+    // Arregla todo: las mismas casillas de la app, sin poder ejecutarlas.
+    osUpdatesState: async () => ({ supported: true, service: { installed: true, running: true, available: true } }),
+    repairsState: async () => ({ catalog: __REPAIRS__, repair: {}, tpm: null, tpmHistory: null }),
     featuresState: async () => featuresState(),
     featuresUnlock: async value => { if (value !== pin) throw new Error('PIN incorrecto.'); unlocked = true; return featuresState(); },
     featuresLock: async () => { unlocked = false; },
@@ -120,6 +125,19 @@ const weatherInfo = () => ({ configured: weatherKey, usage: { used: weatherKey ?
   };
   // Lo que solo existe en la app de escritorio avisa en vez de fallar.
   const onlyInApp = () => Promise.reject(new Error('Vista web: esta función solo trabaja en la app de escritorio.'));
+  // Dock y burbujas (vista web): datos de ejemplo.
+  const sampleApps = ['Adobe Acrobat', 'AutoCAD 2025 - Español (Spanish)', 'Bloc de notas', 'Calculadora', 'Excel', 'Google Chrome', 'Google Earth Pro', 'Microsoft Edge', 'Microsoft Teams', 'OneDrive', 'Outlook (classic)', 'Paint', 'PowerPoint', 'Visual Studio Code', 'Windows PowerShell ISE (x86)', 'Word'].map(name => ({ name, path: 'C:\\Apps\\' + name + '.lnk' }));
+  const sampleIcon = name => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = 'hsl(' + name.length * 47 % 360 + ' 65% 48%)'; g.beginPath(); g.roundRect(4, 4, 56, 56, 14); g.fill(); g.fillStyle = '#fff'; g.font = '700 30px Segoe UI'; g.textAlign = 'center'; g.fillText(name[0], 32, 43); return c.toDataURL(); };
+  let sampleDock = { enabled: true, edge: 'bottom', autoHide: false, items: ['Google Chrome', 'Word'].map((name, i) => ({ id: String(i), name, path: 'C:\\Apps\\' + name + '.lnk', icon: sampleIcon(name) })) }, sampleBubbles = null;
+  tsg.dockState ??= async () => structuredClone(sampleDock);
+  tsg.dockUpdate ??= async change => { sampleDock = { ...sampleDock, ...change }; return structuredClone(sampleDock); };
+  tsg.dockApps ??= async () => sampleApps;
+  tsg.dockAppIcons ??= async paths => { await wait(500); return Object.fromEntries(paths.map(path => [path, sampleIcon(path.split('\\').pop())])); };
+  tsg.dockAddApps ??= async paths => { for (const app of sampleApps.filter(item => paths.includes(item.path))) sampleDock.items.push({ id: app.name, ...app, icon: sampleIcon(app.name) }); return { added: paths.length }; };
+  tsg.dockRemove ??= async id => { sampleDock.items = sampleDock.items.filter(item => item.id !== id); return structuredClone(sampleDock); };
+  tsg.dockMove ??= async (id, index) => { const from = sampleDock.items.findIndex(item => item.id === id), [item] = sampleDock.items.splice(from, 1); sampleDock.items.splice(index, 0, item); return structuredClone(sampleDock); };
+  tsg.bubblesState ??= async () => ({ tools: sampleBubbles || [...LumaBubbles.DEFAULT], hidden: [] });
+  tsg.bubblesSave ??= async ids => { sampleBubbles = LumaBubbles.clean(ids); return { tools: [...sampleBubbles], hidden: [] }; };
   window.tsg = new Proxy(tsg, { get: (target, name) => target[name] ?? (typeof name === 'string' ? onlyInApp : undefined) });
 
   if (params.get('actualizacion') === '1') setTimeout(() => emit({ type: 'update-available', latest: '0.15.0' }), 800);

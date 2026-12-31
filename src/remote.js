@@ -6,6 +6,8 @@
 // Pantalla, control y datos viajan directo entre los dos equipos con WebRTC; ver server/remoto.
 const { BrowserWindow, ipcMain, screen, session: sessions, desktopCapturer, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -26,8 +28,12 @@ class Helper {
   constructor({ onLine, dry }) { Object.assign(this, { onLine, dry }); this.waiting = new Map(); this.queue = []; this.refs = 0; }
   start() {
     this.child = spawn(powershell(), scriptArgs(nativeScript('remote-helper.ps1')), { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, LUMACAST_REMOTE_DRY: this.dry ? '1' : '' } });
-    let buffer = ''; this.child.stdout.setEncoding('utf8');
-    this.child.stdout.on('data', chunk => {
+    this.read(this.child.stdout); this.child.on('error', () => {}); this.input = this.child.stdin; this.input.on('error', () => {});
+    return this;
+  }
+  read(stream) {
+    let buffer = ''; stream.setEncoding('utf8');
+    stream.on('data', chunk => {
       buffer += chunk; let end;
       while ((end = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1);
@@ -36,14 +42,54 @@ class Helper {
         this.onLine(line);
       }
     });
-    this.child.on('error', () => {}); this.child.stdin.on('error', () => {});
-    return this;
   }
   // El mouse y las teclas que lleguen antes de estar listo se descartan; el resto espera.
-  write(text) { if (this.ready) { try { this.child.stdin.write(text + '\n'); } catch { /* cerrado */ } } else if (/^(mon|foco|normal)/.test(text)) this.queue.push(text); }
+  write(text) { if (this.ready) { try { this.input.write(text + '\n'); } catch { /* cerrado */ } } else if (/^(mon|foco|normal|fin) /.test(text)) this.queue.push(text); }
   request(command, rest) { const ref = String(++this.refs); return new Promise(resolve => { const timer = setTimeout(() => { this.waiting.delete(ref); resolve(null); }, 15000); this.waiting.set(ref, value => { clearTimeout(timer); resolve(value); }); this.write(`${command} ${ref} ${rest}`); }); }
   // Al cerrar la entrada el ayudante suelta las teclas y termina solo.
   stop() { try { this.child?.stdin.end(); } catch {} const child = this.child; setTimeout(() => { try { child?.kill(); } catch {} }, 1500); }
+}
+
+// Control total: el mismo ayudante con el permiso de administrador de Windows, que acepta la persona en su
+// equipo. Hace falta para el Administrador de tareas, instaladores y otras ventanas de administrador. Sirve
+// solo para esta sesión: habla por un canal privado con este LumaCast y se cierra al terminar.
+class AdminHelper extends Helper {
+  constructor(options) { super(options); this.onClosed = options.onClosed; }
+  start() {
+    const name = 'lumacast-remoto-' + crypto.randomBytes(16).toString('hex'), key = crypto.randomBytes(24).toString('hex'), file = nativeScript('remote-helper.ps1');
+    // Se comprueba la huella del ayudante justo antes de usarlo con permisos: nadie pudo cambiarlo en el camino.
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    const inner = `$b=[IO.File]::ReadAllBytes(${psQuote(file)}); if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)).Replace('-','') -ne '${hash}') { exit 5 }; $env:LUMACAST_REMOTE_PIPE='${name} ${key} ${process.pid}'; $env:LUMACAST_REMOTE_DRY='${this.dry ? 1 : ''}'; & ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString($b).TrimStart([char]0xFEFF)))`;
+    const args = `-NoLogo -NoProfile -NonInteractive -Command "${inner}"`;
+    return new Promise(resolve => {
+      let done = false; const finish = ok => { if (done) return; done = true; clearTimeout(timer); this.server.close(); if (!ok) this.stop(); resolve(ok); };
+      const timer = setTimeout(() => finish(false), 150000);
+      this.server = net.createServer(socket => {
+        socket.on('error', () => {}); if (this.input) return socket.destroy();
+        let head = ''; const hello = chunk => {
+          head += chunk.toString('utf8'); const end = head.indexOf('\n'); if (end < 0) { if (head.length > 200) socket.destroy(); return; }
+          socket.off('data', hello); if (this.input || head.slice(0, end).trim() !== 'K ' + key) return socket.destroy();
+          this.input = socket; this.read(socket); if (head.length > end + 1) socket.emit('data', head.slice(end + 1)); socket.on('close', () => { this.ready = false; finish(false); this.onClosed(); });
+        };
+        socket.on('data', hello);
+      });
+      this.server.on('error', () => finish(false));
+      const onLine = this.onLine; this.onLine = line => { if (line === 'R') finish(true); onLine(line); };
+      this.server.listen('\\\\.\\pipe\\' + name, () => {
+        // En pruebas se abre igual, pero sin pedir permisos ni tocar el equipo.
+        const start = `try { Start-Process -FilePath ${psQuote(powershell())} ${this.dry ? '' : '-Verb RunAs '}-WindowStyle Hidden -ArgumentList ${psQuote(args)} -ErrorAction Stop; exit 0 } catch { exit 1 }`;
+        const child = spawn(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', start], { windowsHide: true, stdio: 'ignore' });
+        child.on('error', () => finish(false)); child.on('exit', code => { if (code) finish(false); else setTimeout(() => finish(false), 40000); });
+      });
+    });
+  }
+  stop() { this.stopped = true; this.ready = false; const socket = this.input; this.input = null; try { socket?.end(); } catch {} setTimeout(() => socket?.destroy(), 1500); }
+}
+// Lo que se le cuenta a la IA del diagnóstico va sin nombres, correos ni direcciones.
+function scrub(text) {
+  let clean = String(text).replace(/[^\s@]+@[^\s@]+/g, '…').replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '…').replace(/[A-Z]:\\[^\s,;]*/gi, '…');
+  for (const word of [os.hostname(), os.userInfo().username, ...os.userInfo().username.split(/[\s._-]+/)]) if (word.length > 3) clean = clean.split(word).join('…');
+  return clean.slice(0, 110);
 }
 
 class RemoteDesktop {
@@ -151,7 +197,13 @@ class RemoteDesktop {
     if (command === 'remember') {
       if (!this.call) return;
       const text = (key, max) => String(value?.[key] || '').slice(0, max), entry = { id: this.call.id, host: text('host', 60), name: text('name', 80), email: text('email', 120), os: text('os', 60), last: Date.now() };
+      // El nombre que le puso esta persona se conserva al volver a conectarse.
+      const old = this.recents().find(item => item.id === entry.id); if (old?.label) entry.label = old.label;
       return this.saveRecents([entry, ...this.recents().filter(item => item.id !== entry.id)]);
+    }
+    if (command === 'rename') {
+      const label = String(value?.label || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      return this.saveRecents(this.recents().map(item => { if (item.id !== String(value?.id)) return item; const { label: old, ...rest } = item; return label && label !== item.host ? { ...rest, label } : rest; }));
     }
     if (command === 'forget') return this.saveRecents(this.recents().filter(item => item.id !== String(value)));
     if (command === 'windowed') { if (this.isFull) { this.isFull = false; this.view.setFullScreen(false); } return; }
@@ -174,7 +226,7 @@ class RemoteDesktop {
   // ---- Usuario: aceptar o rechazar ----
   ring({ sid, name, from, tech }) {
     if (this.host || this.call) { this.link.send({ t: 'answer', sid, ok: false, reason: 'busy' }); return; }
-    const area = screen.getPrimaryDisplay().workArea, width = 460, height = 372;
+    const area = screen.getPrimaryDisplay().workArea, width = 460, height = 430;
     const current = this.host = { sid, name: String(name || 'Otro equipo').slice(0, 60), from: String(from), tech: tech === true, mode: null, display: screen.getPrimaryDisplay(), samples: [], facts: null };
     const window = current.window = new BrowserWindow({ show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: false, alwaysOnTop: true, title: 'LumaCast · Solicitud de conexión remota', icon: this.icon, width, height, x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 3), webPreferences: { preload: path.join(__dirname, 'remote-preload.js'), partition: 'lumacast-remoto', nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
     this.lock(window); window.setAlwaysOnTop(true, 'screen-saver');
@@ -191,7 +243,7 @@ class RemoteDesktop {
     const current = this.host; if (!current) return;
     this.host = null; clearTimeout(current.timer);
     if (notify) this.link.send(current.mode ? { t: 'end', sid: current.sid } : { t: 'answer', sid: current.sid, ok: false, reason: 'rejected' });
-    current.helper?.stop(); this.closeTunnel(current);
+    current.helper?.stop(); current.admin?.stop(); current.asking?.stop(); this.closeTunnel(current);
     screen.off('display-removed', current.onDisplays || (() => {})); screen.off('display-metrics-changed', current.onDisplays || (() => {}));
     if (current.mode) this.log({ tool: 'conexion_remota', args: { tecnico: current.name, id: current.from }, ok: true, message: `Terminó la conexión remota de ${current.name}.` });
     if (!current.window.isDestroyed()) current.window.destroy();
@@ -207,11 +259,10 @@ class RemoteDesktop {
     if (command === 'state') return { name: current.name, from: current.from, tech: current.tech, code: pairCode(current.sid) };
     if (command === 'accept') {
       if (current.mode) return;
-      clearTimeout(current.timer); current.mode = value === 'control' ? 'control' : 'view'; current.control = current.mode === 'control'; current.started = Date.now();
-      this.log({ tool: 'conexion_remota', args: { tecnico: current.name, id: current.from, permiso: current.mode }, ok: true, message: `Aceptaste la conexión remota de ${current.name} (${current.control ? 'ver y controlar' : 'solo ver'}).` });
+      clearTimeout(current.timer); current.mode = value === 'control' || value === 'full' ? 'control' : 'view'; current.wantsFull = value === 'full'; current.full = 'off'; current.control = current.mode === 'control'; current.started = Date.now();
+      this.log({ tool: 'conexion_remota', args: { tecnico: current.name, id: current.from, permiso: current.mode }, ok: true, message: `Aceptaste la conexión remota de ${current.name} (${current.control ? (current.wantsFull ? 'ver y controlar todo' : 'ver y controlar') : 'solo ver'}).` });
       // La ventana pasa a ser una barra pequeña, siempre visible para el usuario y fuera de la imagen.
-      const area = current.display.workArea, width = 470, height = 58;
-      current.window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 6, width, height });
+      this.placeBar(current);
       current.window.setContentProtection(true); current.window.setSkipTaskbar(true);
       current.onDisplays = () => { if (this.host === current) { current.display = screen.getAllDisplays().find(item => item.id === current.display.id) || screen.getPrimaryDisplay(); current.sources = this.sources(); this.displays(true); } };
       screen.on('display-removed', current.onDisplays); screen.on('display-metrics-changed', current.onDisplays);
@@ -220,10 +271,34 @@ class RemoteDesktop {
       setTimeout(() => { if (this.host === current) current.helper.start(); }, 50);
       return { mode: current.mode };
     }
-    if (command === 'capture') { if (current.mode) await this.capture(); return; }
+    if (command === 'capture') { if (current.mode) await this.capture(); if (current.wantsFull) void this.elevate(current); return; }
+    if (command === 'full') { if (current.full !== 'question') return; this.placeBar(current); if (value === true) void this.elevate(current); else { current.full = 'denied'; this.sendFull(current); } return; }
     if (command === 'reject') return this.endHost();
     if (command === 'end') return this.endHost();
     if (command === 'pause') { if (current.mode !== 'control') return false; current.control = !current.control; if (!current.control) current.helper.write('r'); this.sendMode(); return !current.control; }
+  }
+  // ---- Permisos de la sesión ----
+  placeBar(current, width = 470) { const area = current.display.workArea, height = 58; current.window.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 6, width, height }); }
+  // El análisis del equipo es para TI y para quien recibió «Ver y controlar».
+  canAnalyze(current) { return current.tech || current.mode === 'control'; }
+  sendFull(current) { if (this.host !== current) return; this.toHost({ t: 'full', state: current.full }); this.send({ t: 'full', state: current.full === 'question' ? 'asking' : current.full }); }
+  async elevate(current) {
+    if (this.host !== current || current.mode !== 'control' || current.admin || current.asking) return;
+    current.full = 'asking'; this.sendFull(current);
+    const helper = current.asking = new AdminHelper({ dry: this.testMode, onLine: line => { if (this.testMode && line.startsWith('D ')) this.dryLines.push('admin ' + line.slice(2)); }, onClosed: () => { if (this.host === current && current.admin === helper) { current.admin = null; current.full = 'off'; this.sendFull(current); } } });
+    let ok = false; try { ok = await helper.start(); } catch (error) { console.error('Control total:', error.message); }
+    current.asking = null; if (this.host !== current) return helper.stop();
+    if (ok) { current.helper.write('r'); current.admin = helper; }
+    current.full = ok ? 'on' : 'denied'; this.sendFull(current);
+    this.log({ tool: 'conexion_remota', args: { tecnico: current.name, id: current.from, permiso: 'administrador' }, ok, message: ok ? 'Aceptaste el control total: incluye las ventanas de administrador.' : 'No se dio el permiso de administrador: sigue el control normal.' });
+    // El aviso de Windows tapa la pantalla un momento: se toma la imagen de nuevo.
+    if (!this.testMode) await this.capture();
+  }
+  // Mide el equipo solo mientras alguien mira el panel.
+  async panel(current, on) {
+    if (!this.canAnalyze(current)) return; current.helper.write('mon ' + (on ? SAMPLE_MS : 0)); if (!on || current.reading) return;
+    current.reading = true; const data = await this.ps(facts.factsScript, 60000); if (this.host !== current) return;
+    current.facts = data?.error ? {} : data; this.send({ t: 'facts', facts: current.facts });
   }
   hostTell(command, value) {
     if (!this.host?.mode) return;
@@ -243,17 +318,16 @@ class RemoteDesktop {
   async capture() { const window = this.host?.window; if (window && !window.isDestroyed()) await window.webContents.executeJavaScript('startCapture()', true).catch(() => {}); }
   async greet() {
     const current = this.host; if (current.greeted) return; current.greeted = true;
-    this.sendMode(); this.displays();
-    // Entre equipos normales: pantalla, mouse y teclado. El estado del equipo y los arreglos son solo para TI.
+    this.send({ t: 'caps', panel: this.canAnalyze(current) }); this.sendMode(); this.displays(); this.sendFull(current); if (current.blocked) this.send({ t: 'blocked', on: true });
+    // El nombre y el correo de la persona son solo para TI. Los demás abren el análisis con «Analizar PC».
     if (!current.tech) { this.send({ t: 'who', who: { host: os.hostname() } }); return; }
-    current.helper.write('mon ' + SAMPLE_MS);
-    const [me, data] = await Promise.all([this.me().then(value => { if (this.host === current) this.send({ t: 'who', who: value }); return value; }), this.ps(facts.factsScript, 60000)]);
-    if (this.host !== current || !me) return;
-    current.facts = data?.error ? {} : data; this.send({ t: 'facts', facts: current.facts });
+    void this.panel(current, true); const who = await this.me(); if (this.host === current) this.send({ t: 'who', who });
   }
   helperLine(current, line) {
     if (this.testMode && line.startsWith('D ')) this.dryLines.push(line.slice(2));
-    if (this.host !== current || !line.startsWith('S ')) return;
+    if (this.host !== current) return;
+    if (line.startsWith('V ')) { current.blocked = line === 'V 1'; this.send({ t: 'blocked', on: current.blocked }); return; }
+    if (!line.startsWith('S ')) return;
     let sample; try { sample = JSON.parse(line.slice(2)); } catch { return; }
     current.samples = [...current.samples, sample].slice(-6);
     for (const app of sample.apps) { app.label = analysis.label(app.name); app.closable = analysis.closable(app); }
@@ -265,7 +339,7 @@ class RemoteDesktop {
     return `m ${Math.round(rect.x + unit(x) * (rect.width - 1))} ${Math.round(rect.y + unit(y) * (rect.height - 1))}`;
   }
   fromTech(message) {
-    const current = this.host, helper = current.helper;
+    const current = this.host, helper = current.admin || current.helper;
     if (Array.isArray(message)) {
       if (!current.control) return;
       const [kind, a, b, c, d] = message;
@@ -278,15 +352,18 @@ class RemoteDesktop {
       return;
     }
     if (message?.t === 'display') { const display = screen.getAllDisplays().find(item => String(item.id) === String(message.id)); if (display) { helper.write('r'); current.display = display; this.displays(true); } return; }
-    if (!current.tech) return;
-    if (message?.t === 'digest') return this.send({ t: 'digest', ref: message.ref, text: analysis.digest(current.facts, current.samples) });
+    if (message?.t === 'full') { if (current.mode === 'control' && ['off', 'denied'].includes(current.full) && !(Date.now() - current.fullAsked < 5000)) { current.fullAsked = Date.now(); current.full = 'question'; this.placeBar(current, 640); this.sendFull(current); } return; }
+    if (!this.canAnalyze(current)) return;
+    if (message?.t === 'panel') return void this.panel(current, message.on === true);
+    if (message?.t === 'digest') return this.send({ t: 'digest', ref: message.ref, text: analysis.digest(current.facts, current.samples, current.found) });
     if (message?.t === 'diag') return void this.runDiagnosis(current);
     if (message?.t === 'act') return void this.act(current, message);
   }
   async runDiagnosis(current) {
     if (current.diagnosing) return; current.diagnosing = true;
     let result; try { result = await this.diagnose(); } catch (error) { result = { error: error.message }; }
-    current.diagnosing = false; if (this.host === current) this.send({ t: 'diag', diagnosis: result });
+    current.diagnosing = false; current.found = (result?.categories || []).flatMap(item => item.findings.filter(found => found.level === 'error' || found.level === 'warn').map(found => scrub(item.title + ': ' + found.text))).slice(0, 8);
+    if (this.host === current) this.send({ t: 'diag', diagnosis: result });
   }
   async act(current, { ref, name, args }) {
     const reply = result => { if (this.host === current) this.send({ t: 'result', ref, ok: !!result.ok, message: String(result.message || '').slice(0, 400) }); };
@@ -305,13 +382,14 @@ class RemoteDesktop {
     const image = psQuote(args.programa || ''), script = body => this.ps(body).then(data => ({ ok: !!data?.ok, message: data?.message || data?.error || 'Windows no respondió.' }));
     const alive = `@(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension(${image})) | Where-Object { $_.SessionId -eq (Get-Process -Id $PID).SessionId })`;
     if (name === 'cerrar') return script(`taskkill /IM ${image} /FI ('SESSION eq ' + (Get-Process -Id $PID).SessionId) 2>&1 | Out-Null; for ($i=0; $i -lt 12 -and ${alive}.Count; $i++) { Start-Sleep -Milliseconds 500 }; $left=${alive}; if (-not $left.Count) { @{ ok=$true; message='Se cerró.' } } elseif (@($left | Where-Object { $_.MainWindowHandle -ne 0 }).Count) { @{ ok=$false; message='Sigue abierto: puede estar preguntando si guardar cambios. Míralo en la pantalla.' } } else { @{ ok=$true; message='Se cerró su ventana; quedó una parte en segundo plano.' } }`);
+    if (name === 'forzar_cierre' && current.admin) { const done = await current.admin.request('fin', args.programa); return done?.one ? { ok: true, message: 'Se forzó el cierre.' } : { ok: false, message: 'Windows no dejó cerrarlo: puede estar protegido.' }; }
     if (name === 'forzar_cierre') return script(`${alive} | Stop-Process -Force; Start-Sleep -Milliseconds 800; if (${alive}.Count) { @{ ok=$false; message='Windows no dejó cerrarlo: puede necesitar administrador.' } } else { @{ ok=$true; message='Se forzó el cierre.' } }`);
     if (name === 'priorizar') {
       const others = current.samples.at(-1).apps.filter(app => app.name !== args.programa && analysis.closable(app)).map(app => app.name);
-      const done = await current.helper.request('foco', `${args.programa}||${others.join('|')}`); current.lowered = [args.programa, ...others];
+      const done = await (current.admin || current.helper).request('foco', `${args.programa}||${others.join('|')}`); current.lowered = [args.programa, ...others];
       return done?.one ? { ok: true, message: `Quedó con prioridad; ${done.many} procesos de fondo pasaron a modo eficiente.` } : { ok: false, message: 'Windows no dejó cambiar la prioridad: el programa puede estar como administrador.' };
     }
-    if (name === 'prioridad_normal') { const names = current.lowered || current.samples.at(-1).apps.filter(analysis.closable).map(app => app.name), done = await current.helper.request('normal', names.join('|')); return { ok: !!done, message: done ? 'Las prioridades volvieron a normal.' : 'No se pudo cambiar.' }; }
+    if (name === 'prioridad_normal') { const names = current.lowered || current.samples.at(-1).apps.filter(analysis.closable).map(app => app.name), done = await (current.admin || current.helper).request('normal', names.join('|')); return { ok: !!done, message: done ? 'Las prioridades volvieron a normal.' : 'No se pudo cambiar.' }; }
     if (name === 'desactivar_inicio') {
       const result = await script(`$n=${psQuote(args.nombre)}; $k='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'; if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }; $v=[byte[]](3,0,0,0) + [BitConverter]::GetBytes((Get-Date).ToFileTime()); Set-ItemProperty -LiteralPath $k -Name $n -Value $v -Type Binary; $now=(Get-Item $k).GetValue($n); @{ ok=($now -and $now[0] -eq 3); message='Ya no se abrirá con Windows.' }`);
       const item = result.ok && current.facts.startup.find(entry => entry.name === args.nombre && entry.mine); if (item) { item.enabled = false; this.send({ t: 'facts', facts: current.facts }); }
@@ -325,4 +403,4 @@ class RemoteDesktop {
   dispose() { this.endCall(); this.endHost(); this.link.stop(); }
 }
 
-module.exports = { RemoteDesktop };
+module.exports = { RemoteDesktop, AdminHelper, scrub };

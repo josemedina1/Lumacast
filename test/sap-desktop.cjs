@@ -12,7 +12,7 @@ const { _electron: electron } = require('playwright-core'); const root = path.re
   const app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp], env: { ...process.env, LUMACAST_SAP_MOCK: path.join(temp, 'mock.cjs') } });
   try {
     const page = await app.firstWindow(); page.setDefaultTimeout(12000); const problems = []; page.on('pageerror', error => problems.push(error.message)); page.on('console', message => { if (message.type() === 'error') problems.push(message.text()); });
-    await page.waitForSelector('#choose-send:enabled'); await page.click('#home-sap'); await page.waitForSelector('[data-problem=cred-name]');
+    await page.waitForSelector('#choose-send:enabled'); await page.click('#home-fixall'); await page.click('#home-sap'); await page.waitForSelector('[data-problem=cred-name]');
     assert.match(await page.textContent('#sap-server'), /SRV-PRUEBA/); assert.equal(await page.$eval('#sap-folders .sap-dot', dot => dot.dataset.state), 'error'); assert.match(await page.textContent('#sap-errors'), /certificado/);
     await page.screenshot({ path: path.join(root, 'artifacts', 'sap-problema.png'), fullPage: true });
     await page.click('[data-problem=cred-name] .sap-fix'); await page.waitForFunction(() => document.querySelector('#sap-folders .sap-dot').dataset.state === 'ok'); assert.equal(await page.$('[data-problem=cred-name]'), null); assert.ok(await page.$('[data-problem=addon]'));
@@ -20,6 +20,6 @@ const { _electron: electron } = require('playwright-core'); const root = path.re
     await page.fill('#sap-path', '\\\\SRV-PRUEBA\\Anexos'); await page.click('#sap-add button'); await page.waitForFunction(() => document.querySelectorAll('#sap-folders .sap-dot[data-state=ok]').length === 2);
     await page.fill('#sap-text', 'La ruta especificada en parametrizaciones generales/Via acceso/Carpeta de anexo, no es valida'); await page.click('#sap-explain button'); await page.waitForFunction(() => /carpeta de anexos no responde/.test(document.getElementById('sap-answer').textContent));
     await page.screenshot({ path: path.join(root, 'artifacts', 'sap-bien.png'), fullPage: true });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await page.click('#sap-back'); await page.waitForSelector('#home:not([hidden])'); assert.deepEqual(problems, []); console.log('SAP: OK');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await page.click('#sap-back'); await page.waitForSelector('#fixall:not([hidden])'); assert.deepEqual(problems, []); console.log('SAP: OK');
   } finally { await app.evaluate(({ app: it }) => it.exit(0)).catch(() => {}); await fsp.rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {}); }
 })().then(() => process.exit(0), error => { console.error(error); process.exit(1); });

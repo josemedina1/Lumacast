@@ -2,12 +2,12 @@
 (() => {
   const $ = id => document.getElementById(id);
   const TARGETS = {
-    cast: ['choose-send', 'menu-connection'], remote: ['home-remote'], voice: ['home-voice'], internet: ['home-internet'], capture: ['home-capture'], osupdates: ['home-osupdates'],
+    cast: ['choose-send', 'menu-connection'], remote: ['home-remote'], voice: ['home-voice'], internet: ['home-internet'], capture: ['home-capture'], record: ['home-record'], osupdates: ['home-osupdates'],
     fixall: ['home-fixall'], diag: ['home-diag'], drivers: ['home-drivers'], tpm: ['home-tpm'], sap: ['home-sap'], vpn: ['home-vpn', 'menu-vpn'],
-    lab: ['home-lab', 'nav-lab-toggle', 'nav-lab'], ai: ['ai-box'], weather: ['menu-weather'], dock: ['menu-dock', 'nav-dock'], look: ['theme-toggle', 'avatar-edit'], update: ['menu-update'], avatar: ['title-avatar']
+    lab: ['home-lab', 'nav-lab-toggle', 'nav-lab'], ai: ['ai-box'], weather: ['menu-weather'], dock: ['menu-dock', 'nav-dock'], look: ['theme-toggle', 'avatar-edit'], update: ['menu-update'], avatar: ['title-avatar'], widget: ['menu-bubbles', 'nav-bubbles']
   };
-  const PAGES = { remote: 'remote', picker: 'cast', vpn: 'vpn', lab: 'lab', internet: 'internet', osupdates: 'osupdates', fixall: 'fixall', tpm: 'tpm', sap: 'sap', voice: 'voice', drivers: 'drivers', diag: 'diag', ai: 'ai', onedrive: 'lab' };
-  const COMMANDS = { transmit: 'cast', internet: 'internet', vpn: 'vpn', 'vpn-connect': 'vpn', 'vpn-login': 'vpn', weather: 'weather', updates: 'update', sap: 'sap', voice: 'voice' };
+  const PAGES = { remote: 'remote', picker: 'cast', vpn: 'vpn', lab: 'lab', internet: 'internet', osupdates: 'osupdates', fixall: 'fixall', tpm: 'tpm', sap: 'sap', voice: 'voice', record: 'record', drivers: 'drivers', diag: 'diag', ai: 'ai', onedrive: 'lab' };
+  const COMMANDS = { transmit: 'cast', internet: 'internet', vpn: 'vpn', 'vpn-connect': 'vpn', 'vpn-login': 'vpn', weather: 'weather', updates: 'update', ...Object.fromEntries(LumaBubbles.CATALOG.filter(item => item.command).map(item => [item.command, item.feature])) };
   let state = null, locked = false, draft = new Set(), removePin = false, usual = null;
   const allows = id => !id || !state?.restricted || state.shown.includes(id);
   const isTool = id => !state.features.find(item => item.id === id)?.extra;
@@ -21,6 +21,10 @@
       off($(target), !allows(id));
       off(document.querySelector(`#nav-drawer [data-go="${target}"]`), !allows(id));
     }
+    // Los submódulos viven en Arregla todo; si TI lo oculta, los que sigan permitidos vuelven al inicio y al menú.
+    const nested = allows('fixall'), home = document.querySelector('#home .tools');
+    for (const id of ['diag', 'osupdates', 'drivers', 'tpm', 'sap']) { const tile = $('home-' + id); if (nested) $('fix-modules').append(tile); else home.insertBefore(tile, $('home-vpn')); }
+    off($('nav-fix-toggle'), !nested); document.body.classList.toggle('subs-loose', !nested);
     // Solo transmitir (o con PIN): la tuerca sigue en su sitio, pero abre directo este panel (pide el PIN si hay). Con una sola función tampoco hace falta el menú ☰.
     locked = state.restricted && (state.castOnly || state.hasPin);
     document.body.classList.toggle('cast-only', !!state.castOnly);
@@ -33,7 +37,7 @@
     caption.dataset.usual = caption.dataset.usual || caption.textContent;
     caption.textContent = allows('widget') ? caption.dataset.usual : 'La X deja el receptor funcionando en el icono junto al reloj. Para cerrarlo, usa «Cerrar LumaCast» ahí mismo.';
     const tools = state.shown.filter(isTool);
-    off($('nav-toggle'), tools.length === 1);
+    off($('nav-toggle'), tools.length === 1); document.body.classList.toggle('no-rail', tools.length === 1); window.dispatchEvent(new Event('features-applied'));
     off(document.querySelector('.app-search'), tools.length < state.features.filter(item => !item.extra).length);
     off(document.querySelector('.nav-settings'), !['look', 'weather', 'dock', 'update'].some(allows));
     off(document.querySelector('.nav-pref-row'), !allows('look') && !allows('weather'));

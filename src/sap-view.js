@@ -46,7 +46,7 @@ window.LumaSap = (() => {
     if (!opened && view.paths.length) { opened = true; await run(() => api.sapScan(), 'Probando las carpetas y leyendo los registros…'); }
   }
   $('home-sap').onclick = () => { if (!busy) void open(); };
-  $('sap-back').onclick = () => { if (!busy) void initialize(); };
+  $('sap-back').onclick = backToFix;
   $('sap-scan').onclick = () => run(() => api.sapScan(), 'Probando las carpetas y leyendo los registros…');
   $('sap-watch').onchange = () => run(() => api.sapWatch($('sap-watch').checked));
   $('sap-add').onsubmit = event => { event.preventDefault(); void run(async () => { await api.sapAdd($('sap-path').value); $('sap-path').value = ''; return api.sapScan(); }, 'Probando la carpeta…'); };

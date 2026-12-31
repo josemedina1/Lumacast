@@ -460,3 +460,17 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #logo{position:relative}
 .mood-emote{position:absolute;right:-5px;top:-5px;z-index:3;font:15px/1 "Segoe UI Emoji",sans-serif;opacity:0;transform:scale(.3);transition:opacity .2s,transform .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
 [data-mood]>.mood-emote{opacity:1;transform:none}
+
+/* Giro del menú: con más burbujas que lugares, se desvanecen en los extremos del arco. */
+.stage.has-spin:not(.docked).bloom .bubble{opacity:var(--seen,1);scale:calc(.55 + .45*var(--seen,1))}
+.stage.has-spin:not(.docked).bloom .bubble.spin-out{visibility:hidden;pointer-events:none}
+.stage.spinning:not(.docked) .bubble{transition:none}
+.stage.spinning:not(.docked) .bubble-label{opacity:0!important}
+.spin-step{position:absolute;left:var(--x);top:var(--y);width:22px;height:22px;margin:-11px 0 0 -11px;padding:0;display:grid;place-items:center;border:1px solid var(--bubble-edge);border-radius:50%;background:var(--bubble);color:var(--text);opacity:0;cursor:pointer;transition:opacity .2s ease .25s,background-color .15s,color .15s}
+.bloom .spin-step{opacity:.9}.spin-step:hover,.spin-step:focus-visible{color:var(--accent);outline:none;box-shadow:0 0 0 2px #5cc2ff66}
+.spin-step svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transform:rotate(var(--rot,0rad))}
+.spin-step[hidden],.docked .spin-step,.docked #tool-edit,.docked .bubble.not-chosen{display:none}
+/* Fijada arriba con más herramientas: iconos con nombre en una fila que se desplaza con la rueda. */
+.docked.many .bubbles{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain}.docked.many .bubbles::-webkit-scrollbar{display:none}
+.docked .bubble-label{opacity:1;translate:none}
+.docked.many .bubble{flex:none}.docked.editing .bubble-add{order:-2;cursor:pointer}

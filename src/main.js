@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain, desktopCapturer, session, Menu, powerSaveBlocker, screen, shell, net, powerMonitor, safeStorage, Notification, clipboard, globalShortcut, utilityProcess, dialog } = require('electron');
 const { ScreenCapture, SHORTCUT: CAPTURE_SHORTCUT } = require('./screen-capture');
-let screenCapture = null, captureRestore = false;
+const Bubbles = require('./bubbles');
+const { ScreenRecorder } = require('./screen-record');
+let screenCapture = null, captureRestore = false, screenRecorder = null;
 const { DesktopDock } = require('./desktop-dock');
 const { RemoteDesktop } = require('./remote');
 const { RemoteLink, loadIdentity } = require('./remote-link');
@@ -14,6 +16,7 @@ const { Features } = require('./features');
 const { CompactWindow, startHeight, COMPACT_WIDTH } = require('./compact-window');
 let compactWindow = null;
 const repairs = require('./repairs');
+const tpmHistory = require('./tpm-history');
 const drivers = require('./drivers');
 const diagnostics = require('./diagnostics');
 const ai = require('./ai');
@@ -285,7 +288,7 @@ function tickVpnProgress() {
   widget?.update({ vpnProgress: value });
   sendToApp({ type: 'vpn-progress', kind: p.kind, value });
 }
-// ---- Actualizaciones S.O (servicio «LumaCast Actualizaciones») ----
+// ---- Actualizar Windows (servicio «LumaCast Actualizaciones») ----
 let updatesClient = null, updatesSetup = null, updatesPhase = '';
 // La barra flotante avisa «Tienes actualizaciones pendientes»; un clic en el globo abre la herramienta.
 let updatesNotice = null;
@@ -820,7 +823,7 @@ async function aiTool(name, args) {
     if (updatesClient.status?.busy) return { data: { resultado: 'Ya hay una búsqueda o instalación en curso.', avance: String(updatesClient.status.message || '') } };
     updatesClient.send({ cmd: 'install', ids: [] });
     aiActionRecord({ tool: name, args: {}, ok: true, message: 'Empezó a buscar e instalar las actualizaciones de Windows.' });
-    return { data: { resultado: 'La búsqueda e instalación empezó y sigue sola en segundo plano; todavía no termina. El avance está en Actualizaciones S.O y Windows avisa al final si hay que reiniciar.' } };
+    return { data: { resultado: 'La búsqueda e instalación empezó y sigue sola en segundo plano; todavía no termina. El avance está en Actualizar Windows y Windows avisa al final si hay que reiniciar.' } };
   }
   if (name === 'ejecutar_tarea') return aiTaskPropose(args);
   if (name === 'ver_estado_equipo') return { data: diagSummary(diagStatus?.report) };
@@ -831,7 +834,7 @@ async function aiTool(name, args) {
     sendToApp({ type: 'ai-note', text: 'Haciendo el diagnóstico rápido del PC (cerca de 1 minuto)…' });
     return { data: diagSummary(await done) };
   }
-  if (name === 'ver_tpm') return { data: tpmStatus?.report ? (({ status, title, summary, problems }) => ({ status, title, summary, problemas: problems.map(p => p.title + ': ' + p.detail) }))(repairs.diagnoseTpm(tpmStatus.report)) : { sin_datos: true, sugerencia: 'Abre la herramienta TPM para revisarlo.' } };
+  if (name === 'ver_tpm') return { data: tpmStatus?.report ? (({ status, title, summary, problems }) => ({ status, title, summary, problemas: problems.map(p => p.title + ': ' + p.detail) }))(repairs.diagnoseTpm(tpmStatus.report, tpmPast)) : { sin_datos: true, sugerencia: 'Abre la herramienta TPM para revisarlo.' } };
   if (name === 'abrir_herramienta') {
     const page = String(args?.herramienta || '');
     if (!ai.TOOL_PAGES[page]) return { data: { error: 'Herramienta desconocida.' } };
@@ -846,7 +849,27 @@ async function aiTool(name, args) {
   return { data: { error: 'Herramienta desconocida.' } };
 }
 function notifyHidden(title, body) { if (!win?.isVisible() && Notification.isSupported()) new Notification({ title, body }).show(); }
-function repairsState() { return { catalog: repairs.REPAIRS, repair: repairStatus, tpm: tpmStatus && { ...tpmStatus, diagnosis: tpmStatus.report ? repairs.diagnoseTpm(tpmStatus.report) : null } }; }
+function repairsState() {
+  const report = tpmStatus?.report || null;
+  return { catalog: repairs.REPAIRS, repair: repairStatus, tpm: tpmStatus && { ...tpmStatus, diagnosis: report ? repairs.diagnoseTpm(report, tpmPast) : null }, tpmHistory: tpmPast && { ...tpmPast, readiness: tpmHistory.readiness(report, tpmPast), problems: tpmHistory.historyProblems(tpmPast) } };
+}
+// Historial del TPM (solo lee, sin administrador). Una sola lectura a la vez.
+let tpmPast = null, tpmReading = null, tpmBios = null;
+function readTpmHistory() {
+  if (process.platform !== 'win32') return Promise.resolve(null);
+  tpmReading ||= (testMode && process.env.LUMACAST_TPM_MOCK ? Promise.resolve(JSON.parse(process.env.LUMACAST_TPM_MOCK)) : aiPowerShell(tpmHistory.HISTORY_SCRIPT, 60000))
+    .then(raw => { tpmPast = tpmHistory.readHistory(raw) || tpmPast; sendToApp({ type: 'repairs', state: repairsState() }); return tpmPast; }).finally(() => { tpmReading = null; });
+  return tpmReading;
+}
+// Prevención: revisa solo, y avisa antes de que lo haga un juego. Si a Windows le falta el certificado del TPM,
+// el servicio lo prepara de nuevo (sin borrarlo), como ya hace a diario cuando queda sin preparar.
+async function tpmGuard() {
+  const file = path.join(app.getPath('userData'), 'tpm-aviso.json'); let seen = 0; try { seen = Number(JSON.parse(fs.readFileSync(file, 'utf8')).visto) || 0; } catch { /* primer aviso */ }
+  const history = await readTpmHistory(), found = history && tpmHistory.warning(history, seen); if (!found || !features?.allows('tpm')) return;
+  fs.writeFileSync(file, JSON.stringify({ visto: found.time }));
+  const repair = found.problem.fix === 'prepare' && updatesClient?.available && !tpmStatus?.busy; if (repair) updatesClient.send({ cmd: 'tpm-fix', fix: 'prepare' });
+  if (Notification.isSupported()) { const note = new Notification({ title: 'LumaCast · ' + found.problem.title, body: repair ? 'LumaCast ya lo está preparando de nuevo. Reinicia cuando puedas y revisa el resultado aquí.' : 'Revísalo antes de abrir un juego o programa que lo pida. Haz clic para ver la solución.' }); note.on('click', () => { showWindow(); sendToApp({ type: 'widget-command', command: 'tpm' }); }); note.show(); }
+}
 function updatesFiles() {
   return {
     script: unpacked(path.join(__dirname, 'native', 'updates-service-setup.ps1')),
@@ -1017,6 +1040,9 @@ function sendToApp(message) { if (win && !win.isDestroyed()) win.webContents.sen
 function widgetCommand(command) {
   if (features && !features.allowsCommand(command)) return false;
   if (command === 'menu') showWindow();
+  // Captura desde la burbuja: sin abrir LumaCast, igual que AltGr + S.
+  else if (command === 'capture') void screenCapture.start().catch(error => console.error('Captura:', error.message));
+  else if (command === 'bubbles' || Bubbles.CATALOG.some(item => item.command === command)) { showWindow(); sendToApp({ type: 'widget-command', command }); }
   else if (command === 'transmit' || command === 'vpn' || command === 'updates' || command === 'weather' || command === 'home' || command === 'internet') { showWindow(); sendToApp({ type: 'widget-command', command }); }
   else if (command === 'stop') sendToApp({ type: 'widget-command', command });
   // Burbuja VPN sin conectar: con usuario guardado conecta en segundo plano (la burbuja muestra la
@@ -1079,10 +1105,17 @@ app.whenReady().then(() => {
   config.configureStore(path.join(app.getPath('userData'), 'settings.json'));
   features = new Features({ file: path.join(app.getPath('userData'), 'features.json') });
   startVpn(); startOsUpdates(); startRemote(); startSap(); startVoice();
+  if (!testMode) { const guard = () => void tpmGuard().catch(error => console.error('TPM:', error.message)); setTimeout(guard, 120000).unref(); setInterval(guard, 6 * 3600000).unref(); }
   // Captura de pantalla: AltGr + S en cualquier momento (en pruebas, sin atajo global y guardando en
   // una carpeta de prueba sin preguntar).
   screenCapture = new ScreenCapture({ testDir: testMode ? process.env.LUMACAST_CAPTURE_DIR || '' : '', onClosed: () => { if (captureRestore) { captureRestore = false; showWindow(); } } });
   if (testMode) global.lumaTestCapture = screenCapture;
+  // Grabar pantalla: mientras graba, LumaCast queda apartado y vuelve con el video listo.
+  let recordRestore = false;
+  screenRecorder = new ScreenRecorder({ testMode, folder: testMode ? process.env.LUMACAST_RECORD_DIR || path.join(app.getPath('userData'), 'grabaciones') : '', index: path.join(app.getPath('userData'), 'grabaciones.json'), pick: options => screenCapture.pick(options), picker: () => (screenCapture.picking && screenCapture.open ? screenCapture.win.webContents : null), changed: update => sendToApp({ type: 'record', update }),
+    hide: () => { recordRestore = !!win && win.isVisible() && !win.isMinimized(); if (recordRestore) win.hide(); },
+    show: () => { if (recordRestore && !quitting) showWindow(); recordRestore = false; } });
+  if (testMode) global.lumaTestRecorder = screenRecorder;
   // Dock del escritorio (Configuraciones → Dock del escritorio): solo si el usuario lo activa.
   desktopDock = new DesktopDock({
     file: path.join(app.getPath('userData'), 'dock.json'), powershell: powershellExe(), script: unpacked(path.join(__dirname, 'native', 'dock-icons.ps1')), testMode,
@@ -1094,17 +1127,20 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   transmissionBadge = new TransmissionBadge();
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (screenRecorder.allows(contents, permission, details)) return callback(true);
     const screenRequest = selectedSource !== null && signaling.role === 'sender' &&
       (permission === 'display-capture' || (permission === 'media' && Array.isArray(details.mediaTypes) && (details.mediaTypes.length === 0 || (selectedAudio && details.mediaTypes.every(type=>type==='audio')))));
     callback(contents === win?.webContents && details.requestingUrl === entry && (permission === 'fullscreen' || screenRequest ||
       (permission === 'media' && voiceAllows('mic') && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio') || (voiceAllows('pc') && (permission === 'display-capture' || (permission === 'media' && !details.mediaTypes?.includes('video'))))));
   });
   session.defaultSession.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (contents && contents !== win?.webContents && ((permission === 'media' && screenRecorder.labels(contents)) || screenRecorder.allows(contents, permission, { mediaTypes: details.mediaType ? [details.mediaType] : [] }))) return true;
     return contents === win?.webContents && (permission === 'fullscreen' || (permission === 'display-capture' && (selectedSource !== null || voiceAllows('pc'))) ||
-      // Nombres de los micrófonos para elegirlos; escucharlos sigue pidiendo el permiso de arriba.
-      (permission === 'media' && details.mediaType === 'audio'));
+      // Nombres de los micrófonos y cámaras para elegirlos; usarlos sigue pidiendo el permiso de arriba.
+      (permission === 'media' && ['audio', 'video'].includes(details.mediaType)));
   });
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    try { const source = await screenRecorder.source(request); if (source) return callback(source); } catch { return callback({}); }
     if (voiceAllows('pc') && selectedSource === null && request.frame?.url === entry && request.audioRequested) {
       try { const [source] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }); return callback(source ? { video: source, audio: 'loopback' } : {}); } catch { return callback({}); }
     }
@@ -1220,7 +1256,7 @@ app.whenReady().then(() => {
     else { stability.stop(); speedTest.cancel(); if (!widget?.visible) networkMonitor?.stop(); }
     return stability.snapshot();
   });
-  // Actualizaciones S.O.
+  // Actualizar Windows.
   handle('os-updates-state', () => updatesState(true));
   handle('os-updates-activate', async () => {
     const result = await osUpdates.runSetup('install', updatesFiles());
@@ -1344,6 +1380,12 @@ app.whenReady().then(() => {
     if (captureRestore) { minimizeToWidget(); await new Promise(resolve => setTimeout(resolve, 350)); }
     try { return await screenCapture.start(); } catch (error) { if (captureRestore) { captureRestore = false; showWindow(); } throw error; }
   });
+  handle('record-state', () => screenRecorder.state());
+  handle('record-start', options => { if (screenCapture.open) throw new Error('Cierra la captura de pantalla primero.'); return screenRecorder.start(options || {}); });
+  handle('record-stop', () => screenRecorder.stop());
+  handle('record-open', name => screenRecorder.open(name));
+  handle('record-reveal', name => screenRecorder.reveal(name));
+  handle('record-remove', name => screenRecorder.remove(name));
   handle('voice-state', () => voiceTool.state());
   handle('voice-arm', sources => { voiceArmed = { sources: ['mic', 'pc'].filter(id => Array.isArray(sources) && sources.includes(id)), until: Date.now() + 20000 }; });
   handle('voice-start', options => { voiceArmed = null; return voiceTool.start(options || {}); });
@@ -1384,6 +1426,9 @@ app.whenReady().then(() => {
   handle('dock-state', () => desktopDock.state());
   handle('dock-update', changes => desktopDock.update({ enabled: changes?.enabled, edge: changes?.edge, autoHide: changes?.autoHide }));
   handle('dock-apps', () => require('./desktop-dock').startMenuApps());
+  handle('dock-app-icons', paths => desktopDock.appIcons(paths));
+  handle('bubbles-state', () => ({ tools: widget.tools, hidden: features.hiddenBubbles() }));
+  handle('bubbles-save', ids => ({ tools: widget.setTools(ids), hidden: features.hiddenBubbles() }));
   handle('dock-add-apps', paths => desktopDock.addApps(paths));
   handle('dock-pick', kind => desktopDock.pick(kind === 'folder' ? 'folder' : 'file'));
   handle('dock-remove', id => desktopDock.remove(String(id)));
@@ -1410,6 +1455,19 @@ app.whenReady().then(() => {
     updatesClient.send({ cmd: 'repair', ids: list });
   });
   handle('tpm-scan', () => { if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo.'); updatesClient.send({ cmd: 'tpm-scan' }); });
+  handle('tpm-history', () => readTpmHistory().then(() => repairsState()));
+  // BIOS desde TPM: primero solo se revisa; se instala o se abre el programa oficial cuando el usuario confirma.
+  handle('tpm-bios-check', async () => {
+    const info = testMode ? JSON.parse(process.env.LUMACAST_BIOS_MOCK || '{"error":"Simulado en modo de prueba."}') : await aiPowerShell(bios.READ_SCRIPT, 120000), plan = bios.plan(info);
+    tpmBios = plan.blocked ? null : { ...plan, time: Date.now() };
+    return plan.blocked ? { blocked: plan.blocked } : { label: plan.label, description: plan.description, via: plan.via };
+  });
+  handle('tpm-bios-run', async () => {
+    const plan = tpmBios; tpmBios = null; if (!plan || Date.now() - plan.time > 3600000) throw new Error('Busca la BIOS otra vez.');
+    const result = testMode ? { ok: true, output: 'Simulado en modo de prueba.' } : plan.admin ? await aiTaskAdmin(plan.command) : await aiTaskUser(plan.command);
+    aiActionRecord({ tool: 'actualizar_bios', args: { via: plan.via }, ok: result.ok, message: plan.label + ': ' + (result.ok ? 'listo' : 'con error') });
+    return { ok: result.ok, message: result.output || (result.ok ? 'Listo.' : 'No se pudo completar.') };
+  });
   handle('tpm-fix', fix => {
     if (!['prepare', 'device', 'hello'].includes(fix)) throw new Error('Solución desconocida.');
     if (!updatesClient?.available) throw new Error('El servicio de LumaCast no está activo.');
@@ -1574,7 +1632,7 @@ app.whenReady().then(() => {
   });
   compactWindow = new CompactWindow({ win, compact: startCompact, areaOf: bounds => screen.getDisplayMatching(bounds).workArea });
   widget = new FloatingWidget({
-    getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json'),
+    getState: widgetState, onCommand: widgetCommand, positionFile: path.join(app.getPath('userData'), 'widget-position.json'), bubblesFile: path.join(app.getPath('userData'), 'widget-bubbles.json'),
     idleMs: testMode && Number(process.env.LUMACAST_WIDGET_IDLE_MS) > 0 ? Number(process.env.LUMACAST_WIDGET_IDLE_MS) : undefined,
     chat: widgetChat
   });
@@ -1648,4 +1706,4 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('before-quit', () => { quitting = true; updatesNotice?.stop(); clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); desktopDock?.dispose(); remoteDesktop?.dispose(); voiceTool?.dispose(); sapTool?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });
+app.on('before-quit', () => { quitting = true; updatesNotice?.stop(); clearInterval(vpnTimer); vpnClient?.stop(); updatesClient?.stop(); widget?.dispose(); desktopDock?.dispose(); remoteDesktop?.dispose(); voiceTool?.dispose(); screenRecorder?.dispose(); sapTool?.dispose(); updateWatcher?.stop(); networkMonitor?.stop(); weather?.stop(); windowsCatalog.close(); transmissionBadge?.dispose(); if (tray && !tray.isDestroyed()) tray.destroy(); releaseBlocker(); void signaling.stop(); });

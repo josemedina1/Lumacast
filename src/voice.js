@@ -3,13 +3,13 @@
 // carpeta de datos de LumaCast del usuario, guardado cada pocos segundos por si el equipo se apaga.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 
-const LANGS = { es: 'Español', en: 'Inglés', pt: 'Portugués', it: 'Italiano' };
+const LANGS = { auto: 'Detectar idioma', es: 'Español', en: 'Inglés', pt: 'Portugués', it: 'Italiano' };
 const SOURCES = { mic: 'Yo', pc: 'Reunión', file: '' };
 const ID = /^[0-9a-f-]{36}$/;
 const clock = seconds => { const s = Math.max(0, Math.floor(seconds)), pad = n => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); };
 
 // Agrega palabras a los párrafos y devuelve los índices que cambiaron. Un párrafo nuevo empieza tras una
-// pausa, cuando habla la otra parte, o al terminar una frase si ya es largo.
+// pausa, cuando habla la otra parte o cambia el idioma, o al terminar una frase si ya es largo.
 function addWords(segments, open, source, words) {
   const changed = new Set();
   for (const word of words) {
@@ -17,7 +17,7 @@ function addWords(segments, open, source, words) {
     let index = open[source]; const current = segments[index];
     const full = current && current.text.length > 220 && /[.?!…]$/.test(current.text), pause = current && word.start - current.end > 2;
     const interrupted = current && index !== segments.length - 1 && (/[.?!…]$/.test(current.text) || word.start - current.end > 0.8);
-    if (!current || full || pause || interrupted) { index = open[source] = segments.length; segments.push({ source, start: word.start, end: word.end, text }); }
+    if (!current || full || pause || interrupted || (word.lang && word.lang !== current.lang)) { index = open[source] = segments.length; segments.push({ source, start: word.start, end: word.end, text, ...(word.lang ? { lang: word.lang } : {}) }); }
     else { current.text += (word.join ? '' : ' ') + text; current.end = word.end; }
     changed.add(index);
   }

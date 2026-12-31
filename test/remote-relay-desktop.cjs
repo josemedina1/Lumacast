@@ -17,7 +17,7 @@ async function waitFor(check, label, timeout = 20000) { const end = Date.now() +
     const asked = host.app.waitForEvent('window', { predicate: page => page.url().endsWith('/remote-host.html') }); await view.fill('#other-id', id); await view.click('#go'); const ask = await asked; await ask.waitForSelector('#control:enabled'); const began = Date.now(); await ask.click('#control');
     await view.waitForFunction(() => document.getElementById('video').videoWidth > 300 && document.getElementById('wait').hidden, null, { timeout: 30000 }); console.log('Imagen por el respaldo en', Date.now() - began, 'ms');
     await waitFor(async () => /por servidor de paso/.test(await view.textContent('#link-chip')), 'indicador');
-    await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host.helper.ready), 'ayudante'); await view.evaluate(() => { control.send(JSON.stringify(['k', 65, 1])); }); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.dryLines.includes('k 65 1')), 'control');
+    await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host.helper.ready), 'ayudante'); await view.evaluate(() => { control.send(JSON.stringify(['k', 65, 1])); }); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.dryLines.some(line => line.replace('admin ', '') === 'k 65 1')), 'control');
     // Video generado con la hora dibujada en barras: mide el camino completo aunque Windows esté bloqueado.
     await ask.evaluate(async () => {
       const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d'); let k = 0;
@@ -34,7 +34,7 @@ async function waitFor(check, label, timeout = 20000) { const end = Date.now() +
     // Un corte de 14 s: avisa, vuelve solo y el control sigue.
     await host.app.evaluate(() => { const tunnel = global.lumaTestRemote.host.tunnel, connect = tunnel.connect; tunnel.connect = () => {}; tunnel.ws.terminate(); setTimeout(() => { tunnel.connect = connect; tunnel.connect(); }, 14000); });
     await waitFor(async () => (await view.isVisible('#wait')) && /Reconectando/.test(await view.textContent('#wait')), 'aviso de corte'); await waitFor(async () => !(await view.isVisible('#wait')), 'vuelve solo', 40000); console.log('Se recupera del corte');
-    await view.evaluate(() => { control.send(JSON.stringify(['k', 66, 1])); }); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.dryLines.includes('k 66 1')), 'control tras el corte');
+    await view.evaluate(() => { control.send(JSON.stringify(['k', 66, 1])); }); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.dryLines.includes('admin k 66 1')), 'control total tras el corte');
     if (!process.env.LUMACAST_REMOTE_REAL) { assert.ok(hub.stats.bytes > 100000); assert.ok(!hub.stats.sample.some(data => data.includes('["k"') || data.includes('"displays"')), 'el respaldo solo ve datos cifrados'); assert.ok(flow.mediana < 350 && flow.cuadros >= 12, 'fluida: ' + JSON.stringify(flow)); }
     // Cambiar de herramienta no corta la sesión; pantalla completa muestra solo el equipo remoto.
     await one.page.evaluate(() => show('home')); assert.equal(await one.page.textContent('#home-remote p'), 'Sesión abierta: toca para volver'); await one.page.click('#home-remote'); assert.equal(await view.evaluate(() => peer.connectionState), 'connected');

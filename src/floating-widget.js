@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { coversDisplay } = require('./helper-host');
+const Bubbles = require('./bubbles');
 
 // Barra compacta: avatar a la izquierda y, a su lado, el clima unos segundos y luego la conexión
 // (icono Wi-Fi o cable en verde, amarillo o rojo con los ms debajo).
@@ -28,7 +29,9 @@ const FLOAT_PAD = 12;
 // Menú de burbujas: ventana cuadrada alrededor del avatar. Las burbujas forman un solo anillo en
 // orden (empieza por Inicio) y, junto a un costado o una esquina, un arco seguido hacia el lado libre.
 const MENU_SIZE = 320;
-const MENU_SETS = { tools: ['tool-home', 'tool-cast', 'tool-net', 'tool-vpn', 'tool-gemini'], settings: ['tool-menu', 'tool-theme', 'tool-update', 'tool-weather'] };
+const MENU_SETS = { tools: Bubbles.DEFAULT, settings: Bubbles.SETTINGS };
+// Lejos de los bordes, con muchas burbujas elegidas el anillo crece hasta que caben todas.
+const MENU_SIZES = [MENU_SIZE, 380, 456];
 const RING_RADII = [84, 92, 100, 110, 120, 132, 146, 160, 176, 194, 214];
 // Atribución de OpenWeather (tamaño aproximado): va en un rincón libre de la ventana.
 const CREDIT = { width: 180, height: 20 };
@@ -64,11 +67,11 @@ function clampBar(bar, display) {
 // Ventana para la barra en `bar`. Expandida crece hacia arriba; si no cabe (barra cerca del
 // borde superior), crece hacia abajo y las burbujas se despliegan bajo la barra (flip).
 // Burbujas ocultas en este equipo (Funciones visibles): no ocupan lugar en el anillo ni en el menú fijado.
-let hiddenTools = [];
-const visibleTools = set => (MENU_SETS[set] || MENU_SETS.tools).filter(id => !hiddenTools.includes(id));
+let hiddenTools = [], chosenTools = [...Bubbles.DEFAULT];
+function visibleTools(set) { const ids = (set === 'settings' ? MENU_SETS.settings : chosenTools).filter(id => !hiddenTools.includes(id)); return ids.length ? ids : [set === 'settings' ? 'tool-menu' : 'tool-home']; }
 function dockWidth(display) {
   if (display.bounds.width < DOCK_WIDTH + 160) return Math.min(DOCK_COMPACT_WIDTH, display.bounds.width);
-  return Math.max(DOCK_COMPACT_WIDTH, DOCK_WIDTH - 64 * hiddenTools.length);
+  return Math.max(DOCK_COMPACT_WIDTH, DOCK_WIDTH - 64 * hiddenTools.filter(id => MENU_SETS.tools.includes(id) || (MENU_SETS.settings.includes(id) && id !== 'tool-edit')).length);
 }
 function nearTop(bar, display) { return bar.y <= display.bounds.y + DOCK_EDGE; }
 // Ventana del círculo centrada en el cursor, siempre dentro de la pantalla.
@@ -215,6 +218,7 @@ function alignToPixels(rect, display) {
 // - junto a un costado o una esquina, forman un arco seguido hacia el lado libre, empezando por el
 //   extremo más cercano a arriba.
 // Se usa el radio más chico en que las burbujas no se tocan (62 px entre centros, con margen).
+// - si en el arco no caben todas, se ven las primeras y el resto gira con la rueda (spin: arco y lugares).
 const deg = Math.PI / 180;
 const angleGap = (a, b) => { const d = Math.abs((((a - b) % 360) + 360) % 360); return Math.min(d, 360 - d); };
 function ringLayout(ids, orb, size) {
@@ -222,12 +226,12 @@ function ringLayout(ids, orb, size) {
   const at = (r, a) => ({ x: orb.x + r * Math.cos(a * deg), y: orb.y - r * Math.sin(a * deg) });
   const ok = (r, a) => { const p = at(r, a); return p.x >= side && p.x <= size.width - side && p.y >= top && p.y <= size.height - side; };
   const build = (r, start, step) => ids.map((id, i) => { const a = start + step * i, p = at(r, a); return { id, x: Math.round(p.x), y: Math.round(p.y), a: Math.round(((a % 360) + 360) % 360) }; });
-  let fallback = null;
+  let fallback = null, most = 0;
   for (const r of RING_RADII) {
     const min = 2 * Math.asin(Math.min(1, 32 / r)) / deg;
     const valid = Array.from({ length: 360 }, (_, a) => ok(r, a));
     if (valid.every(Boolean)) {
-      if (360 / n >= min) return { radius: r, points: build(r, 90, -360 / n) };
+      if (360 / n >= min) return { radius: r, full: true, points: build(r, 90, -360 / n) };
       continue;
     }
     // Tramo libre más largo (puede pasar por 0°).
@@ -245,7 +249,12 @@ function ringLayout(ids, orb, size) {
     // Empieza en el extremo más cercano a arriba (90°) y sigue hacia el otro.
     const layout = angleGap(high, 90) <= angleGap(low, 90) ? build(r, high, -step) : build(r, low, step);
     if (fits) return { radius: r, points: layout };
-    fallback = { radius: r, points: layout };
+    const slots = Math.min(n - 1, Math.floor(span / min) + 1);
+    // Más lejos del avatar solo si cerca caben muy pocas.
+    if (slots <= most || (r > 180 && most >= 4)) continue;
+    most = slots; const gap = slots > 1 ? Math.min(span / (slots - 1), min * 1.35) : 0, bottom = best.from + (span - gap * (slots - 1)) / 2, upper = bottom + gap * (slots - 1);
+    const [start, turn] = angleGap(upper, 90) <= angleGap(bottom, 90) ? [upper, -gap] : [bottom, gap];
+    fallback = { radius: r, points: build(r, start, turn).slice(0, slots), spin: { radius: r, start, step: turn, slots } };
   }
   return fallback || { radius: RING_RADII[0], points: build(RING_RADII[0], 90, -360 / Math.max(1, n)) };
 }
@@ -261,14 +270,19 @@ function creditSpot(points, orb, size) {
 // Menú de burbujas del avatar flotante: el avatar no se mueve de donde está. La ventana (cuadrada)
 // se centra en él dentro de la pantalla; orbX/orbY dicen dónde queda el avatar en ella.
 function floatingMenuBounds(bar, display, set = 'tools') {
+  const first = menuBounds(bar, display, set, MENU_SIZES[0]); if (!first.spin) return first;
+  for (const size of MENU_SIZES.slice(1)) { const next = menuBounds(bar, display, set, size); if (next.full) return next; }
+  return first;
+}
+function menuBounds(bar, display, set, size) {
   const orb = orbBounds({ x: bar.x + AVATAR_X, y: bar.y + BAR_HEIGHT / 2 }, display), { bounds } = display;
   const cx = orb.x + ORB_SIZE / 2, cy = orb.y + ORB_SIZE / 2;
-  const width = Math.min(MENU_SIZE, bounds.width), height = Math.min(MENU_SIZE, bounds.height);
+  const width = Math.min(size, bounds.width), height = Math.min(size, bounds.height);
   const x = Math.round(Math.min(Math.max(cx - width / 2, bounds.x), bounds.x + bounds.width - width));
   const y = Math.round(Math.min(Math.max(cy - height / 2, bounds.y), bounds.y + bounds.height - height));
   const center = { x: cx - x, y: cy - y };
   const ring = ringLayout(visibleTools(set), center, { width, height });
-  return { x, y, width, height, flip: false, floating: true, orbX: center.x, orbY: center.y, ring: ring.points, radius: ring.radius, credit: creditSpot(ring.points, center, { width, height }) };
+  return { x, y, width, height, flip: false, floating: true, orbX: center.x, orbY: center.y, ring: ring.points, radius: ring.radius, full: !!ring.full, spin: ring.spin || null, credit: creditSpot(ring.points, center, { width, height }) };
 }
 function widgetBounds(display, expanded = false, bar = defaultBar(display), docked = false, set = 'tools') {
   if (docked) {
@@ -325,8 +339,10 @@ class BackdropSampler {
 }
 
 class FloatingWidget {
-  constructor({ onCommand, getState, positionFile = null, adaptiveBackdrop = true, chat = null, idleMs = WIDGET_IDLE }) {
-    Object.assign(this, { onCommand, getState, positionFile, adaptiveBackdrop, chat, idleMs });
+  constructor({ onCommand, getState, positionFile = null, bubblesFile = null, adaptiveBackdrop = true, chat = null, idleMs = WIDGET_IDLE }) {
+    Object.assign(this, { onCommand, getState, positionFile, bubblesFile, adaptiveBackdrop, chat, idleMs });
+    let picked = null; try { picked = JSON.parse(fs.readFileSync(bubblesFile, 'utf8')).tools; } catch { /* aún no las cambia */ }
+    chosenTools = Bubbles.clean(picked);
     this.lastActivity = Date.now(); this.chatWindow = null; this.chatHeight = CHAT_SMALL; this.chatOpen = false;
     this.backdrop = null; this.backdropTimer = null; this.sampling = false; this.pendingMode = null; this.sampler = new BackdropSampler();
     this.window = null; this.expanded = false; this.flip = false; this.docked = false; this.keepTop = null; this.dragTimer = null; this.dragging = false; this.data = {};
@@ -338,7 +354,7 @@ class FloatingWidget {
       if (!this.alive || event.sender !== this.window.webContents || event.senderFrame?.url !== widgetEntry) throw new Error('Origen no autorizado.');
       return handler(...args);
     });
-    guard('widget-state', () => ({ ...this.getState(), ...this.data, expanded: this.expanded, docked: this.docked }));
+    guard('widget-state', () => ({ ...this.getState(), ...this.data, tools: chosenTools, expanded: this.expanded, docked: this.docked }));
     guard('widget-expand', set => this.setExpanded(true, set === 'tools' ? 'tools' : 'settings'));
     guard('widget-activity', () => { this.touch(); });
     guard('widget-collapse', () => this.setExpanded(false));
@@ -525,7 +541,7 @@ class FloatingWidget {
   place() {
     if (this.dragging || this.flying) return;
     const display = this.displayFor(this.bar);
-    const { flip, docked, floating = false, orbX, orbY, ring, radius, credit, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked, this.menuSet);
+    const { flip, docked, floating = false, orbX, orbY, ring, radius, full, spin, credit, ...bounds } = widgetBounds(display, this.expanded && !this.docked, this.bar || defaultBar(display), this.docked, this.menuSet);
     this.flip = flip; this.floating = floating;
     // Todo en reposo va a la rejilla de píxeles del escalado (barra, menú y círculo flotante).
     const aligned = alignToPixels(bounds, display);
@@ -536,7 +552,7 @@ class FloatingWidget {
     this.orbY = orbY === undefined ? null : orbY + dy;
     this.ring = ring ? ring.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })) : null;
     this.placeChat();
-    this.send('widget-data', { docked: this.docked, floating, orbX: this.orbX, orbY: this.orbY, ...(this.ring ? { ring: this.ring, credit: { x: credit.x + dx, y: credit.y + dy } } : {}), edge: this.nearEdge(display) });
+    this.send('widget-data', { docked: this.docked, floating, orbX: this.orbX, orbY: this.orbY, ...(this.ring ? { ring: this.ring, spin, credit: { x: credit.x + dx, y: credit.y + dy } } : {}), edge: this.nearEdge(display) });
   }
   // Arrastre: mientras se mantiene el clic la barra (o el menú fijado) se vuelve un círculo con
   // el avatar que sigue al cursor; la posición se lee en el proceso principal, así no se pierde
@@ -621,12 +637,12 @@ class FloatingWidget {
       if (fromFrame) lastTick = now; else if (now - lastTick < 40) return;
       const cursor = screen.getCursorScreenPoint(), display = screen.getDisplayNearestPoint(cursor);
       const bar = { x: Math.round(cursor.x - grab.x - AVATAR_X), y: Math.round(cursor.y - grab.y - BAR_HEIGHT / 2) };
-      const { flip, orbX, orbY, ring, radius, credit, floating, ...bounds } = floatingMenuBounds(bar, display, this.menuSet);
+      const { flip, orbX, orbY, ring, radius, full, spin, credit, floating, ...bounds } = floatingMenuBounds(bar, display, this.menuSet);
       this.window.setBounds(bounds);
       this.bar = bar; this.flip = flip; this.orbX = orbX; this.orbY = orbY; this.ring = ring;
       this.placeChat();
       const next = JSON.stringify([orbX, orbY, ring]);
-      if (next !== key) { key = next; this.send('widget-data', { orbX, orbY, ring, credit, flip }); }
+      if (next !== key) { key = next; this.send('widget-data', { orbX, orbY, ring, spin, credit, flip }); }
     };
     this.dragTimer = setInterval(() => { if (!this.alive) return clearInterval(this.dragTimer); this.dragStep(false); }, 16);
     return true;
@@ -984,7 +1000,15 @@ class FloatingWidget {
   update(part) { Object.assign(this.data, part); this.send('widget-data', part); }
   // Estado completo (también al cargar la vista): incluye si es el círculo flotante, para que no se
   // vea la barra completa apretada dentro del círculo.
-  setHiddenTools(ids) { hiddenTools = ids.filter(id => [...MENU_SETS.tools, ...MENU_SETS.settings].includes(id)); if (this.visible && !this.dragging && !this.flying && !this.homing) this.place(); }
+  // Burbujas elegidas por la persona (editor en LumaCast): se guardan en este equipo.
+  get tools() { return [...chosenTools]; }
+  setTools(ids) {
+    chosenTools = Bubbles.clean(ids);
+    if (this.bubblesFile) { fs.mkdirSync(path.dirname(this.bubblesFile), { recursive: true }); fs.writeFileSync(this.bubblesFile + '.tmp', JSON.stringify({ tools: chosenTools })); fs.renameSync(this.bubblesFile + '.tmp', this.bubblesFile); }
+    this.send('widget-data', { tools: chosenTools }); if (this.visible && !this.dragging && !this.flying && !this.homing) this.place();
+    return this.tools;
+  }
+  setHiddenTools(ids) { hiddenTools = ids.filter(id => [...Bubbles.IDS, ...Bubbles.SETTINGS].includes(id)); if (this.visible && !this.dragging && !this.flying && !this.homing) this.place(); }
   pushState() { this.send('widget-data', { ...this.getState(), ...this.data, docked: this.docked, floating: !!this.floating && !this.docked, edge: this.nearEdge(), ...(this.backdrop ? { backdrop: this.backdrop } : {}) }); }
   dispose() {
     clearInterval(this.idleTimer); this.hideChat(); this.hideNotice(); ipcMain.removeHandler('shout-click');
@@ -1000,4 +1024,4 @@ class FloatingWidget {
   }
 }
 
-module.exports = { SHOUT_TEXTS, SHOUT_DIZZY_TEXTS, shoutPick, MENU_SIZE, MENU_SETS, ringLayout, creditSpot, ringBox, floatingMenuBounds, EDGE_GAP, chatBounds, CHAT_WIDTH, CHAT_SMALL, CHAT_FULL, MENU_WIDTH, WIDGET_IDLE, shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };
+module.exports = { MENU_SIZES, SHOUT_TEXTS, SHOUT_DIZZY_TEXTS, shoutPick, MENU_SIZE, MENU_SETS, ringLayout, creditSpot, ringBox, floatingMenuBounds, EDGE_GAP, chatBounds, CHAT_WIDTH, CHAT_SMALL, CHAT_FULL, MENU_WIDTH, WIDGET_IDLE, shakeTracker, throwSide, SHOUT_PAD, FLOAT_PAD, FloatingWidget, BackdropSampler, onTaskbar, pixelStep, alignToPixels, DOCK_TOP, backdropStats, backdropMode, widgetBounds, orbBounds, orbNearTop, dropAt, ORB_SIZE, DOCK_ZONE, AVATAR_X, defaultBar, clampBar, nearTop, dockWidth, BAR_WIDTH, BAR_HEIGHT, EXPANDED_HEIGHT, DOCK_WIDTH, DOCK_COMPACT_WIDTH, DOCK_HEIGHT, DOCK_EDGE };

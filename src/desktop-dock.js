@@ -159,8 +159,19 @@ class DesktopDock {
     return this.addPaths(result.filePaths);
   }
   // ---- Iconos (Windows los entrega en 96 px; si falla, el ícono chico de Electron) ----
-  async loadIcons() {
-    const missing = this.data.items.map(item => item.path).filter(file => !this.icons.has(file) && fs.existsSync(file));
+  loadIcons() { return this.readIcons(this.data.items.map(item => item.path)); }
+  // Iconos de las apps instaladas (solo rutas del menú Inicio), por tandas para que vayan apareciendo.
+  // Se guardan en el equipo: la próxima vez la lista abre con sus iconos puestos.
+  async appIcons(paths) {
+    const cache = this.file.replace(/\.json$/, '') + '-iconos.json';
+    if (!this.cached) { this.cached = true; try { for (const [file, icon] of Object.entries(JSON.parse(fs.readFileSync(cache, 'utf8')))) if (!this.icons.has(file) && /^data:image\/png;base64,/.test(icon)) this.icons.set(file, icon); } catch { /* primera vez */ } }
+    const known = new Set(startMenuApps().map(item => item.path)), wanted = (Array.isArray(paths) ? paths : []).filter(file => known.has(file)).slice(0, 120), fresh = wanted.some(file => !this.icons.has(file));
+    await this.readIcons(wanted);
+    if (fresh) { try { fs.writeFileSync(cache, JSON.stringify(Object.fromEntries([...known].filter(file => this.icons.get(file)).map(file => [file, this.icons.get(file)])))); } catch { /* solo tarda más la próxima vez */ } }
+    return Object.fromEntries(wanted.map(file => [file, this.icons.get(file) || '']));
+  }
+  async readIcons(files) {
+    const missing = files.filter(file => !this.icons.has(file) && fs.existsSync(file));
     if (!missing.length) return;
     const list = path.join(app.getPath('temp'), 'lumacast-dock-' + crypto.randomUUID() + '.txt');
     try {

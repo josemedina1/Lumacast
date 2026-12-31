@@ -33,3 +33,9 @@ test('la IA solo puede elegir acciones de la lista, válidas para este equipo', 
   assert.throws(() => readPlan('no sé', state), /no entregó/); assert.throws(() => readAnalysis('{}'), /no entregó/);
   assert.deepEqual(readAnalysis('{"resumen":"Falta RAM para el uso actual","causas":["a",3],"recomendaciones":["b"]}'), { summary: 'Falta RAM para el uso actual', causes: ['a'], tips: ['b'] });
 });
+
+test('lo que el diagnóstico le cuenta a la IA va sin correos, direcciones, rutas ni nombre del equipo', () => {
+  const { scrub } = require('../src/remote'), os = require('node:os');
+  const clean = scrub(`Red: ana@correo.cl en 10.1.2.3 abrió C:\\Users\\ana\\x.txt desde ${os.hostname()}`);
+  assert.doesNotMatch(clean, /ana@|10\.1\.2\.3|Users/); assert.ok(!clean.includes(os.hostname())); assert.match(clean, /^Red:/);
+});

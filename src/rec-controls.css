@@ -1,0 +1,22 @@
+/* Micrófono y cámara al grabar: botón partido (encender/apagar y flecha para elegir dispositivo). */
+.rec-controls{display:flex;gap:6px;align-items:center}
+.rec-split{display:flex;flex:none;border-radius:9px;background:#2a3a4d;color:#e8eef6;-webkit-app-region:no-drag}
+.rec-split button{display:grid;place-items:center;height:34px;margin:0;border:0;background:transparent;color:inherit;cursor:pointer}
+.rec-split button.rec-main{width:34px;min-width:34px;padding:0;border-radius:9px 0 0 9px}
+.rec-split button.rec-more{width:20px;min-width:20px;padding:0;border-left:1px solid #ffffff1f;border-radius:0 9px 9px 0}
+.rec-split button:hover:not(:disabled){background:#ffffff1a}
+.rec-split button:focus-visible{outline:2px solid #7cc4ff;outline-offset:1px}
+.rec-split button:disabled{opacity:.45;cursor:default}
+.rec-split svg{grid-area:1/1;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.rec-split .rec-more svg{width:14px;height:14px;transition:transform .15s}
+.rec-split .rec-more[aria-expanded=true] svg{transform:rotate(180deg)}
+.rec-split .rec-slash{display:none}
+.rec-split[data-on=false]{background:#4a2530;color:#ffb3ba}
+.rec-split[data-on=false] .rec-slash{display:block}
+.rec-menu{display:flex;flex-direction:column;gap:2px;width:270px;max-height:180px;overflow-y:auto;padding:6px;border:1px solid #3a4f66;border-radius:12px;background:#14202e;color:#edf3f9;box-shadow:0 8px 24px #0008;z-index:5;-webkit-app-region:no-drag}
+.rec-menu[hidden]{display:none}
+.rec-menu button{flex:none;height:32px;padding:0 10px 0 28px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;position:relative}
+.rec-menu button:hover,.rec-menu button:focus-visible{background:#2a3a4d;outline:none}
+.rec-menu button[aria-checked=true]::before{content:"";position:absolute;left:11px;top:12px;width:8px;height:8px;border-radius:50%;background:#5cc2ff}
+@media(prefers-reduced-motion:reduce){.rec-split .rec-more svg{transition:none}}
+.bar .rec-split button.rec-main[aria-pressed]{background:transparent;color:inherit}.bar .rec-split button.rec-main[aria-pressed]:hover{background:#ffffff1a}

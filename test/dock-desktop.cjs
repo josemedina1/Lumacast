@@ -58,7 +58,7 @@ async function waitFor(check, label, timeout = 10000) {
     await page.click('#dock-add-app');
     await page.waitForSelector('.dock-app:not(:disabled)');
     const before = await page.$$eval('.dock-row', rows => rows.length);
-    const appName = await page.$eval('.dock-app:not(:disabled)', button => button.firstChild.textContent);
+    const appName = await page.$eval('.dock-app:not(:disabled)', button => button.querySelector('.pick-name').textContent);
     await page.fill('#dock-app-search', appName.slice(0, 6));
     await page.click('.dock-app:not(:disabled)');
     await waitFor(async () => (await page.$$eval('.dock-row', rows => rows.length)) === before + 1, 'app agregada');

@@ -30,7 +30,7 @@
     <div id="calling" hidden><p class="wait-title"><i class="pulse" aria-hidden="true"></i>Esperando que acepten en el equipo <b id="call-id"></b></p><p class="muted">La otra persona debe ver este mismo código en su pantalla:</p><b id="call-code" class="big-code">····</b><button id="cancel" type="button">Cancelar</button></div>
     <p id="start-error" class="error" role="alert"></p>
   </section>
-  <section class="card wide" id="recents-card" hidden><h1>Conectarme de nuevo a un equipo</h1><div id="recents"></div></section>
+  <aside class="card" id="recents-card" aria-labelledby="recents-title" hidden><h1 id="recents-title">Mis equipos</h1><p class="muted">Equipos a los que te has conectado.</p><div id="recents"></div></aside>
   <footer class="wide"><p id="is-it" class="muted" hidden>Este equipo está activado como TI: al conectarte también verás el estado del otro equipo.</p>
     <details id="it" hidden><summary>Soy de TI: activar funciones de soporte</summary><form id="activate"><p class="muted">Con el código de TI también ves el estado del otro equipo y puedes aplicar arreglos. Se ingresa una sola vez.</p><label for="tech-code">Código de TI</label><div class="row"><input id="tech-code" type="password" autocomplete="off" maxlength="200"><button type="submit">Activar</button></div><p id="it-error" class="error" role="alert"></p></form></details></footer>
 </main>
@@ -41,24 +41,26 @@
     <span class="gap"></span>
     <select id="display" aria-label="Pantalla del equipo" hidden></select>
     <select id="quality" aria-label="Calidad de imagen"><option value="auto">Calidad automática</option><option value="fluid">Más fluido</option><option value="sharp">Más nítido</option></select>
-    <button data-combo="91" type="button" title="Tecla Windows en el equipo remoto">Win</button><button data-combo="91,9" type="button" title="Ver las ventanas abiertas">Ventanas</button><button data-combo="17,16,27" type="button" title="Abrir el Administrador de tareas del otro equipo">Tareas</button>
-    <button id="full" type="button">Pantalla completa</button><button id="toggle-panel" type="button" aria-pressed="true">Panel</button>
+    <button data-combo="91" type="button" title="Tecla Windows en el equipo remoto">Win</button><button data-combo="91,9" type="button" title="Ver las ventanas abiertas">Ventanas</button><button id="toggle-panel" type="button" aria-pressed="false" title="Componentes, procesos y análisis del otro equipo">Analizar PC</button><button id="tasks" type="button">Tareas</button>
+    <button id="full-ask" type="button" title="Para manejar también las ventanas de administrador. La otra persona debe aceptarlo" hidden>Pedir control total</button>
+    <button id="full" type="button">Pantalla completa</button>
   </div>
-  <div class="stage" id="stage" tabindex="0" aria-label="Pantalla del equipo remoto"><video id="video" autoplay muted playsinline></video><div id="wait"><b>Conectando con el equipo…</b><span id="wait-text">La imagen va directo entre los dos equipos.</span></div><p id="stage-note" hidden></p></div>
+  <div class="stage" id="stage" tabindex="0" aria-label="Pantalla del equipo remoto"><video id="video" autoplay muted playsinline></video><div id="wait"><b>Conectando con el equipo…</b><span id="wait-text">La imagen va directo entre los dos equipos.</span></div><div id="stage-note" role="status" hidden><span id="note-text"></span><button id="note-ask" type="button">Pedir control total</button></div></div>
   <aside id="panel">
     <header class="who"><span class="win" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5.6 10.4 4.500v7H3zM11.400 4.400 21 3v8.500h-9.600zM3 12.500h7.400v7L3 18.400zM11.400 12.500H21V21l-9.600-1.400z"/></svg></span><div><h2 id="who-host">Equipo remoto</h2><p><i class="dot on"></i><span id="who-line">En línea</span></p><p id="who-mail" class="muted"></p></div></header>
-    <nav role="tablist"><button role="tab" data-tab="summary" aria-selected="true">Análisis</button><button role="tab" data-tab="apps" aria-selected="false">Procesos</button><button role="tab" data-tab="pc" aria-selected="false">Equipo</button></nav>
+    <nav role="tablist"><button role="tab" data-tab="summary" aria-selected="true">Análisis</button><button role="tab" data-tab="apps" aria-selected="false">Procesos</button><button role="tab" data-tab="pc" aria-selected="false">Componentes</button></nav>
     <div class="body">
       <section id="tab-summary">
         <div class="meters" id="meters"></div>
         <h3>Qué está pasando</h3><div id="findings"><p class="muted">Midiendo el equipo…</p></div>
+        <h3>Revisión completa</h3><p class="muted">Procesador, memoria, discos, temperatura, red, seguridad y Windows. Solo lee, no cambia nada.</p><button id="diag" type="button">Revisar de nuevo</button><div id="diag-result"></div>
         <h3>Análisis con IA</h3><div id="ai"><p class="muted">Empieza cuando haya datos suficientes.</p></div>
         <div class="row"><button id="ai-plan" class="main" type="button" disabled>Proponer solución</button><button id="ai-again" type="button" disabled>Analizar de nuevo</button></div>
         <div id="plan"></div><p id="ai-cost" class="muted"></p>
         <div id="log-wrap" hidden><h3>Hecho en esta sesión</h3><ul id="log"></ul></div>
       </section>
-      <section id="tab-apps" hidden><div class="row"><select id="sort" aria-label="Ordenar por"><option value="ram">Más memoria</option><option value="cpu">Más procesador</option><option value="gpu">Más gráficos</option><option value="io">Más disco</option></select><button id="normal" type="button">Prioridades normales</button></div><table><thead><tr><th>Programa</th><th>RAM</th><th>CPU</th><th>GPU</th><th></th></tr></thead><tbody id="apps"></tbody></table></section>
-      <section id="tab-pc" hidden><dl id="facts"><p class="muted">Leyendo los datos del equipo…</p></dl><h3>Se abren con Windows</h3><div id="startup"></div><h3>Diagnóstico completo de LumaCast</h3><button id="diag" type="button">Hacer el diagnóstico (1 minuto)</button><div id="diag-result"></div></section>
+      <section id="tab-apps" hidden><div class="row"><input id="find" type="search" placeholder="Buscar" aria-label="Buscar un programa"><select id="sort" aria-label="Ordenar por"><option value="cpu">Más procesador</option><option value="ram">Más memoria</option><option value="gpu">Más gráficos</option><option value="io">Más disco</option></select></div><p id="apps-count" class="muted"></p><table><thead><tr><th>Programa</th><th>RAM</th><th>CPU</th><th>GPU</th><th>Disco</th><th></th></tr></thead><tbody id="apps"></tbody></table><button id="normal" type="button">Prioridades normales</button></section>
+      <section id="tab-pc" hidden><dl id="facts"><p class="muted">Leyendo los datos del equipo…</p></dl><h3>Se abren con Windows</h3><div id="startup"></div></section>
     </div>
   </aside>
 </div>

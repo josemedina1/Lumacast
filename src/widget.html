@@ -7,6 +7,7 @@
   <script src="theme.js"></script>
   <script src="avatar.js"></script>
   <script src="motion.js"></script>
+  <script src="bubbles.js"></script>
   <script src="mood.js"></script>
   <link rel="stylesheet" href="avatar.css">
   <link rel="stylesheet" href="widget.css">
@@ -58,7 +59,13 @@
         <span class="bubble-label">Clima</span>
         <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 6.2a3.2 3.2 0 0 1 5.6 1"/><path d="M8.5 2.5v1M3.8 4.4l.7.7M2.5 9h1"/><path d="M7 19h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8 12.4 3.3 3.3 0 0 0 7 19z"/></svg></span>
       </button>
-      <button type="button" class="bubble bubble-add" id="tool-add" tabindex="-1" disabled title="Pronto podrás añadir más herramientas aquí">
+      <button type="button" class="bubble" id="tool-edit" tabindex="-1">
+        <span class="bubble-label">Elegir burbujas</span>
+        <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="8" r="3.2"/><circle cx="16.5" cy="6.5" r="2.3"/><circle cx="9" cy="17.5" r="2.3"/><path d="M17 12.5v8M13 16.5h8"/></svg></span>
+      </button>
+      <button type="button" class="spin-step" id="spin-prev" tabindex="-1" aria-label="Girar hacia las burbujas anteriores" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button type="button" class="spin-step" id="spin-next" tabindex="-1" aria-label="Girar hacia las burbujas siguientes" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button type="button" class="bubble bubble-add" id="tool-add" tabindex="-1" title="Elegir las burbujas del menú">
         <span class="bubble-label">Añadir</span>
         <span class="bubble-face"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
       </button>

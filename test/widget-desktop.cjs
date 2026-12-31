@@ -66,6 +66,7 @@ async function waitFor(check, label, timeout = 8000) {
     await widget.locator('#bar').screenshot({ path: path.join(artifacts, 'barra-flotante.png') });
     // Diseño compacto: avatar a la izquierda; a su lado el clima unos segundos y luego la conexión
     // (icono en verde, amarillo o rojo según la latencia, con los ms debajo).
+    await widget.waitForFunction(() => !document.getElementById('stage').classList.contains('emerge') && !document.getElementById('logo').getAnimations().some(item => item.animationName === 'wp-land')); // termina la entrada
     { const logo = await widget.evaluate(() => { const r = document.getElementById('logo').getBoundingClientRect(); return { x: r.x + r.width / 2, w: r.width }; });
       assert.ok(Math.abs(logo.x - 22) <= 2, 'Avatar a la izquierda ' + logo.x);
       assert.ok(logo.w <= 30.5, 'Avatar pequeño ' + logo.w);
@@ -326,6 +327,7 @@ async function waitFor(check, label, timeout = 8000) {
       }
       assert.ok(row.at(-1).right <= dock.bounds.width, 'Todo cabe en el menú');
       assert.equal(await widget.isVisible('#tool-menu'), true);
+      assert.equal(await widget.evaluate(() => getComputedStyle(document.querySelector('#tool-vpn .bubble-label')).opacity), '1', 'Nombres visibles al fijar');
       assert.equal(await widget.textContent('#dock-edit-label'), 'Editar');
       await widget.screenshot({ path: path.join(artifacts, 'menu-horizontal.png') });
       // Clic en la barra fijada no abre burbujas.

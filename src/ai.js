@@ -159,7 +159,7 @@ function sortModels(id, models) {
 }
 
 // ---- Herramientas del agente (las ejecuta main.js) ----
-const TOOL_PAGES = { onedrive: 'OneDrive y autoguardado', internet: 'Internet y conexiones', osupdates: 'Actualizaciones S.O', fixall: 'Arregla todo', tpm: 'TPM', drivers: 'Controladores', diag: 'Diagnóstico del PC', vpn: 'VPN' };
+const TOOL_PAGES = { onedrive: 'OneDrive y autoguardado', internet: 'Internet y conexiones', osupdates: 'Actualizar Windows', fixall: 'Arregla todo', tpm: 'TPM', drivers: 'Controladores', diag: 'Diagnóstico del PC', vpn: 'VPN' };
 const REPAIR_IDS = ['network', 'printer', 'audio', 'windows-update', 'system-files', 'cleanup', 'time'];
 const QUICK_REPAIRS = ['printer', 'audio', 'time', 'cleanup'];
 const SERVICES = ['Spooler', 'Audiosrv', 'AudioEndpointBuilder', 'W32Time', 'WlanSvc', 'bthserv', 'wuauserv', 'BITS', 'WSearch', 'Dnscache', 'NlaSvc', 'netprofm'];

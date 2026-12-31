@@ -19,7 +19,7 @@ async function sender() {
     await page.waitForSelector('#choose-send:enabled');
     const place = await gear(page); await page.click('#page-settings'); await page.click('#menu-features'); await page.waitForSelector('#features-body:visible'); await settle(page);
     assert.equal(await page.getAttribute('#features-all', 'aria-pressed'), 'true');
-    assert.equal(await page.locator('#features-list input:checked').count(), 20);
+    assert.equal(await page.locator('#features-list input:checked').count(), 21);
     await page.screenshot({ path: shot('funciones-panel') });
     await page.click('#features-cast'); assert.equal(await page.locator('#features-list input:checked').count(), 3, 'Transmitir, avatar y barra');
     await page.fill('#features-pin', '4821'); await page.click('#features-form [type=submit]');
@@ -53,9 +53,12 @@ async function sender() {
     // Una por una, sin PIN: vuelven el menú y la tuerca con lo elegido.
     await page.keyboard.press('Control+Shift+F'); await page.fill('#features-unlock-pin', '4821'); await page.click('#features-unlock [type=submit]'); await page.waitForSelector('#features-body:visible');
     await page.check('#features-list input[value=vpn]'); await page.check('#features-list input[value=look]'); await page.click('#features-pin-remove'); await page.click('#features-form [type=submit]'); await page.waitForSelector('#features-dialog', { state: 'hidden' }); await settle(page);
-    assert.ok(Math.abs((await size(app)).width - 1080) <= 3, 'Tamaño normal con más funciones'); assert.deepEqual((await visible(page)).sort(), ['avatar-edit', 'choose-send', 'home-vpn', 'nav-toggle', 'page-help', 'page-settings']); await page.screenshot({ path: shot('funciones-elegidas') });
+    assert.ok(Math.abs((await size(app)).width - 1080) <= 3, 'Tamaño normal con más funciones'); assert.deepEqual(await page.$$eval('.rail-item', n => n.map(x => x.dataset.rail)), ['home', 'choose-send', 'home-vpn']); assert.deepEqual((await visible(page)).filter(Boolean).sort(), ['avatar-edit', 'choose-send', 'home-vpn', 'nav-toggle', 'page-help', 'page-settings']); await page.screenshot({ path: shot('funciones-elegidas') });
     await page.click('#nav-toggle'); await settle(page); assert.deepEqual(await page.$$eval('#nav-drawer [data-go]', n => n.filter(x => x.checkVisibility()).map(x => x.dataset.go)), ['home', 'choose-send', 'home-vpn']); await page.keyboard.press('Escape'); await settle(page);
-    await page.click('#page-settings'); await page.click('#menu-features'); await page.waitForSelector('#features-body:visible'); await page.click('#features-all'); await page.click('#features-form [type=submit]'); await page.waitForSelector('#home-sap:visible');
+    await page.click('#page-settings'); await page.click('#menu-features'); await page.waitForSelector('#features-body:visible'); await page.click('#features-all'); await page.click('#features-form [type=submit]'); await page.waitForSelector('#home-fixall:visible');
+    // Con Arregla todo oculto, un submódulo permitido vuelve al inicio, al menú y a la franja.
+    await page.click('#page-settings'); await page.click('#menu-features'); await page.waitForSelector('#features-body:visible'); await page.uncheck('#features-list input[value=fixall]'); await page.uncheck('#features-list input[value=drivers]'); await page.click('#features-form [type=submit]'); await page.waitForSelector('#home #home-sap:visible'); assert.equal(await page.isVisible('#home-drivers'), false);
+    assert.ok((await page.$$eval('.rail-item', n => n.map(x => x.dataset.rail))).includes('home-tpm')); await page.click('#nav-toggle'); await page.waitForSelector('#nav-fix [data-go=home-sap]:visible'); await page.click('#nav-fix [data-go=home-sap]'); await page.waitForSelector('#sap:visible'); await page.click('#sap-back'); await page.waitForSelector('#home:visible');
     assert.deepEqual(page.errors, []);
   } finally { await app.close().catch(() => {}); await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); }
 }
@@ -97,7 +100,7 @@ async function plain() {
     await page.click('#window-minimize'); await until(list => bar(list)?.visible, 'barra flotante de nuevo');
     // Salir de Solo transmitir con la tuerca.
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().endsWith('/index.html')); w.restore(); w.show(); });
-    await page.click('#page-settings'); await page.click('#features-all'); await page.click('#features-form [type=submit]'); await page.waitForSelector('#home-sap:visible'); assert.equal(await page.isVisible('#page-settings'), true);
+    await page.click('#page-settings'); await page.click('#features-all'); await page.click('#features-form [type=submit]'); await page.waitForSelector('#home-fixall:visible'); assert.equal(await page.isVisible('#page-settings'), true);
   } finally { await app.close().catch(() => {}); await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); }
   // Receptor sin barra: la X lo deja funcionando junto al reloj.
   const other = await folder('receiver'); await fs.writeFile(path.join(other, 'features.json'), JSON.stringify({ version: 2, shown: ['cast'], pin: null })); ({ app, page } = await launch(other));

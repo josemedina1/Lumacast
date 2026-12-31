@@ -5,12 +5,14 @@ const PROFILES = {
   fluid: { fps: 60, width: 1366, hint: 'motion', keep: 'maintain-framerate', bitrate: 6e6 },
   sharp: { fps: 30, width: 3840, hint: 'detail', keep: 'maintain-resolution', bitrate: 16e6 }
 };
-let name = '', mode = null, paused = false, peer = null, control = null, sender = null, stream = null, profile = 'auto', started = 0, lastMove = 0, pending = [], doing = '', failed = false, capturing = null, relay = null, relayed = false, lostAt = 0, retry = null, giveUp = null;
+let name = '', mode = null, paused = false, peer = null, control = null, sender = null, stream = null, profile = 'auto', started = 0, lastMove = 0, pending = [], doing = '', failed = false, capturing = null, relay = null, relayed = false, lostAt = 0, retry = null, giveUp = null, full = 'off';
 
 function paint() {
+  const asking = full === 'question'; $('full-no').hidden = $('full-yes').hidden = !asking; $('pause').hidden = asking || mode !== 'control';
+  if (asking) { $('bar-text').textContent = `${name} pide control total`; $('bar-detail').textContent = 'Para usar ventanas de administrador. Windows te pedirá permiso.'; return; }
   $('bar-text').textContent = `${name} ${mode === 'control' && !paused ? 'controla este equipo' : 'está viendo tu pantalla'}`;
   const seconds = Math.floor((Date.now() - started) / 1000);
-  $('bar-detail').textContent = doing ? doing + '…' : `Conexión remota · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  $('bar-detail').textContent = doing ? doing + '…' : full === 'asking' ? 'Acepta el permiso de Windows para dar control total' : `${full === 'on' ? 'Control total' : 'Conexión remota'} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 async function accept(value) {
   for (const id of ['view', 'control', 'reject']) $(id).disabled = true;
@@ -84,11 +86,12 @@ remote.on(message => {
   else if (message.t === 'signal') void signal(message.data || {}).catch(() => {});
   else if (message.t === 'relay') { relay = { ...message.candidate, port: message.port }; addRelay(); }
   else if (message.t === 'send') say(message.text);
+  else if (message.t === 'full') { full = message.state; paint(); }
   else if (message.t === 'doing') { doing = message.text; paint(); }
 });
-$('reject').onclick = () => remote.ask('reject'); $('view').onclick = () => accept('view'); $('control').onclick = () => accept('control'); $('end').onclick = () => remote.ask('end');
+$('reject').onclick = () => remote.ask('reject'); $('view').onclick = () => accept('view'); $('control').onclick = () => accept($('full').checked ? 'full' : 'control'); $('full-yes').onclick = () => remote.ask('full', true); $('full-no').onclick = () => remote.ask('full', false); $('end').onclick = () => remote.ask('end');
 $('pause').onclick = async () => { paused = await remote.ask('pause'); $('pause').textContent = paused ? 'Permitir control' : 'Pausar control'; paint(); };
-void remote.ask('state').then(state => { name = state.name; $('name').textContent = state.name; if (state.tech) $('title').textContent = 'Soporte de TI quiere conectarse'; else $('sees').textContent = 'Si aceptas, verá tu pantalla y, con «Ver y controlar», podrá usar tu mouse y teclado. Puedes terminar cuando quieras.'; $('from').textContent = 'ID ' + state.from.replace(/(\d{3})(?=\d)/g, '$1 '); $('code').textContent = state.code; });
+void remote.ask('state').then(state => { name = state.name; $('name').textContent = state.name; if (state.tech) $('title').textContent = 'Soporte de TI quiere conectarse'; else $('sees').textContent = 'Si aceptas, verá tu pantalla y, con «Ver y controlar», podrá usar tu mouse y teclado y analizar este equipo: componentes, programas y procesos. Puedes terminar cuando quieras.'; $('from').textContent = 'ID ' + state.from.replace(/(\d{3})(?=\d)/g, '$1 '); $('code').textContent = state.code; });
 // Un instante sin botones: evita aceptar por un clic que iba a otra ventana.
 for (const id of ['view', 'control']) $(id).disabled = true;
 setTimeout(() => { if (!mode) for (const id of ['view', 'control']) $(id).disabled = false; }, 900);

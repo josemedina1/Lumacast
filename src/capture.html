@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
   <title>LumaCast · Captura</title>
   <link rel="stylesheet" href="capture.css">
+  <link rel="stylesheet" href="rec-controls.css">
 </head>
 <body>
   <canvas id="stage"></canvas>
@@ -17,6 +18,8 @@
   </div>
   <div id="size" class="size" hidden></div>
   <div id="tools" class="bar tools" role="toolbar" aria-label="Acciones de la captura" hidden>
+    <div id="rec-controls" class="rec-controls" role="group" aria-label="Micrófono y cámara" hidden></div>
+    <button type="button" id="record" class="save" title="Grabar esta zona (Enter)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span>Grabar esta zona</span></button>
     <button type="button" id="mark" title="Destacar con un recuadro de color (D)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M8 3v3M16 3v3"/></svg></button>
     <span class="colors" id="colors" role="radiogroup" aria-label="Color del recuadro">
       <button type="button" class="color c-red" data-color="#ff3b30" title="Rojo" aria-label="Rojo"></button>
@@ -37,6 +40,7 @@
     <button type="button" id="close" title="Cerrar (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <p id="note" class="note" hidden></p>
+  <script src="rec-controls.js"></script>
   <script src="capture.js"></script>
 </body>
 </html>

@@ -82,8 +82,8 @@ function show(id) {
   document.body.classList.toggle('on-remote', id === 'remote');
   if (id !== 'picker' && $('help-dialog').open) $('help-dialog').close();
   if (currentPage === 'internet' && id !== 'internet') stopInternet();
-  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet', 'osupdates', 'fixall', 'tpm', 'sap', 'voice', 'remote', 'drivers', 'diag']) $(section).hidden = section !== id;
-  currentPage = id; closeNav();
+  for (const section of ['home', 'receiver', 'view', 'settings', 'picker', 'vpn', 'lab', 'internet', 'osupdates', 'fixall', 'tpm', 'sap', 'voice', 'record', 'remote', 'drivers', 'diag']) $(section).hidden = section !== id;
+  currentPage = id; closeNav(); document.body.classList.toggle('has-rail', !['receiver', 'view'].includes(id)); closeRailTip(); paintRail();
   window.LumaMotion?.wake(); // la pantalla nueva parte animada
 }
 function setBusy(value) {
@@ -472,6 +472,7 @@ api.onEvent(message => {
   if (message.type === 'os-updates') { renderOsUpdates(message.state); if (currentPage === 'fixall' || currentPage === 'tpm') renderRepairs(); }
   if (message.type === 'repairs') renderRepairs(message.state);
   if (message.type === 'voice') window.LumaVoice?.update(message.update);
+  if (message.type === 'record') window.LumaRecord?.update(message.update);
   if (message.type === 'sap') window.LumaSap?.render(message.state);
   if (message.type === 'drivers') { const hadDevices = !!drvView?.devices; drvView = message.state; renderDrivers(); if (!hadDevices && drvView.devices && currentPage === 'drivers') void drvCheckGpu(); }
   if (message.type === 'diag') { diagView = message.state; renderDiag(); }
@@ -508,13 +509,15 @@ function widgetCommand(command, message = {}) {
   else if (command === 'weather') void openWeather();
   // Burbuja «Internet» (clic izquierdo en el avatar): test de velocidad y estabilidad.
   else if (command === 'internet') openInternet();
-  else if (command === 'sap') window.LumaSap?.open();
-  else if (command === 'voice') window.LumaVoice?.open();
+  else if (command === 'bubbles') void openBubbles();
+  else if (command === 'dock') void openDock();
   // Burbuja VPN: sin usuario guardado se abre el panel y se piden los datos; con error de usuario, igual.
   else if (command === 'vpn-connect') void openVpn().then(() => { if (!vpnAction && !vpnInfo?.connection?.connected && !vpnInfo?.busy) void vpnConnect('auto'); });
   else if (command === 'vpn-login') void openVpn().then(() => { vpnPendingMethod = 'auto'; openVpnLogin(message.message || ''); });
   else if (command === 'updates') void openUpdates();
   else if (command === 'theme') renderTheme(LumaTheme.get());
+  // Las demás abren su sección como desde el inicio.
+  else { const item = LumaBubbles.CATALOG.find(entry => entry.command === command && entry.page); if (item) $(item.page).click(); }
 }
 api.onEvent(message => {
   if (message.type === 'features-open') return;
@@ -726,6 +729,14 @@ function openConnectionDialog() {
   $('receiver-ip').focus();
 }
 function closeConnectionDialog() { if (connectionDialog.open) connectionDialog.close(); }
+// «Volver» regresa a la sección desde donde se abrió.
+let settingsFrom = 'home';
+function leaveSettings() {
+  const from = settingsFrom; settingsFrom = 'home';
+  if (configuration?.isReceiver || ['home', 'receiver', 'view'].includes(from)) void initialize();
+  // El selector actualiza sus pantallas al abrirse; las demás secciones quedan tal como estaban.
+  else if (from === 'picker') $('choose-send').click(); else { show(from); status(''); $('page-settings').focus(); }
+}
 function openSettings() {
   if (!configuration) return;
   if (stream || peer || liveReceiver || busy) { status('Detén la transmisión antes de cambiar la configuración.', true); return; }
@@ -739,6 +750,7 @@ function openSettings() {
   $('settings-title').hidden = !configuration.needsSetup;
   $('settings-cancel').hidden = !!configuration.needsSetup;
   updateStartupNotice();
+  if (currentPage !== 'settings') settingsFrom = currentPage;
   show('settings'); status('Selecciona el rol de este equipo y la IP del receptor.');
 }
 // ---- Botón Configuración: menú con Tema claro / Tema oscuro / Conexión ----
@@ -776,9 +788,17 @@ function closeMenu(returnFocus = false) {
   $('page-settings').setAttribute('aria-expanded', 'false');
   if (returnFocus) $('page-settings').focus();
 }
-// La tuerca abre el menú de configuración en Inicio y en la configuración de Transmitir pantalla; en las demás secciones,
-// la configuración propia de esa sección. Un segundo clic en la tuerca lo cierra.
-const gearOpensMenu = () => !LumaFeatures.locked && (currentPage === 'home' || currentPage === 'settings');
+// La tuerca abre la configuración propia de la sección (GEAR_PAGES) o, si no tiene, el menú de configuración. Un segundo clic en la tuerca lo cierra.
+// Las secciones sin configuración propia abren el mismo menú general: nunca la configuración de otra sección.
+const GEAR_PAGES = {
+  vpn: () => $('vpn-settings').click(), lab: () => labSettings(), picker: () => openConnectionDialog(),
+  internet: () => pointTo('inet-plan-mbps'), fixall: () => { $('fix-advanced').open = true; pointTo('fix-all'); },
+  voice: () => pointTo($('voice-options').hidden ? 'voice-title' : 'voice-lang'), record: () => ($('record-options').hidden ? openMenu() : pointTo('record-target')),
+  // En el receptor y en la vista de lo recibido, la configuración sí es la de Transmitir pantalla.
+  receiver: () => { if (!busy) openSettings(); }, view: () => { if (!busy) openSettings(); }
+};
+function pointTo(id) { const item = $(id); item.scrollIntoView({ block: 'center' }); item.focus(); item.classList.remove('gear-point'); void item.offsetWidth; item.classList.add('gear-point'); setTimeout(() => item.classList.remove('gear-point'), 1600); }
+const gearOpensMenu = () => !LumaFeatures.locked && !GEAR_PAGES[currentPage];
 $('page-settings').addEventListener('keydown', event => { if (event.key === 'ArrowDown' && gearOpensMenu()) { event.preventDefault(); openMenu(true); } });
 // El menú queda abierto para ver deslizarse el interruptor y la nueva etiqueta.
 $('theme-toggle').onclick = toggleTheme;
@@ -832,6 +852,7 @@ async function openDock(apps = false) {
   try { dockView = await api.dockState(); } catch (error) { dockView = { enabled: false, edge: 'bottom', autoHide: false, items: [] }; $('dock-message').textContent = cleanError(error); }
   renderDock();
   if (!$('dock-dialog').open) $('dock-dialog').showModal();
+  void findDockApps(); // los iconos se van leyendo antes de abrir la lista
   if (apps) void showDockApps(); else $('dock-dialog-close').focus();
 }
 function renderDock() {
@@ -869,24 +890,77 @@ $('dock-add-file').onclick = async () => { const result = await dockDo(api.dockP
 $('dock-add-folder').onclick = async () => { const result = await dockDo(api.dockPick('folder')); if (result?.added) $('dock-message').textContent = 'Carpeta agregada.'; };
 $('dock-add-app').onclick = () => { if ($('dock-apps').hidden) void showDockApps(); else $('dock-apps').hidden = true; };
 $('dock-dialog-close').onclick = () => $('dock-dialog').close();
+// Tarjeta para elegir (apps del dock y burbujas): todas del mismo tamaño, con ícono, nombre y estado.
+function pickCard({ name, icon, tag, added = false, className = '', action }) {
+  const row = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'pick-card ' + className; b.disabled = added; b.title = name;
+  const text = document.createElement('span'); text.className = 'pick-name'; text.textContent = name; const small = document.createElement('small'); small.textContent = tag; b.append(icon, text, small); b.onclick = action; row.append(b); return row;
+}
+const dockIcons = new Map();
+function appIcon(app) {
+  const box = document.createElement('span'); box.className = 'pick-icon'; box.dataset.path = app.path; box.setAttribute('aria-hidden', 'true');
+  // Mientras llega el ícono de Windows (o si no tiene), la inicial con un color propio.
+  box.textContent = app.name.trim()[0]?.toUpperCase() || '?'; box.style.setProperty('--hue', [...app.name].reduce((sum, letter) => sum + letter.charCodeAt(0) * 7, 0) % 360); paintIcon(box); return box;
+}
+function paintIcon(box) { const src = dockIcons.get(box.dataset.path); if (!src) return; const img = document.createElement('img'); img.alt = ''; img.src = src; box.replaceChildren(img); box.classList.add('has-icon'); }
+// Primero una tanda chica (lo que se ve) y después el resto.
+let dockIconsBusy = false;
+async function loadDockIcons() {
+  if (dockIconsBusy) return; dockIconsBusy = true;
+  try {
+    for (let size = 24; ; size = 100) {
+      const seen = [...document.querySelectorAll('#dock-app-list .pick-icon')].map(box => box.dataset.path), part = [...new Set([...seen, ...(dockApps || []).map(app => app.path)])].filter(file => !dockIcons.has(file)).slice(0, size);
+      if (!part.length || !$('dock-dialog').open) break;
+      let icons = {}; try { icons = await api.dockAppIcons(part); } catch { /* quedan las iniciales */ }
+      for (const file of part) dockIcons.set(file, icons[file] || ''); for (const box of document.querySelectorAll('#dock-app-list .pick-icon:not(.has-icon)')) paintIcon(box);
+    }
+  } finally { dockIconsBusy = false; }
+}
+async function findDockApps() { if (!dockApps) { try { dockApps = await api.dockApps(); } catch { dockApps = []; } } void loadDockIcons(); }
 async function showDockApps() {
   $('dock-apps').hidden = false; $('dock-app-search').value = ''; $('dock-app-search').focus();
-  if (!dockApps) { $('dock-app-list').replaceChildren(Object.assign(document.createElement('li'), { className: 'dock-empty', textContent: 'Buscando apps instaladas…' })); try { dockApps = await api.dockApps(); } catch { dockApps = []; } }
+  if (!dockApps) { $('dock-app-count').textContent = 'Buscando apps instaladas…'; $('dock-app-list').replaceChildren(); await findDockApps(); }
   renderDockApps();
 }
 function renderDockApps() {
-  const query = $('dock-app-search').value.trim().toLowerCase(), list = $('dock-app-list'); list.replaceChildren();
+  const plain = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), query = plain($('dock-app-search').value.trim()), list = $('dock-app-list'), top = list.scrollTop;
   const inDock = new Set((dockView?.items || []).map(item => (item.path || '').toLowerCase()));
-  const matches = (dockApps || []).filter(app => !query || app.name.toLowerCase().includes(query)).slice(0, 80);
-  if (!matches.length) list.append(Object.assign(document.createElement('li'), { className: 'dock-empty', textContent: query ? 'No encontré apps con ese nombre: usa «Programa o archivo…».' : 'No encontré apps en el menú Inicio.' }));
-  for (const app of matches) {
+  const matches = (dockApps || []).filter(app => !query || plain(app.name).includes(query));
+  $('dock-app-count').textContent = matches.length ? matches.length + (matches.length === 1 ? ' app' : ' apps') + (query ? ' con ese nombre' : ' en este equipo') : query ? 'No encontré apps con ese nombre: usa «Programa o archivo…».' : 'No encontré apps en el menú Inicio.';
+  list.replaceChildren(...matches.map(app => {
     const added = inDock.has(app.path.toLowerCase());
-    const row = document.createElement('li'); const b = document.createElement('button'); b.type = 'button'; b.className = 'dock-app'; b.disabled = added;
-    b.textContent = app.name; const tag = document.createElement('small'); tag.textContent = added ? 'En el dock' : 'Agregar'; b.append(tag);
-    b.onclick = async () => { const result = await dockDo(api.dockAddApps([app.path])); if (result?.added) { $('dock-message').textContent = '«' + app.name + '» quedó en el dock.'; renderDockApps(); } };
-    row.append(b); list.append(row);
-  }
+    return pickCard({ name: app.name, icon: appIcon(app), tag: added ? '✓ En el dock' : 'Agregar', added, className: 'dock-app', action: async () => { const result = await dockDo(api.dockAddApps([app.path])); if (result?.added) { $('dock-message').textContent = '«' + app.name + '» quedó en el dock.'; renderDockApps(); } } });
+  })); list.scrollTop = top;
+  void loadDockIcons();
 }
+// ---- Burbujas del menú de la barra flotante ----
+let bubbleView = { tools: [], hidden: [] };
+async function openBubbles() { closeMenu(); $('bubbles-message').textContent = ''; try { bubbleView = await api.bubblesState(); } catch (error) { $('bubbles-message').textContent = cleanError(error); } renderBubbles(); if (!$('bubbles-dialog').open) $('bubbles-dialog').showModal(); }
+async function saveBubbles(tools, message = '') {
+  // Las ocultas por TI no se muestran, pero no se pierden.
+  const kept = bubbleView.tools.filter(id => bubbleView.hidden.includes(id));
+  try { bubbleView = await api.bubblesSave([...tools, ...kept]); $('bubbles-message').textContent = message; } catch (error) { $('bubbles-message').textContent = cleanError(error); }
+  renderBubbles();
+}
+function bubbleIcon(item) { const box = document.createElement('span'); box.className = 'pick-icon bubble-icon'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + item.icon + '</svg>'; return box; }
+function renderBubbles() {
+  const visible = LumaBubbles.CATALOG.filter(item => !bubbleView.hidden.includes(item.id)), mine = bubbleView.tools.map(id => visible.find(item => item.id === id)).filter(Boolean), ids = mine.map(item => item.id), rest = visible.filter(item => !ids.includes(item.id));
+  const active = document.activeElement?.dataset?.key; $('bubbles-count').textContent = '(' + mine.length + ' de ' + visible.length + ')';
+  $('bubbles-list').replaceChildren(...mine.map((item, index) => {
+    const row = document.createElement('li'), name = document.createElement('b'), tools = document.createElement('span'); row.className = 'dock-row'; row.dataset.id = item.id; name.className = 'pick-name'; name.textContent = item.name; tools.className = 'dock-row-tools';
+    const button = (label, title, disabled, next, message) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-button'; b.dataset.key = title + item.id; b.textContent = label; b.title = title; b.setAttribute('aria-label', title + ': ' + item.name); b.disabled = disabled; b.onclick = () => saveBubbles(next(), message); tools.append(b); };
+    const moved = to => { const list = [...ids]; list.splice(index, 1); list.splice(to, 0, item.id); return list; };
+    button('↑', 'Subir', index === 0, () => moved(index - 1)); button('↓', 'Bajar', index === mine.length - 1, () => moved(index + 1)); button('✕', 'Quitar', mine.length === 1, () => ids.filter(id => id !== item.id), '«' + item.name + '» ya no está en tu menú.');
+    row.append(bubbleIcon(item), name, tools); return row;
+  }));
+  $('bubbles-more').hidden = !rest.length;
+  $('bubbles-rest').replaceChildren(...rest.map(item => pickCard({ name: item.name, icon: bubbleIcon(item), tag: 'Agregar', action: () => saveBubbles([...ids, item.id], '«' + item.name + '» quedó en tu menú.') })));
+  if (active) document.querySelector('#bubbles-list [data-key="' + active + '"]:not(:disabled)')?.focus();
+}
+$('bubbles-reset').onclick = () => saveBubbles(LumaBubbles.DEFAULT.filter(id => !bubbleView.hidden.includes(id)), 'Volvieron las burbujas de siempre.');
+$('bubbles-dialog-close').onclick = () => $('bubbles-dialog').close();
+$('bubbles-dialog').addEventListener('click', event => { if (event.target === $('bubbles-dialog')) $('bubbles-dialog').close(); });
+$('menu-bubbles').onclick = () => void openBubbles();
+$('nav-bubbles').onclick = () => { closeNav(); void openBubbles(); };
 $('dock-app-search').oninput = renderDockApps;
 // Accesos directos del menú principal.
 settingsMenu.addEventListener('keydown', event => {
@@ -901,7 +975,7 @@ document.addEventListener('pointerdown', event => { if (!settingsMenu.hidden && 
 window.addEventListener('resize', () => closeMenu());
 window.addEventListener('blur', () => closeMenu());
 renderTheme(LumaTheme.get());
-$('settings-cancel').onclick = () => { if (formInDialog()) closeConnectionDialog(); else void initialize(); };
+$('settings-cancel').onclick = () => { if (formInDialog()) closeConnectionDialog(); else leaveSettings(); };
 $('settings-form').onsubmit = async event => {
   event.preventDefault();
   try {
@@ -909,6 +983,7 @@ $('settings-form').onsubmit = async event => {
     configuration = await api.saveConfiguration({ role: document.querySelector('input[name="role"]:checked').value, receiverHost: $('receiver-ip').value.trim(), quality: $('quality').value, autoStartReceiver: $('auto-start').checked });
     // Desde el selector: si el equipo sigue como emisor, se queda en el selector.
     if (fromDialog) { closeConnectionDialog(); if (!configuration.isReceiver) { status('Conexión guardada. Elige qué transmitir.'); return; } }
+    if (!fromDialog && !configuration.isReceiver && settingsFrom !== 'home') { leaveSettings(); status('Configuración guardada.'); return; }
     await initialize();
   } catch (error) { status(error.message, true); }
 };
@@ -1403,26 +1478,78 @@ function avatarCopy() {
 }
 { const orb = avatarCopy(); if (orb) { $('title-avatar').append(orb); LumaAvatar.apply(); } }
 const navDrawer = $('nav-drawer');
+// Página que abre cada opción del menú. Los submódulos viven dentro de «Arregla todo».
+const NAV_PAGES = { home: 'home', 'choose-send': 'picker', 'home-remote': 'remote', 'home-internet': 'internet', 'home-fixall': 'fixall', 'home-diag': 'diag', 'home-osupdates': 'osupdates', 'home-drivers': 'drivers', 'home-tpm': 'tpm', 'home-sap': 'sap', 'home-voice': 'voice', 'home-record': 'record', 'home-vpn': 'vpn' };
+const SUBMODULES = ['diag', 'osupdates', 'drivers', 'tpm', 'sap'];
+function paintNavCurrent() { for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', NAV_PAGES[item.dataset.go] === currentPage); }
+function setNavFix(open) { open ||= document.body.classList.contains('subs-loose'); $('nav-fix').hidden = !open; $('nav-fix-toggle').setAttribute('aria-expanded', String(open)); $('nav-fix-toggle').setAttribute('aria-label', (open ? 'Ocultar' : 'Mostrar') + ' las herramientas de Arregla todo'); }
+$('nav-fix-toggle').onclick = () => { setNavFix($('nav-fix').hidden); if (!$('nav-fix').hidden) $('nav-fix').lastElementChild.scrollIntoView({ block: 'nearest' }); };
+// «Volver» de un submódulo: a Arregla todo, o al inicio si TI ocultó Arregla todo.
+function backToFix() { if (busy) return; if (window.LumaFeatures && !LumaFeatures.allows('fixall')) void initialize(); else void openRepairs('fixall'); }
+// Menú escondido: queda una franja con los iconos. Al pasar el mouse solo muestra el nombre; con un clic abre
+// el módulo, o la lista de submódulos si los tiene (el título de la lista abre el módulo).
+const railTip = $('rail-tip'); let railTimer = null, railPinned = false;
+function closeRailTip() { clearTimeout(railTimer); railPinned = false; railTip.hidden = true; for (const button of $('nav-rail').children) { button.removeAttribute('data-open'); if (button.hasAttribute('aria-expanded')) button.setAttribute('aria-expanded', 'false'); } }
+const railSubs = item => item.dataset.go === 'home-fixall' ? [...$('nav-fix').children].filter(sub => !sub.classList.contains('feature-off')) : [];
+function openRailTip(button, item, pinned = false) {
+  if (railPinned && !pinned) return;
+  clearTimeout(railTimer); const subs = pinned ? railSubs(item) : []; railPinned = pinned; button.toggleAttribute('data-open', pinned);
+  const name = button.getAttribute('aria-label'), title = el('button', subs.length ? 'rail-title' : 'rail-name', name); title.type = 'button';
+  if (subs.length) { title.append(el('small', '', 'Abrir →')); title.onclick = () => { closeRailTip(); item.click(); }; button.setAttribute('aria-expanded', 'true'); }
+  // El nombre hace lo mismo que su icono.
+  else { title.tabIndex = -1; title.onclick = () => button.click(); }
+  railTip.replaceChildren(title); railTip.classList.toggle('has-subs', !!subs.length);
+  for (const sub of subs) { const go = el('button', NAV_PAGES[sub.dataset.go] === currentPage ? 'is-current' : ''); go.type = 'button'; go.append(sub.querySelector('svg').cloneNode(true), el('span', '', sub.querySelector('.nav-text>span').textContent)); go.onclick = () => { closeRailTip(); sub.click(); }; railTip.append(go); }
+  railTip.hidden = false; const box = button.getBoundingClientRect(), height = railTip.offsetHeight, top = subs.length ? box.top : box.top + (box.height - height) / 2;
+  railTip.style.setProperty('top', Math.max(44, Math.min(top, innerHeight - height - 8)) + 'px'); railTip.style.setProperty('left', box.right + 'px');
+}
+const leaveRail = () => { if (railPinned) return; clearTimeout(railTimer); railTimer = setTimeout(closeRailTip, 160); };
+railTip.onmouseenter = () => clearTimeout(railTimer); railTip.onmouseleave = leaveRail;
+addEventListener('keydown', event => { if (event.key === 'Escape' && !railTip.hidden) { const back = railPinned && railTip.contains(document.activeElement) && $('nav-rail').querySelector('[aria-expanded]'); closeRailTip(); back?.focus(); closeRailTip(); } });
+document.addEventListener('pointerdown', event => { if (railPinned && !event.target.closest('#rail-tip, #nav-rail')) closeRailTip(); });
+function paintRail() {
+  const page = SUBMODULES.includes(currentPage) && $('nav-fix-row').querySelector('.feature-off') === null ? 'fixall' : currentPage;
+  const items = [...navDrawer.querySelectorAll('.nav-scroll .nav-item:not(.nav-lab-item)')].filter(item => !item.classList.contains('feature-off') && (!item.classList.contains('nav-sub-item') || $('nav-fix-row').querySelector('.feature-off')));
+  $('nav-rail').replaceChildren(...items.map(item => {
+    const button = el('button', 'rail-item'), lab = item.id === 'nav-lab-toggle', name = item.querySelector('.nav-text>span').firstChild.textContent.trim(); button.type = 'button'; button.dataset.rail = item.dataset.go || 'lab';
+    button.setAttribute('aria-label', name); button.append(item.querySelector('svg').cloneNode(true)); if (lab ? currentPage === 'lab' : NAV_PAGES[item.dataset.go] === page) button.setAttribute('aria-current', 'page');
+    button.onmouseenter = button.onfocus = () => openRailTip(button, item); button.onmouseleave = leaveRail; button.onblur = leaveRail;
+    if (railSubs(item).length) button.setAttribute('aria-expanded', 'false');
+    button.onclick = () => {
+      const again = railPinned && button.getAttribute('aria-expanded') === 'true'; closeRailTip();
+      if (railSubs(item).length) { if (!again) { openRailTip(button, item, true); railTip.querySelector('button').focus(); } }
+      else if (lab) openLab(); else item.click();
+    };
+    return button;
+  }));
+}
 function openNav() {
+  closeRailTip();
+  // Bajo el encabezado: el botón ☰ queda a la vista y sirve para esconderlo.
+  const top = document.querySelector('header').getBoundingClientRect().bottom + 'px'; navDrawer.style.setProperty('top', top); $('nav-backdrop').style.setProperty('top', top);
+  $('nav-toggle').setAttribute('aria-label', 'Esconder el menú de herramientas');
   navDrawer.hidden = false; $('nav-backdrop').hidden = false;
   $('nav-toggle').setAttribute('aria-expanded', 'true');
-  for (const item of navDrawer.querySelectorAll('[data-go]')) item.classList.toggle('is-current', item.dataset.go === 'home' ? currentPage === 'home' : (item.dataset.go === 'home-vpn' && currentPage === 'vpn') || (item.dataset.go === 'home-internet' && currentPage === 'internet') || (item.dataset.go === 'home-osupdates' && currentPage === 'osupdates') || (item.dataset.go === 'home-fixall' && currentPage === 'fixall') || (item.dataset.go === 'home-tpm' && currentPage === 'tpm') || (item.dataset.go === 'home-sap' && currentPage === 'sap') || (item.dataset.go === 'home-voice' && currentPage === 'voice') || (item.dataset.go === 'home-remote' && currentPage === 'remote') || (item.dataset.go === 'home-drivers' && currentPage === 'drivers') || (item.dataset.go === 'home-diag' && currentPage === 'diag'));
+  paintNavCurrent();
+  setNavFix(SUBMODULES.includes(currentPage) || currentPage === 'fixall');
   for (const item of navDrawer.querySelectorAll('[data-lab]')) item.classList.toggle('is-current', currentPage === 'lab' && labTool === item.dataset.lab);
   if (currentPage === 'lab') setNavLab(true);
   $('nav-lab-toggle').classList.toggle('is-current', currentPage === 'lab' && !labTool);
   requestAnimationFrame(() => navDrawer.classList.add('is-open'));
   navDrawer.querySelector('.nav-item').focus();
+  if (!$('nav-fix').hidden) $('nav-fix').lastElementChild.scrollIntoView({ block: 'nearest' });
 }
 function closeNav(returnFocus = false) {
   const navDrawer = $('nav-drawer');
   if (navDrawer.hidden) return;
   navDrawer.classList.remove('is-open'); $('nav-backdrop').hidden = true;
-  $('nav-toggle').setAttribute('aria-expanded', 'false');
+  $('nav-toggle').setAttribute('aria-expanded', 'false'); $('nav-toggle').setAttribute('aria-label', 'Abrir el menú de herramientas');
   setTimeout(() => { if (!navDrawer.classList.contains('is-open')) navDrawer.hidden = true; }, 220);
   if (returnFocus) $('nav-toggle').focus();
 }
-$('nav-toggle').onclick = () => (navDrawer.hidden ? openNav() : closeNav());
+$('nav-toggle').onclick = () => (navDrawer.classList.contains('is-open') ? closeNav() : openNav());
 $('nav-backdrop').onclick = () => closeNav();
+addEventListener('features-applied', () => paintRail());
 navDrawer.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeNav(true); } });
 for (const item of navDrawer.querySelectorAll('[data-go]')) item.onclick = () => {
   const target = item.dataset.go; closeNav();
@@ -1466,23 +1593,12 @@ $('nav-lab-toggle').onclick = () => {
     scroll.scrollTo({ top: Math.min(toggle.offsetTop - 8, scroll.scrollHeight - scroll.clientHeight), behavior: reduce ? 'auto' : 'smooth' });
   });
 };
-// Tuerca: configuración de la sección actual (VPN → conexión VPN; selector → conexión; resto → conexión).
+// Tuerca: configuración de la sección actual o, si no tiene, el menú general (ver GEAR_PAGES).
 $('page-settings').onclick = event => {
   // Equipo limitado por TI: la tuerca abre directo Funciones visibles.
   if (LumaFeatures.locked) { closeMenu(); void LumaFeatures.open(); return; }
   if (gearOpensMenu()) { if (settingsMenu.hidden) openMenu(event.detail === 0); else closeMenu(); }
-  else if (currentPage === 'vpn') $('vpn-settings').click();
-  else if (currentPage === 'lab') labSettings();
-  else if (currentPage === 'picker') openConnectionDialog();
-  else if (currentPage === 'internet') $('inet-plan-mbps').focus();
-  else if (currentPage === 'osupdates') $('osu-search').focus();
-  else if (currentPage === 'fixall') $('fix-all').focus();
-  else if (currentPage === 'tpm') $('tpm-scan').focus();
-  else if (currentPage === 'sap') $('sap-scan').focus();
-  else if (currentPage === 'voice') $($('voice-options').hidden ? 'voice-title' : 'voice-lang').focus();
-  else if (currentPage === 'drivers') $('drv-filter').focus();
-  else if (currentPage === 'diag') $('diag-quick').focus();
-  else if (!busy) openSettings();
+  else GEAR_PAGES[currentPage]();
   $('page-settings').setAttribute('aria-expanded', String(!settingsMenu.hidden));
 };
 // ? : ayuda de la sección actual.
@@ -1509,13 +1625,14 @@ $('page-help').onclick = () => {
     body.append(helpParagraph(tool ? tool.help : 'Herramientas nuevas que vienen a LumaCast. Cada una muestra qué hará y qué falta para activarla.'),
       helpParagraph('Vista previa: todavía no funciona.', 'help-meta'));
   } else if (currentPage === 'osupdates') {
-    $('page-help-eyebrow').textContent = 'AYUDA · ACTUALIZACIONES S.O'; $('page-help-title').textContent = 'Actualizaciones S.O';
+    $('page-help-eyebrow').textContent = 'AYUDA · ACTUALIZAR WINDOWS'; $('page-help-title').textContent = 'Actualizar Windows';
     body.append(helpParagraph('Busca, descarga e instala las actualizaciones de Windows desde LumaCast, en segundo plano y sin abrir Windows Update.'),
       helpParagraph('«Actualizaciones» son las normales (de seguridad y calidad): se instalan solas una vez al mes, en la segunda semana. «Opcionales» son controladores, versiones preliminares y nuevas versiones de Windows: solo se instalan si las eliges.'),
       helpParagraph('Si Windows Update estaba desactivado o en pausa, LumaCast lo vuelve a activar. Nunca reinicia el equipo sin avisar: cuando haga falta, verás «Reinicia el equipo para terminar».'));
   } else if (currentPage === 'fixall') {
     $('page-help-eyebrow').textContent = 'AYUDA · ARREGLA TODO'; $('page-help-title').textContent = 'Arregla todo';
-    body.append(helpParagraph('Repara los problemas más comunes de Windows 10 y 11 con las herramientas oficiales de Microsoft, en segundo plano y sin ventanas.'),
+    body.append(helpParagraph('Reúne las herramientas para revisar y reparar este PC: Diagnóstico, Actualizar Windows, Controladores, TPM y SAP. En «Opciones avanzadas» están las reparaciones directas.'),
+      helpParagraph('Las reparaciones resuelven los problemas más comunes de Windows 10 y 11 con las herramientas oficiales de Microsoft, en segundo plano y sin ventanas.'),
       helpParagraph('«Arreglar todo» crea un punto de restauración y ejecuta todas las reparaciones en orden; también puedes marcar solo las que necesites. «Archivos de Windows» es la más larga (15 a 40 minutos) y descarga lo necesario de Windows Update.'),
       helpParagraph('No cambia políticas de TI ni borra tus documentos. Si una reparación pide reiniciar, verás «Reinicia el equipo para terminar»; nunca reinicia sin avisar.'));
   } else if (currentPage === 'drivers') {
@@ -1532,6 +1649,7 @@ $('page-help').onclick = () => {
     $('page-help-eyebrow').textContent = 'AYUDA · TPM'; $('page-help-title').textContent = 'TPM';
     body.append(helpParagraph('El TPM es el chip de seguridad del equipo: lo usan Windows Hello (PIN y huella), BitLocker, Office, Teams y el inicio de sesión de la empresa.'),
       helpParagraph('LumaCast revisa su estado, el dispositivo, la tarea de mantenimiento de Windows y los errores recientes, y explica cada problema. Lo que se puede arreglar desde Windows se arregla con «Arreglar ahora»; lo que depende de la BIOS o del fabricante se explica paso a paso.'),
+      helpParagraph('«Historial reciente» muestra los fallos de los últimos 60 días, aunque el TPM ahora funcione. Si se repiten o la verificación falla, LumaCast te avisa antes de que lo haga un juego. No puede saltarse lo que exige un juego: deja el equipo cumpliendo con lo que pide.'),
       helpParagraph('Para que no vuelva a pasar, LumaCast revisa el TPM todos los días y lo prepara de nuevo si Windows lo deja sin preparar. Nunca borra (limpia) el TPM, porque eso puede bloquear BitLocker y las cuentas.'));
   } else if (currentPage === 'remote') {
     $('page-help-eyebrow').textContent = 'AYUDA · CONEXIÓN REMOTA'; $('page-help-title').textContent = 'Conexión remota';
@@ -1550,7 +1668,7 @@ $('page-help').onclick = () => {
       helpParagraph('La clave se escribe en el cuadro de Windows y la guarda Windows. LumaCast nunca la ve.'));
   } else if (currentPage === 'internet') {
     $('page-help-eyebrow').textContent = 'AYUDA · INTERNET Y CONEXIONES'; $('page-help-title').textContent = 'Internet y conexiones';
-    body.append(helpParagraph('«Iniciar» mide el ping, la descarga y la subida, como Speedtest, con los servidores de Cloudflare más cercanos. Tarda unos 20 segundos y usa algo de datos.'),
+    body.append(helpParagraph('«Iniciar» mide el ping, la descarga y la subida, como Speedtest, con dos servidores en Santiago a la vez. Tarda unos 20 segundos y usa datos según tu velocidad: cerca de 1 GB con 500 Mbps. No lo repitas mucho con internet del celular.'),
       helpParagraph('Indica tu plan contratado para saber si la conexión es buena, media o mala respecto a lo que pagas. Por Wi-Fi la velocidad suele ser menor que por cable.'),
       helpParagraph('«Estabilidad en vivo» mide cada 2 segundos cuánto tarda en responder internet y, con la VPN conectada, el servidor de la VPN. Si aparecen cortes solo en la VPN, el problema no es tu internet.'));
   } else if (currentPage === 'vpn') {
@@ -1719,13 +1837,13 @@ async function runSpeedTest() {
   try {
     const result = await api.internetSpeed();
     lastSpeed = result;
-    $('inet-ping').textContent = result.ping; $('inet-jitter').textContent = `Variación ${result.jitter} ms`;
+    $('inet-ping').textContent = result.ping ?? '—'; $('inet-jitter').textContent = `Variación ${result.jitter ?? '—'} ms`;
     $('inet-down').textContent = fixed(result.download); $('inet-down-mb').textContent = fixed(result.download / 8) + ' MB/s';
-    $('inet-up').textContent = fixed(result.upload); $('inet-up-mb').textContent = fixed(result.upload / 8) + ' MB/s';
+    $('inet-up').textContent = fixed(result.upload); $('inet-up-mb').textContent = result.upload === null ? 'Sin medir' : fixed(result.upload / 8) + ' MB/s';
     $('inet-server').textContent = result.server;
     setGauge('done', fixed(result.download), 'Mbps ↓', gaugeFill(result.download));
     const time = new Date(result.at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
-    $('inet-test-state').textContent = `Medido a las ${time}${lastNetwork?.kind === 'wifi' ? ' por Wi-Fi: por cable suele ser más rápido.' : '.'}`;
+    $('inet-test-state').textContent = `Medido a las ${time}${result.upload === null ? '. La subida no se pudo medir: el servidor de prueba limitó las mediciones; inténtalo en una hora' : ''}${lastNetwork?.kind === 'wifi' ? ' por Wi-Fi: por cable suele ser más rápido.' : '.'}`;
     renderQuality();
   } catch (error) {
     setGauge('idle', '—', 'Mbps', 0);
@@ -1805,7 +1923,7 @@ $('home-capture').onclick = () => {
 $('internet-back').onclick = () => { if (!busy) void initialize(); };
 $('picker-back').onclick = () => $('cancel-picker').click();
 $('settings-back').onclick = () => $('settings-cancel').click();
-// Actualizaciones S.O: estado del servicio «LumaCast Actualizaciones» y actualizaciones de Windows.
+// Actualizar Windows: estado del servicio «LumaCast Actualizaciones» y actualizaciones de Windows.
 let osuState = null, osuRestartArmed = false;
 const osuSelected = new Set();
 const OSU_STATES = { available: '', queued: 'En cola', downloading: 'Descargando', downloaded: 'Descargada', installing: 'Instalando', installed: 'Instalada', reboot: 'Instalada · reinicio pendiente', failed: 'No se pudo instalar' };
@@ -1892,14 +2010,14 @@ function renderOsUpdates(state) {
 }
 async function openOsUpdates() {
   if (busy) return;
-  show('osupdates'); status('Actualizaciones S.O.');
+  show('osupdates'); status('Actualizar Windows.');
   $('osu-headline').textContent = 'Revisando…'; $('osu-back').focus();
   osuRestartArmed = false; $('osu-restart').textContent = 'Reiniciar ahora';
   try { renderOsUpdates(await api.osUpdatesState()); } catch (error) { $('osu-message').textContent = cleanError(error); }
 }
 const osuCommand = async action => { try { await action(); } catch (error) { $('osu-message').textContent = cleanError(error); } };
 $('home-osupdates').onclick = () => { void openOsUpdates(); };
-$('osu-back').onclick = () => { if (!busy) void initialize(); };
+$('osu-back').onclick = backToFix;
 $('osu-search').onclick = () => osuCommand(() => api.osUpdatesSearch());
 $('osu-install').onclick = () => osuCommand(() => api.osUpdatesInstall([]));
 $('osu-install-optional').onclick = () => osuCommand(() => api.osUpdatesInstall([...osuSelected]));
@@ -1913,7 +2031,7 @@ $('osu-restart').onclick = () => osuCommand(async () => {
   await api.osUpdatesRestart(); $('osu-restart').disabled = true; $('osu-restart').textContent = 'Reiniciando en 30 s…';
 });
 // ---- Arregla todo y TPM (servicio LumaCast Actualizaciones) ----
-let repairsView = null, fixSelected = new Set(), fixRestartArmed = false, tpmQueue = [], tpmHelloArmed = false, tpmScanned = false;
+let repairsView = null, fixSelected = new Set(), fixWasBusy = false, fixRestartArmed = false, tpmQueue = [], tpmHelloArmed = false, tpmScanned = false;
 const serviceReady = state => !!(state?.supported && state.service?.installed && !state.service.outdated && state.available);
 const FIX_STATES = { pending: 'En espera', running: 'Reparando', done: 'Listo', skipped: 'Omitido', failed: 'No se pudo' };
 function setupText(state) {
@@ -1942,6 +2060,8 @@ function renderFix() {
   }
   $('fix-reboot').hidden = !(repair.reboot && steps.length && !busy);
   const catalog = Array.isArray(state.catalog) ? state.catalog : [];
+  if (busy && !fixWasBusy) $('fix-advanced').open = true; // la reparación en curso queda a la vista
+  fixWasBusy = busy;
   $('fix-list').replaceChildren(...catalog.map(item => {
     const step = steps.find(entry => entry.id === item.id);
     const row = document.createElement('li'); const label = document.createElement('label'); label.className = 'fix-item'; label.dataset.state = step?.state || 'idle'; label.dataset.repair = item.id;
@@ -1958,7 +2078,23 @@ function renderFix() {
     row.append(label); return row;
   }));
 }
+const TPM_MARK = { ok: 'Bien', warn: 'Aviso', error: 'Fallo' };
+const tpmDate = time => new Date(time).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+let tpmBiosReady = false, tpmHistoryFailed = false;
+function renderTpmHistory() {
+  const history = repairsView?.tpmHistory;
+  if (!history) { $('tpm-ready').replaceChildren(); $('tpm-ready-text').textContent = tpmHistoryFailed ? 'Windows no entregó el historial del TPM.' : 'Leyendo el historial de Windows…'; $('tpm-timeline').replaceChildren(el('li', 'is-empty', tpmHistoryFailed ? 'Sin datos.' : 'Leyendo…')); return; }
+  const bad = history.readiness.filter(item => item.ok === false);
+  $('tpm-ready-text').textContent = !bad.length ? 'Este equipo cumple con lo que suelen pedir los juegos que revisan el TPM.' : 'Hay ' + (bad.length === 1 ? 'un punto' : bad.length + ' puntos') + ' por revisar: ' + bad.map(item => item.label).join(', ') + '.';
+  $('tpm-ready').replaceChildren(...history.readiness.map(item => { const box = el('div'); box.dataset.ok = String(item.ok); box.append(el('dt', '', item.label), el('dd', '', item.text)); return box; }));
+  $('tpm-timeline').replaceChildren(...(history.timeline.length ? history.timeline.map(item => {
+    const row = el('li'), text = el('div'); row.dataset.level = item.level; text.append(el('b', '', item.text + (item.count > 1 ? ` (${item.count} veces ese día)` : '')));
+    if (item.restart) text.append(el('small', '', `El equipo se reinició ${item.restart} min después.`)); row.append(el('time', '', tpmDate(item.time)), text, el('span', 'osu-chip', TPM_MARK[item.level])); return row;
+  }) : [el('li', 'is-empty', 'Windows no registró fallos del TPM en los últimos 60 días.')]));
+}
+const readTpmPast = async () => { try { const state = await api.tpmHistory(); tpmHistoryFailed = !state.tpmHistory; renderRepairs(state); } catch { tpmHistoryFailed = true; renderRepairs(); } };
 function renderTpm() {
+  renderTpmHistory();
   const tpm = repairsView?.tpm || null, ready = serviceReady(osuState), diagnosis = tpm?.diagnosis || null, busy = !!tpm?.busy || tpmQueue.length > 0;
   $('tpm-setup').hidden = !osuState?.supported || ready;
   $('tpm-activate').textContent = osuState?.service?.outdated ? 'Actualizar servicio' : 'Activar';
@@ -1972,13 +2108,15 @@ function renderTpm() {
   $('tpm-hello').disabled = !ready || busy;
   $('tpm-last-check').textContent = osuDate(tpm?.lastCheck);
   $('tpm-bitlocker').textContent = !diagnosis ? '—' : /^(On|1)$/i.test(diagnosis.bitlocker) ? 'Activo' : diagnosis.bitlocker ? 'Inactivo' : 'Sin datos';
-  const problems = diagnosis?.problems || [];
+  // Sin el servicio no hay diagnóstico completo, pero el historial igual muestra sus problemas.
+  const problems = diagnosis?.problems || repairsView?.tpmHistory?.problems || [];
   $('tpm-problems').replaceChildren(...problems.map(problem => {
     const item = document.createElement('li'); item.className = 'tpm-problem'; item.dataset.level = problem.level; item.dataset.problem = problem.id;
     const title = document.createElement('b'); title.textContent = problem.title;
     const detail = document.createElement('p'); detail.textContent = problem.detail;
     item.append(title, detail);
     if (problem.fix) { const tag = document.createElement('span'); tag.className = 'tpm-tag'; tag.textContent = 'LumaCast lo arregla con «Arreglar ahora»'; item.append(tag); }
+    if (problem.bios && !problem.fix) item.append(el('span', 'tpm-tag', 'Siguiente paso: «Buscar BIOS nueva»'));
     if (problem.steps?.length) { const list = document.createElement('ol'); for (const step of problem.steps) list.append(Object.assign(document.createElement('li'), { textContent: step })); item.append(list); }
     if (problem.events?.length) { const list = document.createElement('ol'); for (const event of problem.events) list.append(Object.assign(document.createElement('li'), { textContent: osuDate(event.time) + ' · ' + event.message })); item.append(list); }
     return item;
@@ -1999,6 +2137,7 @@ async function openRepairs(page) {
   fixRestartArmed = false; $('fix-restart').textContent = 'Reiniciar ahora'; tpmHelloArmed = false; $('tpm-hello').textContent = 'Restablecer PIN';
   try { osuState = await api.osUpdatesState(); renderRepairs(await api.repairsState()); } catch (error) { $(page === 'tpm' ? 'tpm-message' : 'fix-message').textContent = cleanError(error); }
   // Al abrir TPM se revisa (una vez por apertura de la app, o si la última revisión es vieja).
+  if (page === 'tpm') { tpmBiosReady = false; $('tpm-bios').textContent = 'Buscar BIOS nueva'; void readTpmPast(); }
   if (page === 'tpm' && serviceReady(osuState) && !repairsView?.tpm?.busy) {
     const last = Date.parse(repairsView?.tpm?.lastCheck || '');
     if (!tpmScanned || !repairsView?.tpm?.report || !(Date.now() - last < 10 * 60 * 1000)) { tpmScanned = true; void api.tpmScan().catch(() => {}); }
@@ -2008,7 +2147,7 @@ const repairCommand = async (target, action) => { try { await action(); } catch 
 $('home-fixall').onclick = () => { void openRepairs('fixall'); };
 $('home-tpm').onclick = () => { void openRepairs('tpm'); };
 $('fix-back').onclick = () => { if (!busy) void initialize(); };
-$('tpm-back').onclick = () => { if (!busy) void initialize(); };
+$('tpm-back').onclick = backToFix;
 $('fix-all').onclick = () => repairCommand('fix-message', () => api.repairsRun((repairsView?.catalog || []).map(item => item.id)));
 $('fix-selected').onclick = () => repairCommand('fix-message', () => api.repairsRun([...fixSelected]));
 for (const [button, text] of [['fix-activate', 'fix-setup-text'], ['tpm-activate', 'tpm-message']]) $(button).onclick = () => repairCommand(text, async () => {
@@ -2019,7 +2158,15 @@ $('fix-restart').onclick = () => repairCommand('fix-message', async () => {
   if (!fixRestartArmed) { fixRestartArmed = true; $('fix-restart').textContent = 'Confirmar: reiniciar en 30 s'; return; }
   await api.osUpdatesRestart(); $('fix-restart').disabled = true; $('fix-restart').textContent = 'Reiniciando en 30 s…';
 });
-$('tpm-scan').onclick = () => repairCommand('tpm-message', () => api.tpmScan());
+$('tpm-scan').onclick = () => { void readTpmPast(); void repairCommand('tpm-message', () => api.tpmScan()); };
+$('tpm-bios').onclick = () => repairCommand('tpm-bios-text', async () => {
+  const button = $('tpm-bios'), text = $('tpm-bios-text'), run = tpmBiosReady; tpmBiosReady = false; button.disabled = true;
+  text.textContent = run ? 'Trabajando… Si Windows pide permiso de administrador, acéptalo. No apagues el equipo.' : 'Revisando la BIOS y Windows Update (hasta 1 minuto)…';
+  try {
+    if (run) { const result = await api.tpmBiosRun(); text.textContent = result.message; button.textContent = 'Buscar BIOS nueva'; return; }
+    const plan = await api.tpmBiosCheck(); text.textContent = plan.blocked || plan.description; tpmBiosReady = !plan.blocked; button.textContent = plan.blocked ? 'Buscar BIOS nueva' : plan.label;
+  } catch (error) { button.textContent = 'Buscar BIOS nueva'; throw error; } finally { button.disabled = false; }
+});
 $('tpm-fix').onclick = () => repairCommand('tpm-message', async () => {
   const fixes = [...(repairsView?.tpm?.diagnosis?.fixes || [])].sort((a, b) => (a === 'device' ? -1 : b === 'device' ? 1 : 0));
   if (!fixes.length) return;
@@ -2051,7 +2198,7 @@ function drvResultList(device, result) {
   const list = el('ul', 'drv-results');
   if (result.loading) { list.append(el('p', '', 'Buscando en el Catálogo de Microsoft Update…')); return list; }
   if (result.error) { list.append(el('p', '', result.error)); return list; }
-  if (!result.drivers.length) { list.append(el('p', '', device.ids?.length ? 'El Catálogo de Microsoft no tiene controladores para «' + (result.searched || device.ids[0]) + '». Windows Update o el fabricante pueden tener uno (mira Actualizaciones S.O).' : 'Este dispositivo no tiene una Id de hardware específica para buscar.')); return list; }
+  if (!result.drivers.length) { list.append(el('p', '', device.ids?.length ? 'El Catálogo de Microsoft no tiene controladores para «' + (result.searched || device.ids[0]) + '». Windows Update o el fabricante pueden tener uno (mira Actualizar Windows).' : 'Este dispositivo no tiene una Id de hardware específica para buscar.')); return list; }
   list.append(el('p', '', 'Buscado con: ' + result.searched));
   const busy = !!drvView?.job?.busy;
   for (const driver of result.drivers) {
@@ -2141,7 +2288,7 @@ async function drvCheckGpu() {
   renderDrivers();
 }
 $('home-drivers').onclick = () => { void openDrivers(); };
-$('drv-back').onclick = () => { if (!busy) void initialize(); };
+$('drv-back').onclick = backToFix;
 $('drv-filter').oninput = () => renderDrivers();
 $('drv-refresh').onclick = () => repairCommand('drv-message', async () => { drvResults.clear(); drvGpu = null; $('drv-headline').textContent = 'Leyendo los dispositivos…'; await api.driversList(); });
 $('drv-activate').onclick = () => repairCommand('drv-message', async () => { $('drv-activate').disabled = true; try { osuState = await api.osUpdatesActivate(); drvRequested = false; await openDrivers(); } finally { $('drv-activate').disabled = false; } });
@@ -2172,7 +2319,7 @@ let diagView = null, diagMemoryArmed = false;
 const DIAG_LABEL = { ok: 'Bien', warn: 'Revisar', error: 'Problema' };
 const DIAG_ACTIONS = { 'fix': 'Reparar', drivers: 'Controladores', tpm: 'Ver TPM', internet: 'Test de internet', osupdates: 'Actualizar', 'memory-test': 'Programar prueba', 'sound-test': 'Probar sonido', 'diag:full': 'Test completo' };
 function diagAction(action) {
-  if (action.startsWith('fix:')) { const id = action.slice(4); void openRepairs('fixall').then(() => { fixSelected = new Set([id]); renderFix(); }); }
+  if (action.startsWith('fix:')) { const id = action.slice(4); void openRepairs('fixall').then(() => { fixSelected = new Set([id]); $('fix-advanced').open = true; renderFix(); }); }
   else if (action === 'drivers') void openDrivers();
   else if (action === 'tpm') void openRepairs('tpm');
   else if (action === 'internet') $('home-internet').click();
@@ -2223,7 +2370,7 @@ function soundTest() {
   setTimeout(() => context.close(), 2000);
 }
 $('home-diag').onclick = () => { void openDiag(); };
-$('diag-back').onclick = () => { if (!busy) void initialize(); };
+$('diag-back').onclick = backToFix;
 $('diag-quick').onclick = () => repairCommand('diag-message', () => api.diagRun(false));
 $('diag-full').onclick = () => repairCommand('diag-message', () => api.diagRun(true));
 $('diag-sound').onclick = () => soundTest();
@@ -2342,7 +2489,7 @@ document.addEventListener('pointerdown', event => { if (!$('ai-usage-pop').hidde
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('ai-usage-pop').hidden) aiPopClose(); });
 async function aiInit(refresh = false) {
   try {
-    aiView = await api.aiState(); renderProfileChip();
+    aiView = await api.aiState();
     const connected = aiView.providers.filter(provider => provider.connected);
     const select = $('ai-model'); select.replaceChildren();
     if (!connected.length) { select.append(new Option('Sin modelo disponible', '')); select.disabled = true; $('ai-input').placeholder = aiView.profile === 'empresa' ? 'Conecta Claude en Configuraciones › Perfil para usar TI empresa' : 'Los modelos gratis de LumaCast no están disponibles: revisa la conexión a internet'; aiReady = true; return; }
@@ -2427,9 +2574,8 @@ async function aiOpenChat(id) {
 async function renderAiChats() {
   const chats = await api.aiChats().catch(() => []);
   const panel = $('ai-chats-panel');
-  const fresh = el('button', 'primary', '+ Nuevo chat'); fresh.type = 'button'; fresh.onclick = () => { aiNewChat(); $('ai-dialog').close(); $('ai-input').focus(); };
-  if (!chats.length) { panel.replaceChildren(fresh, el('p', 'inet-note', 'Aún no hay chats guardados. Cada conversación se guarda sola, cifrada en este equipo.')); return; }
-  panel.replaceChildren(fresh, ...chats.map(chat => {
+  if (!chats.length) { panel.replaceChildren(el('p', 'inet-note', 'Aún no hay chats guardados. Cada conversación se guarda sola, cifrada en este equipo.')); return; }
+  panel.replaceChildren(...chats.map(chat => {
     const row = el('div', 'ai-chat-row'); row.dataset.chat = chat.id; if (chat.id === aiChatId) row.dataset.current = 'true';
     const open = el('button', 'ai-chat-open'); open.type = 'button';
     open.append(el('b', '', chat.title), el('small', '', new Date(chat.updated).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + chat.count + ' mensajes'));
@@ -2443,6 +2589,7 @@ function aiTab(tab) {
   const chats = tab === 'chats';
   for (const name of ['chats', 'accounts', 'profile', 'log']) { $('ai-tab-' + name).setAttribute('aria-selected', String(tab === name)); $('ai-' + name + '-panel').hidden = tab !== name; }
   if (chats) void renderAiChats();
+  if (tab === 'accounts') void renderAiModels(true);
   if (tab === 'log') void renderAiLog();
   if (tab === 'profile') void renderProfile();
 }
@@ -2451,6 +2598,21 @@ $('ai-tab-accounts').onclick = () => aiTab('accounts');
 $('ai-tab-profile').onclick = () => aiTab('profile');
 $('ai-tab-log').onclick = () => aiTab('log');
 const AI_TOOL_NAMES = { ver_bios: 'Revisó la BIOS', actualizar_windows: 'Actualizó Windows', ver_procesos: 'Revisó programas en uso', ver_red: 'Revisó la red', ver_impresoras: 'Revisó impresoras', ver_sonido: 'Revisó el sonido', ver_espacio: 'Revisó el espacio en disco', ver_errores_recientes: 'Revisó errores de Windows', ver_programas_inicio: 'Revisó programas de inicio', renovar_ip: 'Renovó la IP', reconectar_wifi: 'Reconectó el Wi-Fi', reiniciar_servicio: 'Reinició un servicio', vaciar_cola_impresion: 'Vació la cola de impresión', cerrar_programa: 'Cerró un programa', reiniciar_explorador: 'Reinició el Explorador', reparacion_rapida: 'Reparación rápida', imprimir_pagina_prueba: 'Imprimió una página de prueba', imprimir_documento: 'Imprimió', predeterminar_impresora: 'Cambió la impresora predeterminada', abrir_programa: 'Abrió un programa', ejecutar_tarea: 'Ejecutó una tarea', actualizar_servicio: 'Actualizó el servicio de LumaCast', reiniciar_onedrive: 'Reinició OneDrive', conectar_vpn: 'Conectó la VPN', desconectar_vpn: 'Desconectó la VPN', medir_velocidad: 'Midió la velocidad', ver_onedrive: 'Revisó OneDrive' };
+// Los mismos modelos del selector del chat, con lo usado de su cupo (el mayor entre el día y la semana).
+async function renderAiModels(refresh = false) {
+  if (refresh) { try { aiUsageChip(await api.aiUsage()); } catch { /* se muestra lo último que se supo */ } }
+  const options = [...$('ai-model').options].filter(option => option.value && !option.disabled);
+  if (!options.length) { $('ai-models-list').replaceChildren(el('p', 'inet-note', 'No hay modelos disponibles: revisa la conexión a internet.')); return; }
+  $('ai-models-list').replaceChildren(...options.map(option => {
+    const row = el('label', 'ai-model-row'), pick = el('input'), text = el('span', 'ai-model-name'), budget = option.dataset.quota && aiUsageNow && aiBudget(aiUsageNow, option.dataset.quota), percent = budget ? budget.percent : null;
+    pick.type = 'radio'; pick.name = 'ai-model-pick'; pick.value = option.value; pick.checked = option.value === $('ai-model').value;
+    pick.onchange = () => { $('ai-model').value = option.value; $('ai-model').dispatchEvent(new Event('change')); };
+    text.append(el('b', '', option.textContent)); if (option.dataset.shared) text.append(el('small', '', 'Cuota compartida: ' + option.dataset.shared));
+    const bar = el('span', 'osu-bar'), fill = el('span'), use = el('span', 'ai-model-use', percent === null ? '—' : percent + ' %'); fill.style.setProperty('width', (percent || 0) + '%'); bar.append(fill); row.dataset.level = percent >= 100 ? 'full' : percent >= 80 ? 'high' : 'ok';
+    if (budget) row.title = budget.day.used + ' de ' + budget.day.limit + ' hoy · ' + budget.week.used + ' de ' + budget.week.limit + ' esta semana';
+    row.append(pick, text, bar, use); return row;
+  }));
+}
 async function renderAiLog() {
   const list = await api.aiActionsLog().catch(() => []);
   const panel = $('ai-log-panel');
@@ -2462,8 +2624,6 @@ async function renderAiLog() {
   }));
 }
 // ---- Perfiles «TI personal» y «TI empresa» ----
-function renderProfileChip() { const chip = $('ai-profile-chip'); chip.hidden = !aiView; chip.dataset.profile = aiView?.profile || 'personal'; chip.textContent = aiView?.profile === 'empresa' ? 'TI empresa' : 'TI personal'; }
-$('ai-profile-chip').onclick = () => void openAiDialog('profile');
 async function renderProfile(state) {
   state = state || await api.profileState();
   const company = state.profile === 'empresa';

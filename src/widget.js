@@ -2,6 +2,14 @@
 const api = window.lumaWidget;
 const $ = id => document.getElementById(id);
 const stage = $('stage'), bar = $('bar'), bubbles = $('bubbles');
+// Las herramientas del catálogo que no están en el HTML se crean aquí.
+for (const item of LumaBubbles.CATALOG) {
+  if ($(item.id)) continue;
+  const button = document.createElement('button'), label = document.createElement('span'), face = document.createElement('span');
+  button.type = 'button'; button.id = item.id; button.className = 'bubble off-set'; button.tabIndex = -1; button.setAttribute('aria-label', item.name); label.className = 'bubble-label'; label.textContent = item.name; face.className = 'bubble-face';
+  face.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + item.icon + '</svg>';
+  button.append(label, face); button.onclick = () => { void run(item.command); }; bubbles.insertBefore(button, $('tool-menu'));
+}
 const tools = [...bubbles.querySelectorAll('.bubble')];
 const dockEnd = $('dock-end'), logo = $('logo');
 const HINT = 'LumaCast: clic izquierdo, herramientas; clic derecho, más opciones; doble clic, abrir LumaCast';
@@ -58,16 +66,18 @@ function renderTheme() {
 // rodean el avatar en un solo anillo y en orden, empezando por «Inicio» (o «Ir a LumaCast»); junto a
 // un costado o una esquina forman un arco seguido hacia el lado libre. Dónde va cada una lo calcula
 // el proceso principal (ringLayout en floating-widget.js) y llega en «ring».
-const MENU_SETS = { tools: ['tool-home', 'tool-cast', 'tool-net', 'tool-vpn', 'tool-gemini'], settings: ['tool-menu', 'tool-theme', 'tool-update', 'tool-weather'] };
-const ALL_BUBBLES = [...MENU_SETS.tools, ...MENU_SETS.settings];
+// Las del clic izquierdo las elige cada persona (state.tools); si no caben todas, giran con la rueda.
+const ALL_BUBBLES = [...LumaBubbles.IDS, ...LumaBubbles.SETTINGS];
+function menuIds() { const ids = (menuSet === 'settings' ? LumaBubbles.SETTINGS : LumaBubbles.clean(state.tools)).filter(id => !(state.hiddenTools || []).includes(id)); return ids.length ? ids : [menuSet === 'settings' ? 'tool-menu' : 'tool-home']; }
 let menuSet = 'tools', lastRing = null;
 function placeBubbles(ring = lastRing) {
   if (ring) lastRing = ring;
-  const ids = (MENU_SETS[menuSet] || MENU_SETS.tools).filter(id => !(state.hiddenTools || []).includes(id));
+  const ids = menuIds();
   const points = (lastRing || []).filter(p => ids.includes(p.id));
   for (const id of ALL_BUBBLES) {
     $(id).classList.toggle('off-set', !ids.includes(id));
-    for (const name of ['--r', '--b']) $(id).style.removeProperty(name);
+    for (const name of ['--r', '--b', '--seen']) $(id).style.removeProperty(name);
+    $(id).classList.remove('spin-out');
   }
   // Brotan en orden (la primera es Inicio) y vuelven en orden inverso.
   points.forEach((p, i) => {
@@ -76,7 +86,51 @@ function placeBubbles(ring = lastRing) {
     style.setProperty('--d', i * 55 + 'ms'); style.setProperty('--c', (points.length - 1 - i) * 35 + 'ms');
   });
   for (const tool of tools) tool.tabIndex = open && ids.includes(tool.id) ? 0 : -1;
+  placeSpin();
 }
+// ---- Giro: hay más burbujas que lugares en el arco (junto a un costado o en una esquina) ----
+// spin: arco libre que calcula el proceso principal (radio, ángulo inicial, paso y lugares). offset: cuántos
+// lugares ha girado (puede ir a medio camino). Al bajar la rueda entran las siguientes por el final del arco.
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+let spin = null, offset = 0, goal = 0, spinFrame = 0, spinRest = null;
+function placeSpin() {
+  const ids = menuIds(), active = !!spin && ids.length > spin.slots; stage.classList.toggle('has-spin', active);
+  const ox = parseFloat(stage.style.getPropertyValue('--ox')) || 160, oy = parseFloat(stage.style.getPropertyValue('--oy')) || 160;
+  const at = (r, slot) => { const a = (spin.start + spin.step * slot) * Math.PI / 180; return { a, x: ox + r * Math.cos(a), y: oy - r * Math.sin(a) }; };
+  for (const id of ['spin-prev', 'spin-next']) { $(id).hidden = !active; $(id).tabIndex = active && open ? 0 : -1; }
+  if (!active) return;
+  ids.forEach((id, i) => {
+    const { s, seen } = LumaBubbles.spinSlot(i, offset, ids.length, spin.slots), p = at(spin.radius, Math.max(-1, Math.min(spin.slots, s))), node = $(id);
+    node.style.setProperty('--x', p.x.toFixed(1) + 'px'); node.style.setProperty('--y', p.y.toFixed(1) + 'px'); node.style.setProperty('--seen', seen.toFixed(3));
+    node.classList.toggle('spin-out', seen < 0.03); node.tabIndex = open && seen > 0.9 ? 0 : -1;
+  });
+  // Flechas junto al avatar, hacia cada extremo del arco.
+  for (const [id, slot] of [['spin-prev', 0], ['spin-next', spin.slots - 1]]) {
+    const p = at(Math.min(54, spin.radius * 0.5), slot), style = $(id).style;
+    style.setProperty('--x', p.x.toFixed(1) + 'px'); style.setProperty('--y', p.y.toFixed(1) + 'px'); style.setProperty('--rot', Math.atan2(-Math.sin(p.a), Math.cos(p.a)) + 'rad');
+  }
+}
+function turnTo(value) {
+  goal = value; if (still.matches) { offset = goal; placeSpin(); return; }
+  if (spinFrame) return; stage.classList.add('spinning'); let last = performance.now();
+  const step = now => {
+    offset += (goal - offset) * (1 - Math.exp(-(now - last) / 85)); last = now;
+    if (Math.abs(goal - offset) < 0.004) offset = goal;
+    placeSpin(); spinFrame = offset === goal || !open ? 0 : requestAnimationFrame(step); if (!spinFrame) stage.classList.remove('spinning');
+  };
+  spinFrame = requestAnimationFrame(step);
+}
+function turnReset() { cancelAnimationFrame(spinFrame); spinFrame = 0; clearTimeout(spinRest); offset = goal = 0; stage.classList.remove('spinning'); }
+$('spin-prev').onclick = () => turnTo(Math.round(goal) - 1);
+$('spin-next').onclick = () => turnTo(Math.round(goal) + 1);
+document.addEventListener('wheel', event => {
+  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (docked) { bubbles.scrollLeft += delta; return; }
+  if (!open || !stage.classList.contains('has-spin') || !delta) return;
+  // Un punto de la rueda = una burbuja; con panel táctil gira de a poco y se acomoda al soltar.
+  if (Math.abs(delta) >= 60) { turnTo(Math.round(goal) + Math.sign(delta) * Math.max(1, Math.round(Math.abs(delta) / 120))); return; }
+  turnTo(goal + delta / 90); clearTimeout(spinRest); spinRest = setTimeout(() => turnTo(Math.round(goal)), 140);
+}, { passive: true });
 function renderVpnProgress(value) {
   const pct = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
   $('tool-vpn-pct').textContent = pct + '%';
@@ -109,6 +163,10 @@ function renderTools() {
   $('tool-update').setAttribute('aria-label', state.update ? `Actualizar a la versión ${state.update}` : 'Buscar actualizaciones');
   $('bar-dot').hidden = !state.update;
   $('bar-dot').title = state.update ? `Actualización disponible: LumaCast ${state.update}` : '';
+  // Fijada arriba: solo las elegidas; con las del catálogo ampliado, la fila se desplaza con la rueda.
+  const chosen = LumaBubbles.clean(state.tools);
+  for (const id of LumaBubbles.IDS) $(id).classList.toggle('not-chosen', !chosen.includes(id));
+  stage.classList.toggle('many', chosen.some(id => !LumaBubbles.DEFAULT.includes(id)));
   for (const id of ALL_BUBBLES) $(id).classList.toggle('feature-off', (state.hiddenTools || []).includes(id));
   $('weather-credit').classList.toggle('feature-off', !!state.weatherOff);
   stage.classList.toggle('weather-off', !!state.weatherOff);
@@ -134,7 +192,7 @@ function setDocked(value) {
   bar.setAttribute('aria-label', docked ? DOCK_HINT : HINT);
   if (docked) { stage.classList.remove('dock-in'); void stage.offsetWidth; stage.classList.add('dock-in'); }
 }
-// Editar: modo para ordenar y añadir herramientas (por ahora muestra el espacio «Añadir»).
+// Editar: muestra el espacio «Añadir», que abre en LumaCast el editor de burbujas.
 function setEditing(value) {
   editing = !!value && docked;
   stage.classList.toggle('editing', editing);
@@ -223,6 +281,8 @@ function apply(data = {}) {
   if (Number.isFinite(data.orbX)) stage.style.setProperty('--ox', data.orbX + 'px');
   if (Number.isFinite(data.orbY)) stage.style.setProperty('--oy', data.orbY + 'px');
   if (data.credit) { const credit = $('weather-credit').style; credit.setProperty('--kx', data.credit.x + 'px'); credit.setProperty('--ky', data.credit.y + 'px'); }
+  if ('tools' in data) { state = { ...state, tools: data.tools }; renderTools(); if (open) { offset = goal = 0; placeBubbles(); } }
+  if ('spin' in data) spin = data.spin;
   if (data.ring) placeBubbles(data.ring);
   if ('flip' in data) stage.classList.toggle('flip', !!data.flip);
   if (data.look) lookAt(data.look);
@@ -248,6 +308,7 @@ async function setOpen(value, { focus = false } = {}) {
   busy = true;
   try {
     if (value) {
+      turnReset();
       await resizeQuietly(async () => {
         const layout = await api.expand(menuSet);
         // Cerca del borde superior las burbujas se despliegan bajo la barra.
@@ -286,7 +347,7 @@ async function toggleMenu(set, options = {}) {
   if (docked) return;
   if (open && menuSet === set) { void setOpen(false); return; }
   if (open) {
-    menuSet = set; stage.classList.remove('bloom');
+    turnReset(); menuSet = set; stage.classList.remove('bloom');
     await new Promise(resolve => setTimeout(resolve, 220)); // vuelven al avatar
     await api.expand(set); placeBubbles(); await frames(1); stage.classList.add('bloom');
     return;
@@ -416,6 +477,7 @@ $('tool-weather').onclick = () => { void run('weather'); };
 $('tool-home').onclick = () => { void run('home'); };
 // Gemini: abre o cierra la mini ventana de chat sin cerrar el menú.
 $('tool-gemini').onclick = () => { void api.chat(); };
+$('tool-edit').onclick = $('tool-add').onclick = () => { void run('bubbles'); };
 $('weather-credit').onclick = () => { void api.command('weather-source'); };
 $('dock-edit').onclick = () => setEditing(!editing);
 $('dock-more').onclick = () => {
@@ -432,6 +494,12 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && editing) { event.preventDefault(); setEditing(false); return; }
   if (event.key === 'Escape' && open) { event.preventDefault(); void setOpen(false).then(() => bar.focus()); }
   if ((!open && !docked) || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  // Con giro, las flechas recorren todas: si la que sigue no está a la vista, el arco gira hasta ella.
+  if (stage.classList.contains('has-spin')) {
+    event.preventDefault(); const ids = menuIds(), way = event.key === 'ArrowRight' ? 1 : -1, now = ids.indexOf(document.activeElement?.id), next = now < 0 ? 0 : (now + way + ids.length) % ids.length;
+    const place = ((next - Math.round(goal)) % ids.length + ids.length) % ids.length; if (place < spin.slots) { $(ids[next]).focus(); return; }
+    turnTo(Math.round(goal) + way); setTimeout(() => $(ids[next]).focus(), still.matches ? 0 : 260); return;
+  }
   const enabled = [...tools, ...(docked ? [$('dock-more'), $('dock-edit')] : [])].filter(tool => !tool.disabled && tool.offsetParent);
   const index = enabled.indexOf(document.activeElement);
   event.preventDefault();

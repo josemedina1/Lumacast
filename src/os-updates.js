@@ -1,4 +1,4 @@
-// Actualizaciones S.O: LumaCast habla con el servicio «LumaCast Actualizaciones»
+// Actualizar Windows: LumaCast habla con el servicio «LumaCast Actualizaciones»
 // (native/updates-service), que busca, descarga e instala las actualizaciones de Windows como
 // sistema y en segundo plano. Aquí: instalar el servicio y resumir su estado para la pantalla.
 const { execFile } = require('node:child_process');

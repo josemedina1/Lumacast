@@ -46,7 +46,7 @@ const root = path.join(__dirname, '..');
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.waitForSelector('#choose-send:enabled');
     await page.waitForFunction(() => document.getElementById('ai-model').value.startsWith('lumacast|'));
-    assert.equal(await page.textContent('#ai-profile-chip'), 'TI personal');
+    assert.equal(await page.locator('#ai-profile-chip').count(), 0, 'el perfil se cambia en Configuraciones');
     // BIOS: el modelo gratis se niega, LumaCast insiste y aparece el botón.
     await page.fill('#ai-input', 'actualiza la bios'); await page.press('#ai-input', 'Enter');
     assert.equal(await page.getAttribute('#home .avatar-wrap', 'data-mood'), 'trabajando');
@@ -62,7 +62,7 @@ const root = path.join(__dirname, '..');
     // Perfil TI empresa: sin Claude no se puede conversar; con Claude e InsideOps, sí.
     await page.click('#page-settings'); await page.click('#menu-profile');
     await page.click('#profile-empresa'); await page.waitForSelector('#profile-company:not([hidden])');
-    await page.waitForFunction(() => document.getElementById('ai-profile-chip').textContent === 'TI empresa');
+    await page.waitForFunction(() => document.getElementById('profile-empresa').getAttribute('aria-pressed') === 'true');
     await page.fill('#profile-claude-key', 'sk-ant-' + 'prueba0'.repeat(5)); await page.click('#profile-claude button[type=submit]');
     await page.waitForFunction(() => document.getElementById('profile-claude-chip').textContent === 'Conectado');
     await page.fill('#profile-insideops-url', base + 'mcp'); await page.fill('#profile-insideops-token', 'token-de-prueba'); await page.click('#profile-insideops button[type=submit]');
@@ -81,7 +81,7 @@ const root = path.join(__dirname, '..');
     assert.ok(claude[0].tools.some(tool => tool.name === 'insideops_buscar_tickets'));
     for (const file of ['ai-claude.key', 'insideops.key', 'insideops.json']) assert.doesNotMatch(await fs.readFile(path.join(temp, file), 'latin1'), /sk-ant-|token-de-prueba/, file + ' va cifrado');
     // Volver a TI personal recupera sus chats.
-    await page.click('#ai-profile-chip'); await page.click('#profile-personal'); await page.waitForFunction(() => document.getElementById('ai-profile-chip').textContent === 'TI personal');
+    await page.click('#ai-connect-open'); await page.click('#ai-tab-profile'); await page.click('#profile-personal'); await page.waitForFunction(() => document.getElementById('profile-personal').getAttribute('aria-pressed') === 'true');
     await page.click('#ai-tab-chats'); await page.waitForFunction(() => /bios/i.test(document.getElementById('ai-chats-panel').textContent)); await page.keyboard.press('Escape');
     // Instalación de la VPN: muestra el estado y quitar pide confirmar (no se instala ni quita nada).
     await page.evaluate(() => openVpnInstall());

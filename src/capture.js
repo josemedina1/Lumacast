@@ -7,8 +7,9 @@
   const $ = id => document.getElementById(id);
   const canvas = $('stage'), ctx = canvas.getContext('2d');
   const image = new Image();
-  const HANDLE = 8, MIN = 4;
+  const HANDLE = 8; let MIN = 4, recording = false;
   const state = { mode: 'rect', sel: null, marks: [], marking: false, color: '#ff3b30', drag: null, busy: false };
+  if (new URLSearchParams(location.search).has('grabar')) { recording = true; MIN = 48; document.documentElement.classList.add('recording'); }
   let width = innerWidth, height = innerHeight, scale = 1;
 
   // ---- Formas ----
@@ -55,7 +56,8 @@
   function draw() {
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(image, 0, 0, width, height);
+    // Al grabar se ve la pantalla en vivo; un fondo casi invisible basta para que el mouse no la atraviese.
+    if (recording) { ctx.fillStyle = 'rgba(0,0,0,.012)'; ctx.fillRect(0, 0, width, height); } else ctx.drawImage(image, 0, 0, width, height);
     const sel = state.sel, drag = state.drag;
     ctx.fillStyle = 'rgba(0,0,0,.45)';
     ctx.beginPath(); ctx.rect(0, 0, width, height);
@@ -84,6 +86,8 @@
     const sel = state.sel, dragging = !!state.drag && state.drag.type !== 'mark', tools = $('tools'), size = $('size');
     $('modes').hidden = dragging;
     tools.hidden = !sel || dragging;
+    // Micrófono y cámara: junto a «Grabar esta zona» o, antes de elegirla, en la barra de arriba.
+    if (recording) { const home = sel ? tools : $('modes'), controls = $('rec-controls'); if (controls.parentNode !== home) { if (sel) tools.prepend(controls); else home.append(controls); } $('record').querySelector('span').textContent = sel?.kind === 'full' ? 'Grabar toda la pantalla' : 'Grabar esta zona'; }
     const b = box();
     size.hidden = !b;
     if (!b) return;
@@ -176,7 +180,11 @@
     const blob = await new Promise(resolve => out.toBlob(resolve, type, 0.95));
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
   }
+  // Grabar pantalla usa esta misma ventana solo para elegir la zona.
+  async function record() { const b = box(); if (state.busy || !b) return; state.busy = true; try { await api.record({ x: b.x / width, y: b.y / height, w: b.w / width, h: b.h / height }); } catch (error) { state.busy = false; note(String(error?.message || error)); } }
+  $('record').onclick = () => void record();
   async function act(kind) {
+    if (recording) return;
     if (state.busy || !state.sel) return;
     state.busy = true; note('');
     try {
@@ -198,6 +206,7 @@
   addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
     if (key === 'escape') { event.preventDefault(); void api.close(); }
+    else if (recording) { if (key === 'enter' && event.target.id !== 'close') { event.preventDefault(); void record(); } else if (key === 'r') setMode('rect'); else if (key === 'p') setMode('full'); }
     else if (event.ctrlKey && key === 'c') { event.preventDefault(); void act('copy'); }
     else if (event.ctrlKey && key === 's') { event.preventDefault(); void act('save'); }
     else if (event.ctrlKey && key === 'z') { event.preventDefault(); $('undo').click(); }
@@ -209,13 +218,18 @@
   function fit() {
     width = innerWidth; height = innerHeight;
     canvas.width = Math.round(width * devicePixelRatio); canvas.height = Math.round(height * devicePixelRatio);
-    scale = image.naturalWidth ? image.naturalWidth / width : 1;
+    scale = recording ? devicePixelRatio : image.naturalWidth ? image.naturalWidth / width : 1;
   }
   // Pruebas: estado visible sin depender de píxeles.
   window.lumaCaptureState = () => ({ mode: state.mode, sel: state.sel && { kind: state.sel.kind, ...box() }, marks: state.marks.length, marking: state.marking, scale });
 
   void api.get().then(shot => {
     if (!shot) return void api.close();
+    if (recording) {
+      $('record').hidden = $('rec-controls').hidden = false; fit(); setMode(shot.full ? 'full' : 'rect');
+      LumaRecControls({ host: $('rec-controls'), api, place: (menu, box) => { const b = box.getBoundingClientRect(), h = menu.offsetHeight, w = menu.offsetWidth; menu.style.left = Math.max(8, Math.min(b.left, width - w - 8)) + 'px'; menu.style.top = (b.bottom + h + 16 < height ? b.bottom + 10 : Math.max(8, b.top - h - 10)) + 'px'; } });
+      api.onOptions(options => note(options.problem || '')); requestAnimationFrame(() => void api.ready()); return;
+    }
     if (['png', 'jpg', 'webp'].includes(shot.format)) $('format').value = shot.format;
     image.onload = () => { fit(); setMode('rect'); setColor('#ff3b30'); setMarking(false); };
     image.src = shot.image;

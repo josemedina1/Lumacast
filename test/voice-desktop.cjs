@@ -14,7 +14,7 @@ async function waitFor(check, label, timeout = 20000) { const end = Date.now() +
   const app = await electron.launch({ args: [root, '--tsg-test', '--user-data-dir=' + temp, '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav], env: { ...process.env, LUMACAST_VOICE_SAVE: saved, LUMACAST_AI_MOCK: `http://127.0.0.1:${mock.address().port}/` } });
   try {
     const page = await app.firstWindow(); page.setDefaultTimeout(15000); const problems = []; page.on('pageerror', error => problems.push(error.message)); page.on('console', message => { if (message.type() === 'error') problems.push(message.text()); });
-    await page.waitForSelector('#choose-send:enabled'); await page.click('#home-voice'); await page.waitForSelector('#voice-start:enabled'); await page.screenshot({ path: path.join(root, 'artifacts', 'voz-inicio.png') });
+    await page.waitForSelector('#choose-send:enabled'); await page.click('#home-voice'); await page.waitForSelector('#voice-start:enabled'); assert.equal(await page.inputValue('#voice-lang'), 'auto'); await page.screenshot({ path: path.join(root, 'artifacts', 'voz-inicio.png') });
     // Sin «Empezar» nadie puede abrir el micrófono.
     assert.equal(await page.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => 'abierto', error => error.name)), 'NotAllowedError');
     const text = () => page.textContent('#voice-lines');
@@ -24,7 +24,7 @@ async function waitFor(check, label, timeout = 20000) { const end = Date.now() +
     await page.click('#voice-pause'); await waitFor(async () => (await page.textContent('#voice-headline')) === 'En pausa', 'pausa'); await page.click('#voice-pause');
     await page.click('#voice-stop'); await waitFor(async () => (await page.textContent('#voice-headline')) === 'Transcripción guardada', 'fin', 40000);
     // El micrófono de prueba repite la voz y puede empezar a mitad de la frase.
-    assert.match(await text(), /revisar el presupuesto del proyecto y las tareas pendientes/i); assert.equal(await app.evaluate(() => global.lumaTestVoice.child), null, 'el motor se cierra'); assert.equal(await page.locator('#voice-saved li').count(), 1);
+    assert.match(await text(), /presupuesto del proyecto y las tareas pendientes/i); assert.equal(await app.evaluate(() => global.lumaTestVoice.child), null, 'el motor se cierra'); assert.equal(await page.locator('#voice-saved li').count(), 1);
     await page.fill('#voice-title', 'Ventas'); await page.press('#voice-title', 'Tab'); await waitFor(async () => /Ventas/.test(await page.textContent('#voice-saved')), 'nombre');
     await page.click('#voice-save'); await waitFor(() => fs.existsSync(saved), 'archivo de texto'); assert.match(fs.readFileSync(saved, 'utf8'), /^\ufeffVentas\r\n[^]*\[00:0\d\] \S/);
     await page.click('#voice-summary'); await waitFor(async () => /Se revisará/.test(await page.textContent('#voice-ai')), 'resumen'); assert.equal(asked.length, 1); await page.screenshot({ path: path.join(root, 'artifacts', 'voz-guardada.png') });

@@ -2,7 +2,10 @@
 #   Entrada (una orden por línea): mouse y teclado del técnico, solo si el usuario permitió el control.
 #     m x y · b botón(0-2) 0|1 · w dx dy · k tecla 0|1 · u códigos · r (soltar todo)
 #   Monitor: «mon ms» escribe «S {json}» con el uso de CPU, RAM, GPU y disco por programa; «mon 0» lo detiene.
-#   «foco id nombre|otros» da prioridad a un programa y baja la de los otros; «normal id nombres» lo deshace.
+#   Siempre: «V 1» cuando la ventana de adelante es de administrador y este ayudante no puede manejarla.
+#   Control total: el mismo ayudante, abierto con el permiso de administrador de Windows. Recibe las órdenes
+#   por un canal privado de la sesión (LUMACAST_REMOTE_PIPE = «canal clave proceso») y termina con ella.
+#   «fin id nombre» cierra a la fuerza un programa. «foco id nombre|otros» da prioridad a un programa y baja la de los otros; «normal id nombres» lo deshace.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -ReferencedAssemblies System.Core -TypeDefinition @'
@@ -11,6 +14,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -107,6 +111,7 @@ public static class LumaRemote {
   static string Num(double value) { return Math.Round(value, 1).ToString(CultureInfo.InvariantCulture); }
   static string Text(string value) { var b = new StringBuilder("\""); foreach (char c in value) { if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32) b.Append(' '); else b.Append(c); } return b.Append('"').ToString(); }
 
+  static IntPtr network = IntPtr.Zero;
   static volatile int interval;
   static readonly AutoResetEvent wake = new AutoResetEvent(false);
   static int mySession = Process.GetCurrentProcess().SessionId;
@@ -119,6 +124,7 @@ public static class LumaRemote {
         PdhAddEnglishCounter(query, @"\GPU Process Memory(*)\Dedicated Usage", IntPtr.Zero, out vram);
         PdhAddEnglishCounter(query, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out vramTotal);
         PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out idle);
+        PdhAddEnglishCounter(query, @"\Network Interface(*)\Bytes Total/sec", IntPtr.Zero, out network);
         PdhAddEnglishCounter(query, @"\Memory\Pages Input/sec", IntPtr.Zero, out pages);
         PdhCollectQueryData(query);
       }
@@ -161,6 +167,7 @@ public static class LumaRemote {
     var json = new StringBuilder("S {");
     json.Append("\"cpu\":").Append(Num(cpu)).Append(",\"disk\":").Append(Num(Math.Min(100, disk))).Append(",\"paging\":").Append(Num(paging)).Append(",\"gpu\":").Append(Num(engines.Count > 0 ? Math.Min(100, engines.Values.Max()) : 0)).Append(",\"vram\":").Append(Num(Counter(vramTotal).Values.Sum() / 1048576));
     json.Append(",\"ramTotal\":").Append(Num(memory.total / 1048576.0)).Append(",\"ramFree\":").Append(Num(memory.free / 1048576.0)).Append(",\"commit\":").Append(Num((memory.commitLimit - memory.commitFree) / 1048576.0)).Append(",\"commitLimit\":").Append(Num(memory.commitLimit / 1048576.0));
+    var netNow = Counter(network); json.Append(",\"net\":").Append(Num(netNow.Count > 0 ? netNow.Values.Max() / 131072.0 : 0));
     json.Append(",\"count\":").Append(now.Count).Append(",\"active\":").Append(Text(active == null ? "" : active.name)).Append(",\"activeAdmin\":").Append(front != 0 && Elevated(front) ? "true" : "false").Append(",\"apps\":[");
     json.Append(string.Join(",", top.Select(g => "{\"name\":" + Text(g.name) + ",\"n\":" + g.count + ",\"pid\":" + g.pid + ",\"user\":" + (g.user ? "true" : "false") + ",\"cpu\":" + Num(g.cpu) + ",\"ram\":" + Num(g.ram) + ",\"commit\":" + Num(g.commit) + ",\"gpu\":" + Num(g.gpu) + ",\"vram\":" + Num(g.vram) + ",\"io\":" + Num(g.io) + "}")));
     Say(json.Append("]}").ToString());
@@ -182,6 +189,25 @@ public static class LumaRemote {
     try { IntPtr token; if (!OpenProcessToken(process, 8, out token)) return true; try { int info, needed; return GetTokenInformation(token, 20, out info, 4, out needed) && info != 0; } finally { CloseHandle(token); } } finally { CloseHandle(process); }
   }
   static bool Elevated(uint pid) { return !selfAdmin && IsAdmin((int)pid); }
+  static void Watch() {
+    bool before = false; uint last = 0;
+    while (true) {
+      uint front = 0; try { GetWindowThreadProcessId(GetForegroundWindow(), out front); } catch { }
+      if (front != last) { last = front; bool now = front != 0 && Elevated(front); if (now != before) { before = now; Say("V " + (now ? "1" : "0")); } }
+      Thread.Sleep(300);
+    }
+  }
+  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
+  static int Finish(string name) {
+    int done = 0;
+    foreach (var p in Processes()) {
+      if (p.session != mySession || !string.Equals(p.name, name, StringComparison.OrdinalIgnoreCase)) continue;
+      IntPtr process = OpenProcess(1, false, p.pid); if (process == IntPtr.Zero) continue;
+      try { if (TerminateProcess(process, 1)) done++; } finally { CloseHandle(process); }
+    }
+    return done;
+  }
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint pid);
   static int Priority(HashSet<string> names, uint priority, bool eco) {
     int done = 0;
     foreach (var p in Processes()) {
@@ -197,14 +223,23 @@ public static class LumaRemote {
   }
   static HashSet<string> Names(string text) { return new HashSet<string>(text.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase); }
 
-  public static void Run(bool simulate) {
-    dry = simulate;
-    output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+  public static void Run(bool simulate, string channel) {
+    dry = simulate; Stream source, target;
+    if (string.IsNullOrEmpty(channel)) { source = Console.OpenStandardInput(); target = Console.OpenStandardOutput(); }
+    else {
+      // Solo obedece al LumaCast que lo abrió: si el canal es de otro proceso, termina sin hacer nada.
+      var parts = channel.Split(' '); var pipe = new NamedPipeClientStream(".", parts[0], PipeDirection.InOut, PipeOptions.Asynchronous); pipe.Connect(10000);
+      uint owner; if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out owner) || owner != uint.Parse(parts[2])) return;
+      source = target = pipe;
+    }
+    output = new StreamWriter(target, new UTF8Encoding(false));
+    if (!string.IsNullOrEmpty(channel)) Say("K " + channel.Split(' ')[1]);
     try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
     try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
     var monitor = new Thread(Monitor_); monitor.IsBackground = true; monitor.Priority = ThreadPriority.BelowNormal; monitor.Start();
+    if (string.IsNullOrEmpty(channel)) { var watch = new Thread(Watch); watch.IsBackground = true; watch.Start(); }
     Say("R");
-    var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)); string line;
+    var input = new StreamReader(source, new UTF8Encoding(false)); string line;
     while ((line = input.ReadLine()) != null) {
       try {
         var a = line.Split(' ');
@@ -216,6 +251,7 @@ public static class LumaRemote {
           case "u": for (int i = 1; i < a.Length; i++) { ushort c = ushort.Parse(a[i]); Send(Key(0, c, 4), Key(0, c, 6)); } break;
           case "r": Release(); break;
           case "mon": interval = int.Parse(a[1]); wake.Set(); break;
+          case "fin": Say("A " + a[1] + " " + (dry ? 1 : Finish(line.Substring(a[0].Length + a[1].Length + 2))) + " 0"); break;
           case "foco": { var rest = line.Substring(a[0].Length + a[1].Length + 2).Split(new[] { "||" }, StringSplitOptions.None); int one = dry ? 1 : Priority(Names(rest[0]), 0x8000, false), many = dry ? 0 : Priority(Names(rest[1]), 0x4000, true); Say("A " + a[1] + " " + one + " " + many); break; }
           case "normal": Say("A " + a[1] + " " + (dry ? 1 : Priority(Names(line.Substring(a[0].Length + a[1].Length + 2)), 0x20, false)) + " 0"); break;
         }
@@ -226,4 +262,4 @@ public static class LumaRemote {
   }
 }
 '@
-[LumaRemote]::Run($env:LUMACAST_REMOTE_DRY -eq '1')
+[LumaRemote]::Run(($env:LUMACAST_REMOTE_DRY -eq '1'), $env:LUMACAST_REMOTE_PIPE)

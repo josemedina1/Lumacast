@@ -32,7 +32,7 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     return { app, page };
   }
   const hostWindow = async (host, action) => { const opened = host.app.waitForEvent('window', { predicate: page => page.url().endsWith('/remote-host.html') }); await action(); const page = await opened; await page.waitForSelector('#control:enabled'); return page; };
-  const dry = host => host.app.evaluate(() => global.lumaTestRemote.dryLines.splice(0));
+  const raw = host => host.app.evaluate(() => global.lumaTestRemote.dryLines.splice(0)), dry = async host => (await raw(host)).map(line => line.replace(/^admin /, ''));
   try {
     const [tech, host] = await Promise.all([launch('ti'), launch('usuario')]);
     const hostId = await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.link.id), 'ID del usuario'); assert.match(hostId, /^\d{9}$/);
@@ -52,14 +52,32 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     } finally { await clip(previous); }
     await view.fill('#other-id', ''); await view.locator('#other-id').pressSequentially(hostId.slice(0, 7)); assert.match(await view.textContent('#id-hint'), /Faltan 2/); assert.equal(await view.isEnabled('#go'), false);
     await view.fill('#other-id', hostId); let plain = await hostWindow(host, () => view.click('#go'));
-    assert.match(await plain.textContent('#title'), /Quieren conectarse/); assert.doesNotMatch(await plain.textContent('#sees'), /correo/); await plain.click('#control');
+    assert.match(await plain.textContent('#title'), /Quieren conectarse/); assert.doesNotMatch(await plain.textContent('#sees'), /correo/); await plain.screenshot({ path: path.join(root, 'artifacts', 'remoto-solicitud-normal.png') }); await plain.uncheck('#full'); await plain.click('#control');
     await view.waitForFunction(() => document.getElementById('video').videoWidth > 300, null, { timeout: 20000 });
     await waitFor(async () => (await view.evaluate(() => session.who?.host)) === os.hostname(), 'nombre'); assert.equal(await view.isVisible('#panel'), false); assert.deepEqual(await view.evaluate(() => Object.keys(session.who)), ['host']);
     await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host.helper.ready), 'ayudante normal'); await dry(host);
-    await view.evaluate(() => { control.send(JSON.stringify({ t: 'act', ref: 1, name: 'reparar', args: { id: 'cleanup' } })); control.send(JSON.stringify({ t: 'digest', ref: 2 })); control.send(JSON.stringify(['k', 65, 1])); });
-    await waitFor(async () => (await dry(host)).includes('k 65 1'), 'control sin TI'); assert.equal(await host.app.evaluate(() => !!global.lumaTestRemote.host.acting), false); assert.equal(await view.evaluate(() => session.samples), 0);
+    await view.evaluate(() => control.send(JSON.stringify(['k', 65, 1]))); await waitFor(async () => (await raw(host)).includes('k 65 1'), 'control normal'); assert.equal(await view.evaluate(() => session.samples), 0, 'no mide si nadie abre el análisis');
+    // Ventana de administrador adelante: se avisa, se pide control total, la persona lo permite y el mouse pasa al ayudante con permisos.
+    await host.app.evaluate(() => global.lumaTestRemote.helperLine(global.lumaTestRemote.host, 'V 1')); await view.waitForSelector('#note-ask:visible'); assert.match(await view.textContent('#note-text'), /administrador/); await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-bloqueada.png') });
+    await view.click('#note-ask'); await plain.waitForSelector('#full-yes:visible'); assert.match(await plain.textContent('#bar-text'), /pide control total/); await plain.screenshot({ path: path.join(root, 'artifacts', 'remoto-pide-total.png') });
+    await plain.click('#full-no'); await waitFor(async () => /No se dio el permiso/.test(await view.textContent('#note-text')), 'negado'); assert.equal(await host.app.evaluate(() => !!global.lumaTestRemote.host.admin), false);
+    await sleep(5100); await view.click('#full-ask'); await plain.click('#full-yes'); await waitFor(async () => (await view.textContent('#mode-chip')) === 'Control total', 'control total', 40000); await raw(host);
+    await view.evaluate(() => control.send(JSON.stringify(['k', 66, 1]))); await waitFor(async () => (await raw(host)).includes('admin k 66 1'), 'órdenes con permisos'); await waitFor(async () => !(await view.isVisible('#note-ask')), 'sin aviso');
+    await plain.click('#pause'); await waitFor(async () => (await view.textContent('#mode-chip')) === 'Control en pausa', 'pausa total'); await raw(host); await view.evaluate(() => control.send(JSON.stringify(['k', 67, 1]))); await sleep(300); assert.ok(!(await raw(host)).some(line => /k 67/.test(line)), 'la pausa también vale para el control total'); await plain.click('#pause'); await waitFor(async () => (await view.textContent('#mode-chip')) === 'Control total', 'reanuda');
+    // Analizar PC sin código de TI: medidores, procesos, componentes y revisión completa; el correo sigue siendo solo para TI.
+    await host.app.evaluate(() => { global.lumaTestRemote.diagnose = async () => ({ status: 'warn', title: 'El PC está bien, con 1 cosa para revisar', categories: [{ id: 'cpu', title: 'Procesador', status: 'ok', facts: [['Temperatura', '58 °C'], ['Uso', '12 %']], findings: [{ level: 'ok', text: 'Todo bien.' }] }, { id: 'ram', title: 'Memoria RAM', status: 'warn', facts: [['Instalada', '8 GB'], ['En uso', '90 %']], findings: [{ level: 'warn', text: 'La memoria está casi llena. Aviso de prueba@correo.cl en 10.1.2.3' }] }] }); });
+    asked.length = 0; await view.click('#toggle-panel'); await view.waitForSelector('.meter svg polyline'); await waitFor(async () => (await view.$$('.area')).length === 2, 'revisión'); await waitFor(async () => /memoria no alcanza/.test(await view.textContent('#ai')), 'IA', 60000);
+    assert.equal(asked.length, 1); assert.match(JSON.stringify(asked[0]), /casi llena/); assert.doesNotMatch(JSON.stringify(asked[0]), /correo\.cl|10\.1\.2\.3/); assert.equal(await view.textContent('#who-mail'), '');
+    await sleep(5000); await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-analisis.png') });
+    await view.click('[data-tab=apps]'); await waitFor(async () => (await view.$$('#apps tr')).length > 10, 'procesos'); await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-procesos.png') }); await view.fill('#find', 'lumacast-no-existe'); assert.equal((await view.$$('#apps tr')).length, 0); await view.fill('#find', '');
+    await view.click('[data-tab=pc]'); await waitFor(async () => (await view.$$('#facts dt')).length >= 8, 'componentes', 60000); await view.click('[data-tab=summary]');
+    await view.click('#toggle-panel'); await sleep(2500); const quiet = await view.evaluate(() => session.samples); await sleep(2600); assert.equal(await view.evaluate(() => session.samples), quiet, 'al cerrar el panel deja de medir');
     await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-normal.png') });
     await view.click('#hang'); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host === null), 'fin sin TI'); await view.waitForSelector('#start:visible');
+    // «Solo ver» no incluye el análisis ni el control total.
+    plain = await hostWindow(host, () => view.click('#go')); await plain.click('#view'); await view.waitForFunction(() => document.getElementById('video').videoWidth > 300 && session?.caps, null, { timeout: 20000 }); await view.click('#toggle-panel'); assert.match(await view.textContent('#note-text'), /Ver y controlar/); assert.equal(await view.isVisible('#panel'), false);
+    await view.evaluate(() => { control.send(JSON.stringify({ t: 'panel', on: true })); control.send(JSON.stringify({ t: 'full' })); }); await sleep(3000); assert.equal(await view.evaluate(() => session.samples), 0); assert.equal(await host.app.evaluate(() => global.lumaTestRemote.host.full), 'off'); await view.click('#hang'); await view.waitForSelector('#start:visible'); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host === null), 'fin solo ver');
+    await tech.app.evaluate(() => global.lumaTestRemote.cache.clear()); asked.length = 0;
     await view.click('#it summary');
     await view.fill('#tech-code', 'malo'); await view.click('#activate button'); await waitFor(async () => /no es correcto/.test(await view.textContent('#it-error')), 'código malo');
     await view.fill('#tech-code', 'codigo-de-prueba'); await view.click('#activate button'); await view.waitForSelector('#is-it:visible');
@@ -123,8 +141,8 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     assert.deepEqual(await view.$$eval('.step b', items => items.map(item => item.textContent)), ['Liberar espacio en el disco', 'Usar el plan de energía «Equilibrado»'], 'descarta lo que no está en la lista');
     await view.click('#plan .main'); await waitFor(async () => (await view.$$('#log li')).length === 2, 'soluciones'); assert.match(await view.textContent('#ai-cost'), /960 tokens/);
     await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-panel.png') });
-    await view.click('[data-tab=apps]'); await view.waitForSelector('#apps tr'); await view.click('[data-tab=pc]'); assert.ok((await view.$$('#facts dt')).length >= 8);
-    await view.click('#diag'); await waitFor(async () => /Simulado/.test(await view.textContent('#diag-result')), 'diagnóstico'); await view.click('[data-tab=summary]');
+    await view.click('[data-tab=apps]'); await view.waitForSelector('#apps tr'); await view.click('[data-tab=pc]'); await view.waitForSelector('#facts dt'); assert.ok((await view.$$('#facts dt')).length >= 8);
+    await view.click('[data-tab=summary]'); await host.app.evaluate(() => { global.lumaTestRemote.diagnose = async () => ({ title: 'Simulado', categories: [] }); }); await view.click('#diag'); await waitFor(async () => /Simulado/.test(await view.textContent('#diag-result')), 'diagnóstico'); await view.click('[data-tab=summary]');
 
     // El usuario pausa el control: ya no pasa nada de lo que haga el técnico.
     await ask.click('#pause'); await waitFor(async () => (await view.textContent('#mode-chip')) === 'Control en pausa', 'pausa'); await dry(host);
@@ -138,13 +156,20 @@ async function waitFor(check, label, timeout = 15000) { const end = Date.now() +
     await ask.click('#end').catch(() => {}); await waitFor(async () => (await view.isVisible('#start')) && /terminó/.test(await view.textContent('#start-error')), 'fin');
     assert.equal(await host.app.evaluate(() => global.lumaTestRemote.host), null);
     await waitFor(async () => (await view.textContent('#recents')).includes(os.hostname()), 'equipo reciente');
+    // Mis equipos: se le cambia el nombre, el original y la ID siguen a la vista, y no se pierde lo escrito al renovarse el estado.
+    await view.click('.recent .icon'); await view.fill('.recent input', '  Notebook   de Joan '); await view.evaluate(() => paintStart()); assert.equal(await view.inputValue('.recent input'), '  Notebook   de Joan '); await view.press('.recent input', 'Enter');
+    await waitFor(async () => (await view.$$('.recent form')).length === 0, 'guarda el nombre'); assert.equal(await view.textContent('.recent b'), 'Notebook de Joan'); assert.equal(await view.textContent('.recent small'), `${os.hostname()} · ID ${hostId.replace(/(\d{3})(?=\d)/g, '$1 ')}`);
+    await sleep(500); await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-equipos.png') });
 
     // Solo ver: imagen sí, control no; y termina el técnico.
     ask = await hostWindow(host, () => view.click('#go')); await ask.click('#view');
-    await view.waitForFunction(() => document.getElementById('video').videoWidth > 300 && session.apps.length, null, { timeout: 20000 }); assert.equal(await view.textContent('#mode-chip'), 'Solo ver');
+    await view.waitForFunction(() => document.getElementById('video').videoWidth > 300 && session.apps.length, null, { timeout: 20000 }); assert.equal(await view.textContent('#mode-chip'), 'Solo ver'); await waitFor(async () => (await view.textContent('#who-host')) === 'Notebook de Joan', 'nombre propio en la sesión');
     await view.evaluate(() => control.send(JSON.stringify(['k', 13, 1]))); await sleep(300); assert.deepEqual(await dry(host), []);
     await view.click('#hang'); await waitFor(() => host.app.evaluate(() => global.lumaTestRemote.host === null), 'fin en el usuario');
     assert.deepEqual(await host.app.evaluate(() => global.lumaTestErrors), [], 'sin errores al cerrar');
+    await view.waitForSelector('#start:visible'); assert.equal(await view.textContent('.recent b'), 'Notebook de Joan', 'el nombre se conserva al reconectar');
+    await view.click('.recent .icon'); await view.screenshot({ path: path.join(root, 'artifacts', 'remoto-equipos-editar.png') }); await view.fill('.recent input', ''); await view.press('.recent input', 'Enter'); await waitFor(async () => (await view.$$('.recent form')).length === 0 && (await view.textContent('.recent b')) === os.hostname(), 'vuelve al original');
+    const drop = view.locator('.recent .icon').nth(1); await drop.click(); assert.equal((await view.$$('.recent')).length, 1); await drop.click(); await waitFor(async () => (await view.$$('.recent')).length === 0, 'quitar'); assert.equal(await view.isVisible('#recents-card'), false);
     // Por la central no pasa contenido: solo presentación de los equipos.
     assert.ok(!hub.log.some(text => text.includes(os.hostname()) || /ramTotal|photoshop/i.test(text)), 'la central no ve datos del equipo');
     assert.deepEqual(problems, []);

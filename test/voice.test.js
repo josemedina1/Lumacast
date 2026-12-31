@@ -37,3 +37,13 @@ test('ciclo completo, guardado y cierre inesperado del motor', async () => {
   await tool.start({ lang: 'es', sources: ['mic'] }); tool.audio('mic', pcm()); await new Promise(resolve => setTimeout(resolve, 20)); child.emit('exit'); assert.equal(tool.phase, 'idle'); assert.equal(tool.list().length, 1);
   fs.rmSync(folder, { recursive: true });
 });
+test('detecta el idioma de cada frase y la transcribe en él', async () => {
+  const { Engine } = require('../src/voice-engine'), folder = path.join(__dirname, '..', 'vendor', 'tinyasr'), engine = await Engine.load(folder); engine.loadLid();
+  // Con reconocimiento simulado: 1 s en español, pausa, 1 s en inglés, pausa. El corte y las horas son los reales.
+  const tone = new Float32Array(8000).map((_, i) => 0.2 * Math.sin(i / 9)), hush = new Float32Array(8000).fill(0.001), heard = [];
+  engine.speech = pcm => (pcm.some(value => value > 0.1) ? pcm.length / 16000 : 0); engine.guess = () => ({ lang: heard.length ? 'en' : 'es', sure: 0.95 });
+  engine.whole = (pcm, lang) => { heard.push(lang); return [{ text: lang, start: 0.1, end: 0.4 }]; }; engine.auto('file', false);
+  const words = [tone, tone, hush, hush, tone, tone, hush, hush, hush].flatMap(part => engine.fileAuto(part)).concat(engine.phrases.get('file').finish());
+  assert.deepEqual(words.slice(0, 2).map(word => word.lang), ['es', 'en']); assert.ok(words[1].start >= 1 && words[1].start < 2.2, String(words[1].start));
+  const list = []; addWords(list, {}, 'mic', [{ ...word('Hola.', 0), lang: 'es' }, { ...word('Thanks.', 0.5), lang: 'en' }]); assert.deepEqual(list.map(item => item.lang), ['es', 'en']);
+});
